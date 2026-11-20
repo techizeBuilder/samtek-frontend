@@ -29,7 +29,8 @@ const TEXT = {
     formula: [
       "Working days = days in the month − weekly offs",
       "Earned = monthly gross × pay days ÷ working days",
-      "Net = earned − PF − professional tax − TDS − advance − others",
+      "Net = earned + incentive − PF − professional tax − TDS − advance − others",
+      "Incentive = incentives HR approved on Employee Performance for this month",
     ],
   },
   hi: {
@@ -43,7 +44,8 @@ const TEXT = {
     formula: [
       "Working days = mahine ke din − weekly off",
       "Earned = monthly gross × pay days ÷ working days",
-      "Net = earned − PF − professional tax − TDS − advance − others",
+      "Net = earned + incentive − PF − professional tax − TDS − advance − others",
+      "Incentive = Employee Performance pe HR ne is mahine ke liye jo incentive approve kiya",
     ],
   },
 };

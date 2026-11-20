@@ -31,9 +31,9 @@ const emptyForm = () => ({ category: '', amount: '', date: todayStr(), notes: ''
 export default function TenderExpenses() {
   const { user } = useAuth();
   const { hasFeatureAccess } = usePermissions();
-  const canAdd = hasFeatureAccess('accounts', 'purchases', 'add');
-  const canEdit = hasFeatureAccess('accounts', 'purchases', 'edit');
-  const canDelete = hasFeatureAccess('accounts', 'purchases', 'delete');
+  const canAdd = hasFeatureAccess('accounts', 'tenderExpenses', 'add');
+  const canEdit = hasFeatureAccess('accounts', 'tenderExpenses', 'edit');
+  const canDelete = hasFeatureAccess('accounts', 'tenderExpenses', 'delete');
   const { toast } = useToast();
   const qc = useQueryClient();
 

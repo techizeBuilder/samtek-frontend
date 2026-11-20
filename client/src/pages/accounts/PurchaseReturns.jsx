@@ -35,8 +35,8 @@ import { showSmartToast } from '@/lib/toast-utils';
 
 const PurchaseReturns = () => {
     const { hasFeatureAccess } = usePermissions();
-    const canAdd = hasFeatureAccess('accounts', 'purchases', 'add');
-    const canEdit = hasFeatureAccess('accounts', 'purchases', 'edit');
+    const canAdd = hasFeatureAccess('purchase', 'purchases', 'add');
+    const canEdit = hasFeatureAccess('purchase', 'purchases', 'edit');
     const [searchTerm, setSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const [limit] = useState(10);

@@ -20,7 +20,7 @@ import {
 
 const Purchases = () => {
   const { hasFeatureAccess } = usePermissions();
-  const canAdd = hasFeatureAccess('accounts', 'purchases', 'add');
+  const canAdd = hasFeatureAccess('purchase', 'purchases', 'add');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -151,12 +151,12 @@ const Purchases = () => {
             <p className="text-gray-600 mt-2">Select items to create purchase orders</p>
           </div>
           <div className="flex gap-3">
-            <Link href="/accounts/purchases/returns">
+            <Link href="/purchase/returns">
               <Button variant="outline" className="border-orange-200 text-orange-700 hover:bg-orange-50">
                 <RotateCcw className="w-4 h-4 mr-2" /> Returns
               </Button>
             </Link>
-            <Link href="/accounts/purchases/reports">
+            <Link href="/purchase/reports">
               <Button variant="outline" className="border-blue-200 text-blue-700 hover:bg-blue-50">
                 <BarChart className="w-4 h-4 mr-2" /> Reports
               </Button>

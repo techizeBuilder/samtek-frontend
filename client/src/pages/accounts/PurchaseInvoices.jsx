@@ -45,7 +45,7 @@ const STAGES = ['All','Advance due', 'Awaiting material', 'Payable', 'Paid', 'Ca
 
 const PurchaseInvoices = () => {
     const { hasFeatureAccess } = usePermissions();
-    const canAdd = hasFeatureAccess('accounts', 'purchases', 'add');
+    const canAdd = hasFeatureAccess('accounts', 'vendorPayments', 'add');
     const { toast } = useToast();
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [items, setItems] = useState([]);

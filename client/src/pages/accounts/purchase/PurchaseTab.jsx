@@ -33,7 +33,7 @@ export default function PurchaseTab() {
   const [focusItemId, setFocusItemId] = useState(null);
   const [justCreatedPO, setJustCreatedPO] = useState(null);
   const { hasFeatureAccess } = usePermissions();
-  const canSeeSettings = hasFeatureAccess('accounts', 'purchaseSettings', 'view') || hasFeatureAccess('accounts', 'purchaseSettings', 'edit');
+  const canSeeSettings = hasFeatureAccess('purchase', 'purchaseSettings', 'view') || hasFeatureAccess('purchase', 'purchaseSettings', 'edit');
   const canSeeAudit = useCanSeeAudit();
   // My Score (2026-10-13): the purchaser's own score. The Company Admin sees
   // everyone's on Purchase & Vendor Approval → Purchasers instead.

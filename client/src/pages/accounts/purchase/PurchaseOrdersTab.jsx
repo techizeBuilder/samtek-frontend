@@ -128,7 +128,7 @@ export default function PurchaseOrdersTab({ expandPONumber = null }) {
   // QC rejections waiting for the vendor's answer (2026-10-12, accounts Slice 3).
   const [rejCounts, setRejCounts] = useState(null);
   const { hasFeatureAccess } = usePermissions();
-  const canAnswer = hasFeatureAccess('accounts', 'purchases', 'edit');
+  const canAnswer = hasFeatureAccess('purchase', 'purchases', 'edit');
   React.useEffect(() => {
     apiRequest('GET', '/api/accounts/purchases/rejections?view=open&limit=1').then(res => setRejCounts(res?.data?.counts || null)).catch(() => {});
   }, []);

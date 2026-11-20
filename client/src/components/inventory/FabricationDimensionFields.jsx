@@ -47,7 +47,7 @@ export default function FabricationDimensionFields({ row, categories, onUpdate }
       } catch (e) {
         setPreviewWeightKg(null);
         onUpdate({ unitPrice: 0 });
-        setCalcError(e?.response?.data?.message || 'Could not calculate weight');
+        setCalcError(e?.message || e?.response?.data?.message || 'Could not calculate weight');
       } finally {
         setCalculating(false);
       }

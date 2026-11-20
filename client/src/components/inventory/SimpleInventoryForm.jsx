@@ -214,12 +214,24 @@ export default function SimpleInventoryForm({
   // Item Code suggestion: initials of Name words + digits from Name (e.g.
   // "Sheet 8x16" -> "S816"). Only fills the field — never overwrites what's
   // already typed, and R&D can always edit it before saving.
-  const suggestItemCode = () => {
-    const initials = (formData.name || '').trim().split(/\s+/).filter(Boolean)
-      .map(w => /^[a-zA-Z]/.test(w) ? w[0].toUpperCase() : '').join('');
-    const digits = (formData.name || '').replace(/[^0-9]/g, '');
-    const suggestion = `${initials}${digits}`;
-    if (suggestion) handleInputChange('code', suggestion);
+  // 2026-11-16: a word with a digit in it (a size like "8x16") is kept whole, so
+  // "Sheet 8x16" -> "S8X16" (it was "S816", and "BOLT" / "BEARING" were both "B").
+  // Then the server makes it free: if any item already has it, -2, -3 … is added
+  // (GET /api/items/free-code). Codes are unique across the whole database.
+  const [codeNote, setCodeNote] = useState('');
+  const suggestItemCode = async () => {
+    const words = (formData.name || '').trim().split(/\s+/).filter(Boolean);
+    const base = words.map(w => (/\d/.test(w) ? w.replace(/[^A-Za-z0-9]/g, '').toUpperCase() : (/^[a-zA-Z]/.test(w) ? w[0].toUpperCase() : ''))).join('');
+    if (!base) { setCodeNote('Type the Item Name first.'); return; }
+    setCodeNote('');
+    try {
+      const r = await apiRequest('GET', `/api/items/free-code?base=${encodeURIComponent(base)}`);
+      handleInputChange('code', r.code);
+      if (r.taken) setCodeNote(`${base} is already used, so ${r.code} was suggested.`);
+    } catch (e) {
+      handleInputChange('code', base);
+      setCodeNote('Could not check the existing codes. Make sure this one is not already used.');
+    }
   };
 
   const [fabricationPickerOpen, setFabricationPickerOpen] = useState(false);
@@ -540,7 +552,8 @@ export default function SimpleInventoryForm({
         salePrice: Number(formData.salePrice) || 0,
         mrp: Number(formData.mrp) || 0,
         gst: Number(formData.gst) || 0,
-        leadTime: Number(formData.leadTime) || 0,
+        // leadTime isn't sent (19 Nov 2026): Purchase owns it now, as "usual days to buy" on
+        // Purchase → Inventory — this form has no box for it and mustn't overwrite it.
         unitWeightValue: (formData.unitWeightValue !== '' && formData.unitWeightValue !== null && formData.unitWeightValue !== undefined)
           ? Number(formData.unitWeightValue) : null,
         // For a Length/Area/Volume Used Unit item, unitWeightUnit is the
@@ -578,7 +591,10 @@ export default function SimpleInventoryForm({
       toast({ title: `Item ${item ? 'Updated' : 'Created'}`, description: `Item has been saved successfully` });
     } catch (error) {
       console.error('Form submission error:', error);
-      toast({ title: 'Error', description: error?.response?.data?.message || 'Failed to save item', variant: 'destructive' });
+      // apiRequest puts the server's reason in error.message (2026-11-16: this read
+      // an axios-style error.response.data.message, which is never set here, so every
+      // refusal, a duplicate code or item included, showed only "Failed to save item").
+      toast({ title: item ? 'Could not update the item' : 'Could not create the item', description: error?.message || error?.response?.data?.message || 'Failed to save item', variant: 'destructive', duration: 10000 });
     } finally {
       setIsSubmitting(false);
     }
@@ -679,9 +695,10 @@ export default function SimpleInventoryForm({
                     placeholder="e.g. MAT-001"
                     className={`font-mono bg-white pr-8 flex-1 ${errors.code ? 'border-red-500' : ''}`}
                   />
-                  <Button type="button" variant="outline" size="sm" onClick={suggestItemCode} title="Suggest a code from Item Name">Generate</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={suggestItemCode} title="Suggest a free code from Item Name">Generate</Button>
                 </div>
                 {errors.code && <p className="text-red-500 text-xs mt-1">{errors.code}</p>}
+                {codeNote && !errors.code && <p className="text-amber-700 text-xs mt-1">{codeNote}</p>}
               </div>
               <div>
                 <Label className="text-sm font-medium text-gray-700">5. Model Number</Label>

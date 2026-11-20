@@ -61,6 +61,7 @@ function StepChip({ name, onRename, onDelete }) {
   );
 }
 
+// The usual days away for job work moved to Purchase → Inventory → Job Work Time (19 Nov 2026).
 function CategoryBlock({ option, onRenameCategory, onDeleteCategory, onAddProcess, onRenameProcess, onDeleteProcess, addProcessPending }) {
   const [renaming, setRenaming] = useState(false);
   const [labelDraft, setLabelDraft] = useState(option.label);

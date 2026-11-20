@@ -133,6 +133,9 @@ export default function Policies() {
     overtimeType: "Paid",
     // 0 = Sunday … 6 = Saturday. Not working days for payroll (2026-11-11).
     weeklyOffDays: [0] as number[],
+    // Shifts with their lunch (2026-11-12): any times, set by HR. Each day a
+    // person's shift is the one whose start is nearest their punch-in.
+    shifts: [] as { name: string; start: string; end: string; lunchFrom: string; lunchTo: string }[],
   };
   const WEEK_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const WEEK_DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -299,6 +302,21 @@ export default function Policies() {
                 <p className="text-lg font-bold text-green-700">
                   {(attendance.weeklyOffDays ?? [0]).length ? (attendance.weeklyOffDays ?? [0]).map((d: number) => WEEK_DAY_NAMES[d]).join(", ") : "None"}
                 </p>
+              </div>
+            </div>
+
+            <div className="border border-gray-100 rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-300">
+              <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
+                <Timer size={24} />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Shifts and lunch</h3>
+              <p className="text-sm text-gray-500 mb-4">Each day a person's shift is the one starting nearest their punch-in. Its lunch is taken out of production step hours.</p>
+              <div className="p-3 bg-indigo-50 rounded-xl space-y-1">
+                {(attendance.shifts ?? []).length === 0 ? (
+                  <p className="text-sm text-indigo-700">None set: no lunch is taken out.</p>
+                ) : (attendance.shifts ?? []).map((s: any) => (
+                  <p key={s.name} className="text-sm text-indigo-800"><b>{s.name}</b> {s.start}–{s.end} · lunch {s.lunchFrom}–{s.lunchTo}</p>
+                ))}
               </div>
             </div>
 
@@ -510,7 +528,7 @@ export default function Policies() {
           onClick={() => setOpenEditAttendance(false)}
         >
           <div
-            className="bg-white w-full max-w-lg rounded-xl shadow-2xl max-h-[90vh] flex flex-col"
+            className="bg-white w-full max-w-2xl rounded-xl shadow-2xl max-h-[90vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-6 py-4 border-b">
@@ -617,9 +635,10 @@ export default function Policies() {
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div className="px-6 pb-4">
+            {/* Weekly Off and Shifts scroll with the rest of the form (2026-11-13: they
+                sat outside the scrolling part, so only half the form scrolled). */}
+            <div className="pt-4 border-t">
               <label className="text-xs font-bold text-gray-500 uppercase block mb-2">Weekly Off</label>
               <div className="flex flex-wrap gap-2">
                 {WEEK_DAYS.map((label, d) => {
@@ -638,6 +657,33 @@ export default function Policies() {
                 })}
               </div>
               <p className="text-xs text-gray-500 mt-2">Payroll doesn't count these days, for people without a Device Code. The device's own weekly off counts for people on it.</p>
+            </div>
+
+            <div className="pt-4 border-t">
+              <label className="text-xs font-bold text-gray-500 uppercase block mb-2">Shifts and lunch</label>
+              <div className="space-y-2">
+                {(attendanceForm.shifts ?? []).map((s: any, i: number) => {
+                  const set = (patch: any) => setAttendanceForm({ ...attendanceForm, shifts: (attendanceForm.shifts ?? []).map((x: any, j: number) => (j === i ? { ...x, ...patch } : x)) });
+                  return (
+                    <div key={i} className="flex flex-wrap items-center gap-2 border rounded-lg p-2">
+                      <input value={s.name} onChange={(e) => set({ name: e.target.value })} placeholder="Name, e.g. Day" className="border rounded px-2 py-1 text-sm w-28" />
+                      <input type="time" value={s.start} onChange={(e) => set({ start: e.target.value })} className="border rounded px-2 py-1 text-sm" title="Start" />
+                      <span className="text-xs text-gray-500">to</span>
+                      <input type="time" value={s.end} onChange={(e) => set({ end: e.target.value })} className="border rounded px-2 py-1 text-sm" title="End" />
+                      <span className="text-xs text-gray-500">lunch</span>
+                      <input type="time" value={s.lunchFrom} onChange={(e) => set({ lunchFrom: e.target.value })} className="border rounded px-2 py-1 text-sm" title="Lunch from" />
+                      <span className="text-xs text-gray-500">to</span>
+                      <input type="time" value={s.lunchTo} onChange={(e) => set({ lunchTo: e.target.value })} className="border rounded px-2 py-1 text-sm" title="Lunch to" />
+                      <button type="button" onClick={() => setAttendanceForm({ ...attendanceForm, shifts: (attendanceForm.shifts ?? []).filter((_: any, j: number) => j !== i) })}
+                        className="text-xs text-red-600 hover:underline ml-auto">Remove</button>
+                    </div>
+                  );
+                })}
+                <button type="button" onClick={() => setAttendanceForm({ ...attendanceForm, shifts: [...(attendanceForm.shifts ?? []), { name: "", start: "09:00", end: "17:30", lunchFrom: "13:00", lunchTo: "13:30" }] })}
+                  className="px-3 py-1.5 rounded-lg border text-sm font-semibold text-[#49A7F5] border-[#49A7F5]/40 hover:bg-[#49A7F5]/10">+ Add shift</button>
+              </div>
+              <p className="text-xs text-gray-500 mt-2">Set your own times. A shift ending before it starts crosses midnight (a night shift). Lunch must fall inside the shift. Nothing is set per person: each day the shift starting nearest their punch-in is used.</p>
+            </div>
             </div>
 
             <div className="flex justify-end gap-3 px-6 py-4 border-t bg-gray-50">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'wouter';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -14,9 +14,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '@/components/ui/hover-card';
 import {
   ClipboardList, Plus, CheckCircle, AlertTriangle, Clock,
-  ChevronRight, ChevronDown, Check, Search, Layers, ShieldAlert
+  ChevronRight, ChevronDown, Check, Search, Layers, ShieldAlert, Link2
 } from 'lucide-react';
 import { useProduction as useProd } from '@/contexts/ProductionContext';
+
+// The page's three tabs. The search covers all three (2026-11-14): each tab shows
+// how many orders match, and the page opens the one that has the order.
+const ORDER_TAB_LIST = [['Machine', 'Machine Orders'], ['ChildPart', 'Child Part Orders'], ['SubChildPart', 'Sub Child Part Orders']];
+const tabLabel = (kind) => ORDER_TAB_LIST.find(([k]) => k === kind)?.[1] || kind;
 
 const statusColor = {
   'Pending': 'bg-slate-100 text-slate-700 border-slate-200',
@@ -41,6 +46,35 @@ const statusIcon = {
 };
 
 const emptyStockOrder = { machineCode: '', orderQuantity: '1', priority: 'Normal', deliveryDate: '' };
+
+// Overdue = the delivery day is before today, both as India dates (2026-11-13).
+// new Date('2026-11-13') is midnight UTC, i.e. 05:30 in India, so comparing it
+// with now flagged every order due TODAY as overdue from 05:30.
+const indiaToday = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+const isPastDue = (deliveryDate) => !!deliveryDate && String(deliveryDate).slice(0, 10) < indiaToday();
+
+// The order tables (2026-11-14). Normally the page scrolls as usual and the box
+// has no scrollbar. Only when the table is wider than the space (a narrow
+// screen) does the box get its own height, about a screen, with thin scrollbars
+// and a fixed header row, so the sideways scrollbar stays in view.
+const tableBox = (wide) => `thin-scrollbar overflow-x-auto${wide ? ' overflow-y-auto max-h-[calc(100vh-12rem)]' : ''}`;
+function useWiderThanBox() {
+  const [wide, setWide] = useState(false);
+  const observer = useRef(null);
+  const ref = useCallback((el) => {
+    observer.current?.disconnect();
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const check = () => setWide(el.scrollWidth > el.clientWidth + 1);
+    observer.current = new ResizeObserver(check);
+    observer.current.observe(el);
+    if (el.firstElementChild) observer.current.observe(el.firstElementChild);
+    check();
+  }, []);
+  return [ref, wide];
+}
+const TH = 'text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap bg-slate-50';
+const TD = 'px-4 py-3';
+const CHIP = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border w-fit whitespace-nowrap';
 
 // What the server did about material, for the toast after creating.
 function stockOrderSummary(summary) {
@@ -157,6 +191,9 @@ function NewStockOrderDialog({ open, onOpenChange, startKind }) {
 }
 
 export default function OrderManagement() {
+  // Does each order table overflow sideways? (then its box scrolls itself — see tableBox)
+  const [orderBoxRef, orderBoxWide] = useWiderThanBox();
+  const [scpBoxRef, scpBoxWide] = useWiderThanBox();
   const { hasFeatureAccess } = usePermissions();
   const canAdd = hasFeatureAccess('production', 'orders', 'add');
   // Production routes are mirrored 3 ways (/production/..., /super-admin/
@@ -173,20 +210,32 @@ export default function OrderManagement() {
   // Machine Orders down to.
   const [orderTab, setOrderTab] = useState('Machine'); // 'Machine' | 'ChildPart'
   const [search, setSearch] = useState('');
+  // What the list searches: the typed text, once typing pauses (not every key).
+  const [searchFor, setSearchFor] = useState('');
+  useEffect(() => { const t = setTimeout(() => setSearchFor(search.trim()), 300); return () => clearTimeout(t); }, [search]);
   const [filterStatus, setFilterStatus] = useState('All');
   const [filterSource, setFilterSource] = useState('All');
   const [page, setPage] = useState(1);
+  // The search a jump to another tab was already decided for (so picking a tab
+  // yourself is never undone), and the note shown after a jump.
+  const jumpDecidedFor = useRef(null);
+  const [jumpNote, setJumpNote] = useState(null);
 
   // Any filter change jumps back to page 1, same as SuperAdminOrders.jsx.
-  const changeSearch = (value) => { setSearch(value); setPage(1); };
+  const changeSearch = (value) => { setSearch(value); setPage(1); setJumpNote(null); };
   const changeStatus = (value) => { setFilterStatus(value); setPage(1); };
   const changeSource = (value) => { setFilterSource(value); setPage(1); };
-  const changeOrderTab = (value) => { setOrderTab(value); setPage(1); setSearch(''); setFilterStatus('All'); setFilterSource('All'); };
+  // Switching tabs keeps the search (2026-11-14: it used to clear it, so finding
+  // an order meant typing it again on every tab).
+  const changeOrderTab = (value) => {
+    jumpDecidedFor.current = searchFor; setJumpNote(null);
+    setOrderTab(value); setPage(1); setFilterStatus('All'); setFilterSource('All');
+  };
 
   const { data: ordersListData, isLoading: ordersLoading } = useProductionOrdersList({
     page,
     limit: 20,
-    search,
+    search: searchFor,
     status: filterStatus === 'All' ? 'all' : filterStatus,
     source: filterSource === 'Store Orders' ? 'Store' : filterSource === 'Rejected Items' ? 'QC_Rejected' : 'all',
     orderKind: orderTab,
@@ -204,6 +253,24 @@ export default function OrderManagement() {
   const orders = ordersListData?.data?.orders || [];
   const pagination = ordersListData?.data?.pagination || {};
   const summary = ordersListData?.data?.summary || {};
+  // Matches per tab for the current search (server: getOrders' searchCounts).
+  const rawCounts = ordersListData?.data?.searchCounts;
+  const searchCounts = searchFor && rawCounts?.search === searchFor ? rawCounts : null;
+  const otherTabsWithHits = searchCounts ? ORDER_TAB_LIST.filter(([k]) => k !== orderTab && searchCounts[k] > 0) : [];
+
+  // Nothing in this tab, and exactly one other tab has it: open that tab. Decided
+  // once per search, and not while a status / source filter is on (the filter,
+  // not the tab, may be why nothing shows).
+  useEffect(() => {
+    if (!searchCounts || jumpDecidedFor.current === searchFor) return;
+    jumpDecidedFor.current = searchFor;
+    if ((searchCounts[orderTab] || 0) > 0 || filterStatus !== 'All' || filterSource !== 'All') return;
+    const others = ORDER_TAB_LIST.filter(([k]) => k !== orderTab && searchCounts[k] > 0);
+    if (others.length === 1) {
+      setJumpNote({ from: orderTab, search: searchFor });
+      setOrderTab(others[0][0]); setPage(1);
+    }
+  }, [searchCounts, searchFor, orderTab, filterStatus, filterSource]);
 
   const [addOpen, setAddOpen] = useState(false);
 
@@ -283,18 +350,28 @@ export default function OrderManagement() {
           real sales order), so it's a genuinely separate list from actual
           machine builds. */}
       <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 gap-1">
-        {[['Machine', 'Machine Orders'], ['ChildPart', 'Child Part Orders'], ['SubChildPart', 'Sub Child Part Orders']].map(([kind, label]) => (
-          <button
-            key={kind}
-            onClick={() => changeOrderTab(kind)}
-            className={`px-3 py-1.5 rounded-md text-sm font-semibold transition-colors ${orderTab === kind
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
-              }`}
-          >
-            {label}
-          </button>
-        ))}
+        {ORDER_TAB_LIST.map(([kind, label]) => {
+          const hits = searchCounts ? (searchCounts[kind] || 0) : null;
+          const active = orderTab === kind;
+          return (
+            <button
+              key={kind}
+              onClick={() => changeOrderTab(kind)}
+              className={`px-3 py-1.5 rounded-md text-sm font-semibold transition-colors inline-flex items-center gap-1.5 ${active
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
+                }`}
+              title={hits != null ? `${hits} matching "${searchFor}"` : undefined}
+            >
+              {label}
+              {hits != null && (
+                <span className={`min-w-[1.25rem] px-1.5 rounded-full text-[11px] leading-5 text-center ${active
+                  ? 'bg-white/25 text-white'
+                  : hits > 0 ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-400'}`}>{hits}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* Stats — scoped to the active tab (Machine vs Sub Child Part), same
@@ -326,8 +403,25 @@ export default function OrderManagement() {
           {/* Search */}
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <Input placeholder="Search by Order ID or Machine..." className="pl-9" value={search} onChange={e => changeSearch(e.target.value)} />
+            <Input placeholder="Search order ID, code or name (all tabs)…" className="pl-9" value={search} onChange={e => changeSearch(e.target.value)} />
           </div>
+
+          {/* Where the search found orders, when it isn't (only) this tab. */}
+          {searchCounts && jumpNote?.search === searchFor && (
+            <p className="text-xs text-blue-700 bg-blue-50 border border-blue-100 rounded-md px-3 py-2">
+              No {tabLabel(jumpNote.from)} match “{searchFor}”, so this is <b>{tabLabel(orderTab)}</b>, where it was found.
+            </p>
+          )}
+          {searchCounts && jumpNote?.search !== searchFor && (searchCounts[orderTab] || 0) === 0 && otherTabsWithHits.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 bg-amber-50 border border-amber-100 rounded-md px-3 py-2">
+              <span>No {tabLabel(orderTab)} match “{searchFor}”{filterStatus !== 'All' || filterSource !== 'All' ? ' with these filters' : ''}. Found in:</span>
+              {otherTabsWithHits.map(([k, label]) => (
+                <button key={k} onClick={() => changeOrderTab(k)} className="px-2 py-0.5 rounded-md border border-amber-200 bg-white font-semibold text-amber-800 hover:bg-amber-100">
+                  {label} ({searchCounts[k]})
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Source Filter — meaningless for Sub Child Part Orders (always
               Stock-sourced), so hidden on that tab. */}
@@ -366,26 +460,25 @@ export default function OrderManagement() {
       {orderTab !== 'SubChildPart' && (
       <Card className="border-none shadow-sm">
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          {/* 2026-11-14: five columns (was nine) so the table fits the screen. Only
+              if it's still wider than the space does this box scroll itself (see
+              tableBox), so the sideways scrollbar is in view. */}
+          <div ref={orderBoxRef} className={tableBox(orderBoxWide)}>
             <table className="w-full text-sm">
-              <thead>
+              <thead className="sticky top-0 z-10">
                 <tr className="bg-slate-50 border-b border-slate-100">
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Order ID</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Source</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Machine</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Priority</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">BOM / Design</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Progress</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Delivery</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Action</th>
+                  <th className={TH}>Order</th>
+                  <th className={TH}>{orderTab === 'ChildPart' ? 'Child Part' : 'Machine'}</th>
+                  <th className={TH}>Progress</th>
+                  <th className={TH}>Delivery</th>
+                  <th className={`${TH} text-right`}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {ordersLoading ? (
-                  <tr><td colSpan={9} className="text-center py-12 text-slate-400">Loading orders...</td></tr>
+                  <tr><td colSpan={5} className="text-center py-12 text-slate-400">Loading orders...</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={9} className="text-center py-12 text-slate-400">No orders found.</td></tr>
+                  <tr><td colSpan={5} className="text-center py-12 text-slate-400">No orders found.</td></tr>
                 ) : filtered.map(group => {
                   const machines = group.machines || [];
                   const primary = machines[0] || {};
@@ -393,57 +486,49 @@ export default function OrderManagement() {
                   const isMulti = machines.length > 1;
                   const hasRejected = machines.some(m => m.source === 'QC_Rejected');
                   const allCompleted = machines.every(m => m.status === 'Completed');
-                  const isOverdue = primary.deliveryDate && !allCompleted && new Date(primary.deliveryDate) < new Date();
+                  const isOverdue = !allCompleted && isPastDue(primary.deliveryDate);
                   const { position, total, pct } = groupProgress(machines);
                   const { bomDone, designDone, total: bdTotal } = groupBomDesignCounts(machines);
 
                   return (
-                    <tr key={oid} className={`border-b border-slate-50 hover:bg-slate-50 transition-colors ${hasRejected ? 'bg-red-50/30' : ''}`}>
-                      <td className="px-5 py-3.5 font-mono text-xs">
+                    <tr key={oid} className={`border-b border-slate-50 hover:bg-slate-50 transition-colors align-top ${hasRejected ? 'bg-red-50/30' : ''}`}>
+                      {/* Order: the id, its reference line, and where it came from as chips. */}
+                      <td className={TD}>
                         {(() => {
                           const realOrderId = getRealOrderId(primary);
-                          return realOrderId ? (
-                            <>
-                              {/* Real sales order id — batata hai kis order ka item ban raha hai */}
-                              <span className="font-bold text-blue-700">{realOrderId}</span>
-                              {/* Production id (solo) or machine count (grouped) — chhota, sirf reference ke liye */}
+                          return (
+                            <div className="font-mono text-xs whitespace-nowrap">
+                              {/* Real sales order id when there is one — batata hai kis order ka item ban raha hai */}
+                              <span className="font-bold text-blue-700">{realOrderId || primary.orderId || primary.id}</span>
                               <span className="block text-[10px] text-slate-400 mt-0.5">
-                                {isMulti ? `${machines.length} machines` : (primary.orderId || primary.id)}
+                                {realOrderId
+                                  ? (isMulti ? `${machines.length} machines` : (primary.orderId || primary.id))
+                                  : (primary.deliverToParent && primary.parentOrderNo ? 'Built for an order' : 'Stock production')}
                               </span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="font-bold text-blue-700">{primary.orderId || primary.id}</span>
-                              <span className="block text-[10px] text-slate-400 mt-0.5">{primary.deliverToParent && primary.parentOrderNo ? 'Built for an order' : 'Stock Production'}</span>
-                            </>
+                            </div>
                           );
                         })()}
-                        {hasRejected && <span className="block text-red-600 text-xs">{isMulti ? 'REJECTED (partial)' : 'REJECTED'}</span>}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex flex-col gap-1">
+                        <div className="flex flex-wrap gap-1 mt-1.5">
                           {groupSources(machines).map(src => (
-                            <span key={src} className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border w-fit ${src === 'QC_Rejected'
-                                ? 'bg-red-100 text-red-700 border-red-200'
-                                : 'bg-blue-100 text-blue-700 border-blue-200'
-                              }`}>
+                            <span key={src} className={`${CHIP} ${src === 'QC_Rejected' ? 'bg-red-100 text-red-700 border-red-200' : 'bg-blue-50 text-blue-700 border-blue-200'}`}>
                               {src === 'QC_Rejected' ? 'QC Rejected' : 'Store Order'}
                             </span>
                           ))}
+                          {/* Purpose — Stock groups are always solo, so reading it off `primary` is safe. */}
+                          {primary.deliverToParent && primary.parentOrderNo ? (
+                            <span className={`${CHIP} bg-indigo-50 text-indigo-700 border-indigo-200`}
+                              title={`Built for ${primary.parentOrderNo} — delivers straight to it${primary.deliveredToParentQty > 0 ? ` (${primary.deliveredToParentQty} delivered)` : ''}`}>
+                              <Link2 className="h-3 w-3 mr-0.5" />For {primary.parentOrderNo}{primary.deliveredToParentQty > 0 ? ` · ${primary.deliveredToParentQty} delivered` : ''}
+                            </span>
+                          ) : (
+                            <span className={`${CHIP} ${primary.source === 'Stock' ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                              {primary.source === 'Stock' ? 'Stock' : 'Customer order'}
+                            </span>
+                          )}
                         </div>
-                        {/* Purpose badge — Stock groups are always solo, so
-                            reading it off `primary` alone is safe here. */}
-                        <span className={`mt-1 flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border w-fit ${primary.source === 'Stock'
-                            ? 'bg-violet-100 text-violet-700 border-violet-200'
-                            : 'bg-amber-100 text-amber-700 border-amber-200'
-                          }`}>
-                          {primary.deliverToParent && primary.parentOrderNo ? `🔗 For ${primary.parentOrderNo}` : primary.source === 'Stock' ? '🏭 Stock' : '📦 Order'}
-                        </span>
-                        {primary.deliverToParent && primary.parentOrderNo && (
-                          <span className="block text-[11px] text-indigo-700 mt-1">built for {primary.parentOrderNo} — delivers straight to it{primary.deliveredToParentQty > 0 ? ` (${primary.deliveredToParentQty} delivered)` : ''}</span>
-                        )}
+                        {hasRejected && <span className="block text-red-600 text-xs font-semibold mt-1">{isMulti ? 'Rejected (partial)' : 'Rejected'}</span>}
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className={TD}>
                         {/* Hover reveals every machine's own name+code in this
                             order — the compact row only shows the first plus
                             a "+N more" badge when there's more than one. */}
@@ -459,7 +544,14 @@ export default function OrderManagement() {
                                   <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-700">+{machines.length - 1} more</span>
                                 )}
                               </div>
-                              <div className="text-xs text-slate-400">{primary.machineCode}</div>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <span className="text-xs text-slate-400 font-mono">{primary.machineCode}</span>
+                                {/* Priority is an order-level fact — shown once, beside the part. */}
+                                <span className={`${CHIP} ${priorityColor[primary.priority]}`}>
+                                  {primary.priority === 'Urgent' && <AlertTriangle className="h-3 w-3 mr-0.5" />}
+                                  {primary.priority}
+                                </span>
+                              </div>
                             </div>
                           </HoverCardTrigger>
                           {isMulti && (
@@ -480,51 +572,40 @@ export default function OrderManagement() {
                           <div className="text-xs text-red-600 mt-1">Reason: {primary.rejectionDetails.rejectionReason}</div>
                         )}
                       </td>
-                      <td className="px-5 py-3.5">
-                        {/* Priority is really an order-level fact (every
-                            machine in one real order is raised together) —
-                            shown once for the whole group. */}
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border ${priorityColor[primary.priority]}`}>
-                          {primary.priority === 'Urgent' && <AlertTriangle className="h-3 w-3 mr-1" />}
-                          {primary.priority}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5">
+                      {/* Progress: status, the bar, and BOM / Design ticks in one cell. */}
+                      <td className={TD}>
                         <div className="flex flex-wrap gap-1">
                           {Object.entries(groupStatusCounts(machines)).map(([st, count]) => (
-                            <span key={st} className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusColor[st]}`}>
+                            <span key={st} className={`${CHIP} gap-1 ${statusColor[st]}`}>
                               {statusIcon[st]} {isMulti ? `${count} ` : ''}{st}
                             </span>
                           ))}
                         </div>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex gap-1.5">
-                          <span className={`px-1.5 py-0.5 rounded text-xs font-semibold ${bomDone === bdTotal ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>
+                        {/* Multi-machine: "position/total" is which machine is being
+                            worked on (the first not yet Completed), pct is its own
+                            progress — e.g. "1/3 · 80%". */}
+                        <div className="flex items-center gap-2 mt-1.5">
+                          <div className="w-20 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                            <div className="h-full bg-blue-500 rounded-full" style={{ width: `${pct}%` }} />
+                          </div>
+                          <span className="text-xs text-slate-600 font-semibold whitespace-nowrap">{isMulti ? `${position}/${total} · ` : ''}{pct}%</span>
+                        </div>
+                        <div className="flex gap-1 mt-1.5">
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${bomDone === bdTotal ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}
+                            title="BOM locked by R&D (ticked when the order is first opened in Process Execution)">
                             BOM {isMulti ? `${bomDone}/${bdTotal}` : (bomDone ? '✓' : '✗')}
                           </span>
-                          <span className={`px-1.5 py-0.5 rounded text-xs font-semibold ${designDone === bdTotal ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${designDone === bdTotal ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}
+                            title="Design approved by R&D (ticked when the order is first opened in Process Execution)">
                             Design {isMulti ? `${designDone}/${bdTotal}` : (designDone ? '✓' : '✗')}
                           </span>
                         </div>
                       </td>
-                      <td className="px-5 py-3.5">
-                        {/* Multi-machine: "position/total" is which machine
-                            is currently being worked on (the first not yet
-                            Completed), pct is that one machine's own
-                            progress — e.g. "1/3 · 80%". */}
-                        <div className="flex items-center gap-2">
-                          <div className="w-20 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                            <div className="h-full bg-blue-500 rounded-full" style={{ width: `${pct}%` }} />
-                          </div>
-                          <span className="text-xs text-slate-600 font-semibold">{isMulti ? `${position}/${total} · ` : ''}{pct}%</span>
-                        </div>
-                      </td>
-                      <td className={`px-5 py-3.5 text-xs font-semibold ${isOverdue ? 'text-red-600' : 'text-slate-600'}`}>
+                      <td className={`${TD} text-xs font-semibold whitespace-nowrap ${isOverdue ? 'text-red-600' : 'text-slate-600'}`}>
                         {primary.deliveryDate}
                         {isOverdue && <span className="block text-red-500">Overdue</span>}
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className={`${TD} text-right`}>
                         {/* Child Part orders are always raised individually
                             (the low-stock cron, never a batched Sales
                             Order) — machines[] is always exactly one entry,
@@ -583,63 +664,73 @@ export default function OrderManagement() {
       {orderTab === 'SubChildPart' && (
       <Card className="border-none shadow-sm">
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          {/* Same shape as the Machine / Child Part table (2026-11-14). */}
+          <div ref={scpBoxRef} className={tableBox(scpBoxWide)}>
             <table className="w-full text-sm">
-              <thead>
+              <thead className="sticky top-0 z-10">
                 <tr className="bg-slate-50 border-b border-slate-100">
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Order ID</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Sub Child Part</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Job Work</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Priority</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Delivery</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Action</th>
+                  <th className={TH}>Order</th>
+                  <th className={TH}>Sub Child Part</th>
+                  <th className={TH}>Qty</th>
+                  <th className={TH}>Status</th>
+                  <th className={TH}>Delivery</th>
+                  <th className={`${TH} text-right`}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {ordersLoading ? (
-                  <tr><td colSpan={8} className="text-center py-12 text-slate-400">Loading orders...</td></tr>
+                  <tr><td colSpan={6} className="text-center py-12 text-slate-400">Loading orders...</td></tr>
                 ) : orders.length === 0 ? (
-                  <tr><td colSpan={8} className="text-center py-12 text-slate-400">In-house Sub Child Part orders will appear here.</td></tr>
+                  <tr><td colSpan={6} className="text-center py-12 text-slate-400">In-house Sub Child Part orders will appear here.</td></tr>
                 ) : orders.map(group => {
                   const o = group.machines?.[0];
                   if (!o) return null;
+                  const overdue = o.status !== 'Completed' && isPastDue(o.deliveryDate);
                   return (
-                    <tr key={o._id || o.id} className="border-b border-slate-50 hover:bg-slate-50/60">
-                      <td className="px-5 py-3 font-mono text-xs font-semibold text-slate-700">{o.orderId}</td>
-                      <td className="px-5 py-3">
+                    <tr key={o._id || o.id} className="border-b border-slate-50 hover:bg-slate-50/60 align-top">
+                      <td className={TD}>
+                        <div className="font-mono text-xs font-bold text-slate-700 whitespace-nowrap">{o.orderId}</div>
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {o.deliverToParent && o.parentOrderNo ? (
+                            <span className={`${CHIP} bg-indigo-50 text-indigo-700 border-indigo-200`} title={`Built for ${o.parentOrderNo} — delivers straight to it`}>
+                              <Link2 className="h-3 w-3 mr-0.5" />For {o.parentOrderNo}
+                            </span>
+                          ) : (
+                            <span className={`${CHIP} bg-violet-50 text-violet-700 border-violet-200`}>Stock</span>
+                          )}
+                        </div>
+                        {o.replacesLostOf?.orderCode && <span className="block text-[11px] text-slate-500 mt-1">replaces {o.replacesLostOf.why?.startsWith('Scrap') || o.replacesLostOf.why?.startsWith('Reject') ? 'scrap' : 'lost'} on {o.replacesLostOf.orderCode}</span>}
+                      </td>
+                      <td className={TD}>
                         <div className="font-medium text-slate-800">{o.machineName}</div>
                         <div className="text-[11px] text-slate-400 font-mono">{o.machineCode}</div>
+                        {(o.subChildPartJobWorkTypes || []).length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1 mt-1.5" title="Outsourced (job work) steps">
+                            <span className="text-[10px] text-slate-400">Job work:</span>
+                            {o.subChildPartJobWorkTypes.map(t => (
+                              <span key={t} className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">{t}</span>
+                            ))}
+                          </div>
+                        )}
                       </td>
-                      <td className="px-5 py-3">
-                        <div className="flex flex-wrap gap-1 max-w-[180px]">
-                          {(o.subChildPartJobWorkTypes || []).length
-                            ? o.subChildPartJobWorkTypes.map(t => (
-                                <span key={t} className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">{t}</span>
-                              ))
-                            : <span className="text-slate-300">—</span>}
-                        </div>
-                      </td>
-                      <td className="px-5 py-3 text-slate-700">
-                        {o.orderQuantity}
+                      <td className={`${TD} text-slate-700`}>
+                        <span className="font-semibold">{o.orderQuantity}</span>
                         {o.closedAllLost
                           ? <span className="block text-[11px] font-semibold text-red-700">All lost at the vendor: 0 made</span>
                           : (o.lostAtVendor || []).length > 0 && <span className="block text-[11px] text-amber-700">{o.lostAtVendor.reduce((s, l) => s + l.qty, 0)} lost at vendor</span>}
-                        {o.deliverToParent && o.parentOrderNo && <span className="block text-[11px] text-indigo-700">built for {o.parentOrderNo} — delivers straight to it</span>}
-                        {o.replacesLostOf?.orderCode && <span className="block text-[11px] text-slate-500">replaces {o.replacesLostOf.why?.startsWith('Scrap') || o.replacesLostOf.why?.startsWith('Reject') ? 'scrap' : 'lost'} on {o.replacesLostOf.orderCode}</span>}
                         {(o.replacements || []).length > 0 && <span className="block text-[11px] text-amber-700">{o.replacements.reduce((s, x) => s + x.qty, 0)} scrapped → {o.replacements.map(x => x.orderCode).join(', ')}</span>}
                       </td>
-                      <td className="px-5 py-3">
-                        <span className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${priorityColor[o.priority]}`}>{o.priority}</span>
+                      <td className={TD}>
+                        <div className="flex flex-wrap gap-1">
+                          <span className={`${CHIP} gap-1 ${statusColor[o.status]}`}>{statusIcon[o.status]}{o.status}</span>
+                          <span className={`${CHIP} ${priorityColor[o.priority]}`}>{o.priority}</span>
+                        </div>
                       </td>
-                      <td className="px-5 py-3">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border ${statusColor[o.status]}`}>
-                          {statusIcon[o.status]}{o.status}
-                        </span>
+                      <td className={`${TD} text-xs font-semibold whitespace-nowrap ${overdue ? 'text-red-600' : 'text-slate-600'}`}>
+                        {o.deliveryDate}
+                        {overdue && <span className="block text-red-500">Overdue</span>}
                       </td>
-                      <td className="px-5 py-3 text-slate-600 text-xs">{o.deliveryDate}</td>
-                      <td className="px-5 py-3">
+                      <td className={`${TD} text-right`}>
                         {/* Same reasoning as Child Part's own Plan button —
                             always exactly one order per group here too. The
                             whole build/QC flow now lives on Process

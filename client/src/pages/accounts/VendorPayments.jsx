@@ -36,8 +36,9 @@ const STAGE_TONE = {
 const VendorPayments = () => {
     const { toast } = useToast();
     const { hasFeatureAccess } = usePermissions();
-    const canAdd = hasFeatureAccess('accounts', 'purchases', 'add');
-    const [selectedVendor, setSelectedVendor] = useState('');
+    const canAdd = hasFeatureAccess('accounts', 'vendorPayments', 'add');
+    // ?vendor= (2026-11-16): a money notice opens the page on its vendor.
+    const [selectedVendor, setSelectedVendor] = useState(() => new URLSearchParams(window.location.search).get('vendor') || '');
     const [billId, setBillId] = useState(null);          // a PO bill
     const [kind, setKind] = useState('');                 // 'Advance' | 'Payment'
     const [manualIds, setManualIds] = useState(() => new Set()); // bills without a PO

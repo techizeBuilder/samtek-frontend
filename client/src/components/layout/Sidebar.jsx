@@ -145,13 +145,14 @@ export default function Sidebar({ isOpen, onClose }) {
   } else if (normalizedRole === 'Accounts' || normalizedRole === 'Account Employee' || normalizedRole === 'Accounts Head') {
     filteredMenuItems = roleMenuItems.filter(item => {
       if (!item.module) return true;
-      if (item.module === 'accounts' || item.module === 'hrms') {
+      // 'purchase' (2026-11-16): Purchase is its own module on the Accounts roles.
+      if (item.module === 'accounts' || item.module === 'hrms' || item.module === 'purchase') {
         if (item.feature) return hasFeatureAccess(item.module, item.feature, 'view');
         return true;
       }
       return false;
     });
-  } else if (normalizedRole === 'Sales' || normalizedRole === 'Sales Employee' || normalizedRole === 'Sales Head') {
+  } else if (normalizedRole === 'Sales'|| normalizedRole === 'Sales Employee' || normalizedRole === 'Sales Head') {
     filteredMenuItems = roleMenuItems.filter(item => {
       if (!item.module) return true;
       if (item.module === 'sales' || item.module === 'customers' || item.module === 'marketing') {

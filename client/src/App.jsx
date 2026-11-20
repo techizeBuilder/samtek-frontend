@@ -116,8 +116,11 @@ import HRMSEmployees from "@/pages/hrms/Employee";
 import HRMSDocumentVerification from "@/pages/hrms/DocumentVerification";
 import HRMSAttendance from "@/pages/hrms/AttendanceReport";
 import HRMSAttendanceDevice from "@/pages/hrms/AttendanceDevice";
+import EmployeePerformanceSettings from "@/pages/hrms/CompanyAdmin/EmployeePerformanceSettings";
+import DeliveryEstimateSettings from "@/pages/hrms/CompanyAdmin/DeliveryEstimateSettings";
 import HRMSSalaryStructure from "@/pages/hrms/Payroll/SalaryStructure";
 import HRMSPayrollRun from "@/pages/hrms/Payroll/PayrollRun";
+import HRMSManpowerScore from "@/pages/hrms/ManpowerScore/ManpowerScore";
 import HRMSPayslips from "@/pages/hrms/Payroll/Payslips";
 import HRMSJobOpenings from "@/pages/hrms/Recruitment/JobOpenings";
 import HRMSCandidates from "@/pages/hrms/Recruitment/Candidates";
@@ -175,6 +178,7 @@ import TechnicianWorkSapce from "@/pages/complaintsAndServices/TechnicianWorkSap
 import MyTechnicians from "@/pages/complaintsAndServices/MyTechnicians";
 import CustomerHistoryDashboard from "@/pages/complaintsAndServices/CustomerHistoryDashboard";
 import DeliveryConfirmation from "@/pages/complaintsAndServices/DeliveryConfirmation";
+import OrderTracking from "@/pages/complaintsAndServices/OrderTracking";
 import InstallationSchedule from "@/pages/complaintsAndServices/InstallationSchedule";
 import FeedbackRatings from "@/pages/complaintsAndServices/FeedbackRatings";
 import ComplaintExpenses from "@/pages/complaintsAndServices/Expenses";
@@ -263,6 +267,13 @@ import MISSettings from "@/pages/mis/MISSettings";
 import SalesItemRequests from "@/pages/ResearchDevelopment/SalesItemRequests";
 
 import { Route, Switch, Redirect } from "wouter";
+
+// Purchase separated from Accounts (2026-11-16, docs/purchase-separation/01-logic.md §3):
+// an old /accounts/purchases/... address opens its new home, keeping its ?query
+// (notification links and bookmarks carry the PO / order to open).
+function MovedTo({ to }) {
+  return <Redirect to={`${to}${window.location.search}`} replace />;
+}
 
 function Router() {
   return (
@@ -369,6 +380,11 @@ function Router() {
       <Route exact path="/hrms/SuperAdmin/payroll/run">
         <ProtectedRoute requiredRole="HR-Admin">
           <HRMSPayrollRun />
+        </ProtectedRoute>
+      </Route>
+      <Route exact path="/hrms/SuperAdmin/manpower-score">
+        <ProtectedRoute requiredRole="HR-Admin">
+          <HRMSManpowerScore />
         </ProtectedRoute>
       </Route>
       <Route exact path="/hrms/SuperAdmin/payroll/payslips">
@@ -620,6 +636,9 @@ function Router() {
             <Route exact path="/hrms/CompanyAdmin/user-management" component={RolePermissionManagement} />
             <Route exact path="/hrms/CompanyAdmin/task-management" component={HRMSTaskManagement} />
             <Route exact path="/hrms/CompanyAdmin/attendance-device" component={HRMSAttendanceDevice} />
+            <Route exact path="/hrms/CompanyAdmin/employee-performance" component={HRMSManpowerScore} />
+            <Route exact path="/hrms/CompanyAdmin/employee-performance-settings" component={EmployeePerformanceSettings} />
+            <Route exact path="/hrms/CompanyAdmin/delivery-settings" component={DeliveryEstimateSettings} />
             <Route exact path="/hrms/CompanyAdmin/lead-settings" component={LeadSettingRequests} />
             <Route exact path="/hrms/CompanyAdmin/purchase-approvals" component={PurchaseVendorApprovals} />
             <Route component={NotFound} />
@@ -675,6 +694,12 @@ function Router() {
         <RoleBasedProtectedRoute requiredRole="Complaint Management Employee">
           <TechnicianWorkSapce />
         </RoleBasedProtectedRoute>
+      </Route>
+      {/* Order tracker (feature 12, 2026-11-14): the server checks orderTracking. */}
+      <Route path="/complaints/order-tracking">
+        <ProtectedRoute requiredRole={["Complaint Management Head", "Complaint Management Employee"]}>
+          <OrderTracking />
+        </ProtectedRoute>
       </Route>
       <Route path="/complaints/delivery-confirmation">
         <ProtectedRoute requiredRole={["Complaint Management Head", "Complaint Management Employee"]}>
@@ -839,6 +864,11 @@ function Router() {
       <Route path="/sales/my-customers">
         <ProtectedRoute>
           <MyCustomers />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/sales/order-tracking">
+        <ProtectedRoute>
+          <OrderTracking />
         </ProtectedRoute>
       </Route>
       <Route path="/sales/my-deliveries">
@@ -1181,73 +1211,79 @@ function Router() {
           <SalesReports />
         </ProtectedRoute>
       </Route>
-      <Route path="/accounts/purchases">
+      {/* Purchase — its own module on the Accounts roles (2026-11-16). PRs live inside
+          Purchase & Outsource's "Purchase" tab; Store's own route to PurchaseRequest.jsx
+          is further below. QC Rejections are a tab of Purchase Orders (2026-10-19). */}
+      <Route path="/purchase">
         <ProtectedRoute requiredRole="Accounts">
           <AccountsPurchases />
         </ProtectedRoute>
       </Route>
-      <Route path="/accounts/purchases/vendors">
-        <ProtectedRoute requiredRole="Accounts">
-          <VendorMaster />
-        </ProtectedRoute>
-      </Route>
-      <Route path="/accounts/purchases/purchase-outsource">
-        <ProtectedRoute requiredRole="Accounts">
-          <PurchaseOutsourceHub />
-        </ProtectedRoute>
-      </Route>
-      {/* Purchase Dashboard (2026-10-13, blueprint §21) — the view follows the role. */}
-      <Route path="/accounts/purchases/dashboard">
+      <Route path="/purchase/dashboard">
         <ProtectedRoute requiredRole="Accounts">
           <PurchaseDashboard />
         </ProtectedRoute>
       </Route>
-      <Route path="/accounts/purchases/inventory">
+      <Route path="/purchase/vendors">
+        <ProtectedRoute requiredRole="Accounts">
+          <VendorMaster />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/purchase/purchase-outsource">
+        <ProtectedRoute requiredRole="Accounts">
+          <PurchaseOutsourceHub />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/purchase/inventory">
         <ProtectedRoute requiredRole="Accounts">
           <PurchaseInventory />
         </ProtectedRoute>
       </Route>
-      {/* Purchase-side standalone PR page is retired — PRs now live inside
-          the "PRs" sub-tab of PurchaseOutsourceHub above. Store's own route
-          to this exact same PurchaseRequest.jsx component, further below,
-          is untouched. RFQ Management and Vendor Bids (the legacy
-          pre-redesign flow these replaced) were removed 2026-10-06 once
-          PRs/By Item/By Vendor were live-verified end to end. */}
-      <Route path="/accounts/purchases/invoices">
-        <ProtectedRoute requiredRole="Accounts">
-          <PurchaseInvoices />
-        </ProtectedRoute>
-      </Route>
-      <Route path="/accounts/purchases/returns">
+      <Route path="/purchase/returns">
         <ProtectedRoute requiredRole="Accounts">
           <PurchaseReturns />
         </ProtectedRoute>
       </Route>
-      {/* QC Rejections live in one place now: Purchase & Outsource → Purchase
-          Orders → QC Rejections (2026-10-19). The old page showed the same
-          list; its address still works and opens that tab. */}
-      <Route path="/accounts/purchases/exchanges">
-        <Redirect to="/accounts/purchases/purchase-outsource?tab=orders&sub=rejections" />
-      </Route>
-      <Route path="/accounts/purchases/payments">
-        <ProtectedRoute requiredRole="Accounts">
-          <VendorPayments />
-        </ProtectedRoute>
-      </Route>
-      <Route path="/accounts/purchases/ageing">
-        <ProtectedRoute requiredRole="Accounts">
-          <PayableAgeing />
-        </ProtectedRoute>
-      </Route>
-      <Route path="/accounts/purchases/expenses">
+      <Route path="/purchase/expenses">
         <ProtectedRoute requiredRole="Accounts">
           <PurchaseExpenses />
         </ProtectedRoute>
       </Route>
-      <Route path="/accounts/purchases/reports">
+      <Route path="/purchase/reports">
         <ProtectedRoute requiredRole="Accounts">
           <PurchaseReports />
         </ProtectedRoute>
+      </Route>
+      {/* Accounts → Vendor Payments: the money side of buying stays in Accounts. */}
+      <Route path="/accounts/purchase-invoices">
+        <ProtectedRoute requiredRole="Accounts">
+          <PurchaseInvoices />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/accounts/vendor-payments">
+        <ProtectedRoute requiredRole="Accounts">
+          <VendorPayments />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/accounts/payable-ageing">
+        <ProtectedRoute requiredRole="Accounts">
+          <PayableAgeing />
+        </ProtectedRoute>
+      </Route>
+      {/* Old addresses (before 2026-11-16) open the new ones. */}
+      <Route path="/accounts/purchases"><MovedTo to="/purchase" /></Route>
+      <Route path="/accounts/purchases/dashboard"><MovedTo to="/purchase/dashboard" /></Route>
+      <Route path="/accounts/purchases/vendors"><MovedTo to="/purchase/vendors" /></Route>
+      <Route path="/accounts/purchases/purchase-outsource"><MovedTo to="/purchase/purchase-outsource" /></Route>
+      <Route path="/accounts/purchases/inventory"><MovedTo to="/purchase/inventory" /></Route>
+      <Route path="/accounts/purchases/returns"><MovedTo to="/purchase/returns" /></Route>
+      <Route path="/accounts/purchases/expenses"><MovedTo to="/purchase/expenses" /></Route>
+      <Route path="/accounts/purchases/reports"><MovedTo to="/purchase/reports" /></Route>
+      <Route path="/accounts/purchases/invoices"><MovedTo to="/accounts/purchase-invoices" /></Route>
+      <Route path="/accounts/purchases/payments"><MovedTo to="/accounts/vendor-payments" /></Route>
+      <Route path="/accounts/purchases/ageing"><MovedTo to="/accounts/payable-ageing" /></Route>
+      <Route path="/accounts/purchases/exchanges">
+        <Redirect to="/purchase/purchase-outsource?tab=orders&sub=rejections" replace />
       </Route>
       <Route path="/accounts/gst-tds">
         <ProtectedRoute requiredRole="Accounts">

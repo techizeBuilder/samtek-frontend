@@ -73,7 +73,7 @@ export default function SubChildPartSheetPlanModal({ open, onClose, subChildPart
       const res = await apiRequest('POST', '/api/rd/child-parts/upload-file', fd);
       if (res.success && res.url) { setLaserFileUrl(res.url); setLaserFileName(file.name); }
     } catch (err) {
-      setError(err?.response?.data?.message || 'File upload failed');
+      setError(err?.message || err?.response?.data?.message || 'File upload failed');
     } finally {
       setUploading(false);
     }
@@ -122,7 +122,7 @@ export default function SubChildPartSheetPlanModal({ open, onClose, subChildPart
         scrapCostPerPiece: res.data.cost.scrapCostPerPiece,
       });
     } catch (err) {
-      setError(err?.response?.data?.message || 'Could not save plan');
+      setError(err?.message || err?.response?.data?.message || 'Could not save plan');
     } finally {
       setSaving(false);
     }

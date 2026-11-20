@@ -10,6 +10,7 @@ import { ClipboardCheck, History } from 'lucide-react';
 import { showSuccessToast, showSmartToast } from '@/lib/toast-utils';
 import QcCheckRow, { checksState } from './QcCheckRow';
 import RejectionPhotoPicker, { decisionBody } from './RejectionPhotoPicker';
+import SeverityPicker from './SeverityPicker';
 import RejectionEvidence from './RejectionEvidence';
 import SerialPicker, { emptyPick } from '@/components/serials/SerialPicker';
 import { useConfirmWarnings } from '@/components/serials/useConfirmWarnings';
@@ -132,7 +133,7 @@ function BatchStepHistoryDialog({ stepEntry, onOpenChange }) {
                 <div className="text-xs text-slate-600 border-t border-slate-100 pt-2">
                   <p>Decided by {attempt.decidedBy || '—'}, {new Date(attempt.decidedAt).toLocaleString()}</p>
                   <p className="mt-0.5">
-                    Passed: {attempt.passedQty ?? 0} · Rework: {attempt.reworkQty ?? 0} · Scrap: {attempt.scrapQty ?? 0}
+                    Passed: {attempt.passedQty ?? 0} · Rework: {attempt.reworkQty ?? 0} · Scrap: {attempt.scrapQty ?? 0}{attempt.severity ? ` · ${attempt.severity}` : ''}
                   </p>
                   {attempt.reason && <p className="mt-0.5 italic text-slate-500">Reason: {attempt.reason}</p>}
                   <div className="mt-1.5"><RejectionEvidence failedChecks={attempt.failedChecks} photos={attempt.photos} downloadName={`${stepEntry.stepName}-${attempt.attemptNumber}`} /></div>
@@ -153,6 +154,7 @@ function ReviewDialog({ jobId, stepEntry, onOpenChange, onDecided }) {
   const [rows, setRows] = useState(attempt.rows.map(r => ({ ...r })));
   const [split, setSplit] = useState({ passedQty: String(attempt.qtySubmitted), reworkQty: '0', scrapQty: '0' });
   const [reason, setReason] = useState('');
+  const [severity, setSeverity] = useState('Major'); // feature 13: how bad the rework / scrap is
   const [photos, setPhotos] = useState([]); // of what goes to rework / scrap (2026-10-30)
   const { runChecked, warningDialog } = useConfirmWarnings();
   const [scrapPick, setScrapPick] = useState(emptyPick()); // serials in the scrapped pieces (2 Nov review)
@@ -190,6 +192,7 @@ function ReviewDialog({ jobId, stepEntry, onOpenChange, onDecided }) {
       results: results(),
       passedQty, reworkQty, scrapQty,
       reason: reason.trim(),
+      ...(reasonNeeded ? { severity } : {}),
       acknowledgeWarnings,
       ...(scrapQty > 0 ? { scrapSerials: scrapPick } : {}),
     }, reasonNeeded ? photos : []));
@@ -244,6 +247,7 @@ function ReviewDialog({ jobId, stepEntry, onOpenChange, onDecided }) {
             <div>
               <label className="text-xs font-semibold text-slate-600 mb-1 block">Reason *</label>
               <Input value={reason} onChange={e => setReason(e.target.value)} placeholder="Why rework or scrap?" />
+              <div className="mt-2"><SeverityPicker value={severity} onChange={setSeverity} /></div>
               <div className="mt-2"><RejectionPhotoPicker files={photos} onChange={setPhotos} onError={(m) => showSmartToast(new Error(m), 'Photo not added')} /></div>
             </div>
           )}

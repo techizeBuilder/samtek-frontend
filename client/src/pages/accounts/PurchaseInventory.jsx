@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useEffect, useState } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Wrench, Package, Cog, Search, Save, IndianRupee, Boxes, Layers, Puzzle } from 'lucide-react';
+import { Wrench, Package, Cog, Search, Save, IndianRupee, Boxes, Layers, Puzzle, Timer, ChevronLeft, ChevronRight } from 'lucide-react';
 
 // Purchase > Inventory — three read views over the same Item collection R&D
 // uses (Inventory / Product Master / Motor Master), bucketed by productKind,
@@ -91,76 +91,101 @@ const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const stockWeightKg = (item) =>
   (item.dimensionVariants || []).reduce((sum, dv) => sum + (Number(dv.subStock) || 0) * (Number(dv.weightPerPieceKg) || 0), 0);
 
+// Delivery estimate (19 Nov 2026, docs/delivery-estimate/01-logic.md §13): Purchase owns
+// each item's usual days to buy (the item form lost its Lead Time box) and each Out
+// Source process's usual days away (Job Work Time tab). Under each number: what Sales'
+// delivery estimate will use — history from 3 receipts / trips first.
+const PAGE_SIZE = 50;
+
+function buyDaysLine(b) {
+  if (!b) return null;
+  const sofar = b.receipts ? ` · ${b.receipts} receipt${b.receipts === 1 ? '' : 's'} so far (history from 3)` : '';
+  if (b.uses === 'history') return { text: `Estimate uses history: ${b.history.days} day${b.history.days === 1 ? '' : 's'} (${b.history.receipts} receipts)`, cls: 'text-emerald-700' };
+  if (b.uses === 'quote') return { text: `Estimate uses a quote: ${b.quote.days} + ${b.quote.buyingDays} days to buy`, cls: 'text-blue-700' };
+  if (b.uses === 'typed') return { text: `Estimate uses your number${sofar}`, cls: 'text-slate-500' };
+  return { text: `Not set: the estimate can't date it${sofar}`, cls: 'text-amber-700' };
+}
+
 function InventoryCostPanel({ tab }) {
   const { toast } = useToast();
   const { hasFeatureAccess } = usePermissions();
-  const canEdit = hasFeatureAccess('accounts', 'purchases', 'edit');
+  const canEdit = hasFeatureAccess('purchase', 'purchases', 'edit');
   const [search, setSearch] = useState('');
-  const [drafts, setDrafts] = useState({});
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [drafts, setDrafts] = useState({}); // itemId → { cost, days }
   const [savingId, setSavingId] = useState(null);
 
+  // Search and pages run in the database (19 Nov 2026).
+  useEffect(() => {
+    const t = setTimeout(() => { setQ(search.trim()); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['purchase-inventory', tab.productKind],
-    queryFn: () => apiRequest('GET', `/api/accounts/purchases/inventory?productKind=${tab.productKind}`),
+    queryKey: ['purchase-inventory', tab.productKind, q, page],
+    queryFn: () => apiRequest('GET', `/api/accounts/purchases/inventory?productKind=${tab.productKind}&search=${encodeURIComponent(q)}&page=${page}&limit=${PAGE_SIZE}`),
+    placeholderData: keepPreviousData,
   });
 
   const items = data?.items || [];
+  const total = data?.total ?? 0;
+  const pages = data?.pages ?? 1;
 
   // Fabrication items (Item.fabricationRef set) are priced per kg
   // (weightUnitPrice), not per piece (purchaseCost) — see Inventory.js's
   // weightUnitPrice field comment for why the two can't be the same field.
+  const costOf = (it) => (it.fabricationRef ? it.weightUnitPrice : it.purchaseCost);
+  const savedCost = (it) => (costOf(it) != null ? String(costOf(it)) : '');
+  const savedDays = (it) => (Number(it.leadTime) > 0 ? String(it.leadTime) : '');
   useEffect(() => {
     const next = {};
-    items.forEach((it) => {
-      const draftField = it.fabricationRef ? it.weightUnitPrice : it.purchaseCost;
-      next[it._id] = draftField != null ? String(draftField) : '';
-    });
+    items.forEach((it) => { next[it._id] = { cost: savedCost(it), days: savedDays(it) }; });
     setDrafts(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
-  const filteredItems = useMemo(() => {
-    if (!search.trim()) return items;
-    const q = search.trim().toLowerCase();
-    return items.filter(
-      (it) => it.name?.toLowerCase().includes(q) || it.code?.toLowerCase().includes(q)
-    );
-  }, [items, search]);
+  const setDraft = (id, field, value) => setDrafts((d) => ({ ...d, [id]: { ...(d[id] || {}), [field]: value } }));
 
-  const totalValue = useMemo(
-    () => items.reduce((sum, it) => sum + (it.fabricationRef
-      ? (Number(it.weightUnitPrice) || 0) * stockWeightKg(it)
-      : (Number(it.purchaseCost) || 0) * (Number(it.qty) || 0)), 0),
-    [items]
-  );
-
-  const setDraft = (id, value) => setDrafts((d) => ({ ...d, [id]: value }));
-
+  // Saves only what changed: a days-only save never re-prices the item or turns
+  // its "Last purchase" cost into an "Estimate".
   const saveItem = async (item) => {
-    const draftValue = drafts[item._id];
+    const d = drafts[item._id] || {};
     const isFabrication = !!item.fabricationRef;
-    if (draftValue === '' || draftValue === undefined || isNaN(Number(draftValue)) || Number(draftValue) < 0) {
+    const cost = String(d.cost ?? '');
+    const days = String(d.days ?? '').trim();
+    const costChanged = cost !== savedCost(item);
+    const daysChanged = days !== savedDays(item);
+    if (!costChanged && !daysChanged) {
+      toast({ title: 'Nothing changed', description: `${item.code}: the cost and the usual days to buy are as saved.` });
+      return;
+    }
+    if (costChanged && (cost === '' || isNaN(Number(cost)) || Number(cost) < 0)) {
       toast({ title: 'Invalid Cost', description: `Enter a valid, non-negative ${isFabrication ? 'price per kg' : 'purchase cost'}.`, variant: 'destructive' });
+      return;
+    }
+    if (daysChanged && days !== '' && !(/^\d+$/.test(days) && Number(days) <= 365)) {
+      toast({ title: 'Invalid days', description: 'Usual days to buy: a whole number from 0 to 365, or empty.', variant: 'destructive' });
       return;
     }
     setSavingId(item._id);
     try {
-      if (isFabrication) {
-        await apiRequest('PUT', `/api/accounts/purchases/inventory/${item._id}/weight-unit-price`, {
-          weightUnitPrice: Number(draftValue),
-        });
-        toast({ title: 'Saved', description: `Price per kg updated for ${item.code}`, variant: 'default' });
-      } else {
-        await apiRequest('PUT', `/api/accounts/purchases/inventory/${item._id}/purchase-cost`, {
-          purchaseCost: Number(draftValue),
-        });
-        toast({ title: 'Saved', description: `Purchase cost updated for ${item.code}`, variant: 'default' });
+      const done = [];
+      if (costChanged) {
+        if (isFabrication) await apiRequest('PUT', `/api/accounts/purchases/inventory/${item._id}/weight-unit-price`, { weightUnitPrice: Number(cost) });
+        else await apiRequest('PUT', `/api/accounts/purchases/inventory/${item._id}/purchase-cost`, { purchaseCost: Number(cost) });
+        done.push(isFabrication ? 'price per kg' : 'purchase cost');
       }
-      refetch();
+      if (daysChanged) {
+        await apiRequest('PUT', `/api/accounts/purchases/inventory/${item._id}/usual-days`, { days: days === '' ? null : Number(days) });
+        done.push('usual days to buy');
+      }
+      toast({ title: 'Saved', description: `${item.code}: ${done.join(' and ')} updated.`, variant: 'default' });
     } catch (err) {
-      toast({ title: 'Save Failed', description: err.message || 'Could not update cost', variant: 'destructive' });
+      toast({ title: 'Save Failed', description: err.message || 'Could not save', variant: 'destructive' });
     } finally {
       setSavingId(null);
+      refetch();
     }
   };
 
@@ -175,7 +200,7 @@ function InventoryCostPanel({ tab }) {
           </div>
           <div>
             <p className="text-xs text-slate-500">Total Items</p>
-            <p className="text-lg font-bold text-slate-800">{items.length}</p>
+            <p className="text-lg font-bold text-slate-800">{total}</p>
           </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 flex items-center gap-3">
@@ -184,7 +209,7 @@ function InventoryCostPanel({ tab }) {
           </div>
           <div>
             <p className="text-xs text-slate-500">Total Stock Value</p>
-            <p className="text-lg font-bold text-slate-800">{money(totalValue)}</p>
+            <p className="text-lg font-bold text-slate-800">{money(data?.stockValue)}</p>
           </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 flex items-center gap-3">
@@ -222,6 +247,7 @@ function InventoryCostPanel({ tab }) {
                 <th className="px-4 py-3 text-left">Item Type</th>
                 <th className="px-4 py-3 text-right">Current Stock</th>
                 <th className="px-4 py-3 text-right">Purchase Cost</th>
+                <th className="px-4 py-3 text-left">Usual Days to Buy</th>
                 <th className="px-4 py-3 text-right">MRP</th>
                 <th className="px-4 py-3 text-right">Sale Price</th>
                 <th className="px-4 py-3 text-center">Action</th>
@@ -229,67 +255,241 @@ function InventoryCostPanel({ tab }) {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={8} className="text-center py-12 text-slate-400">Loading items...</td></tr>
+                <tr><td colSpan={9} className="text-center py-12 text-slate-400">Loading items...</td></tr>
               ) : isError ? (
-                <tr><td colSpan={8} className="text-center py-12 text-red-400">Failed to load items.</td></tr>
-              ) : filteredItems.length === 0 ? (
+                <tr><td colSpan={9} className="text-center py-12 text-red-400">Failed to load items.</td></tr>
+              ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-12 text-slate-400">
-                    {items.length === 0 ? tab.emptyHint : 'No items match your search.'}
+                  <td colSpan={9} className="text-center py-12 text-slate-400">
+                    {q ? 'No items match your search.' : tab.emptyHint}
                   </td>
                 </tr>
-              ) : filteredItems.map((item) => (
-                <tr key={item._id} className="border-t border-slate-50 hover:bg-slate-50/70 transition-colors">
-                  <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700">{item.code}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{item.name}</div>
-                    {item.subCategory && <div className="text-[11px] text-slate-400">{item.subCategory}</div>}
-                    {item.pricePending ? (
-                      <div className="text-[11px] font-semibold text-amber-700">Price pending — enter an estimated vendor price</div>
-                    ) : item.purchaseCostKind && (
-                      <div className="text-[11px] text-slate-400">
-                        {item.purchaseCostKind === 'estimate' ? 'Estimate' : 'Last purchase'}{item.purchaseCostAt ? ` · ${new Date(item.purchaseCostAt).toLocaleDateString('en-IN')}` : ''}
+              ) : items.map((item) => {
+                const line = buyDaysLine(item.buyDays);
+                return (
+                  <tr key={item._id} className="border-t border-slate-50 hover:bg-slate-50/70 transition-colors">
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700">{item.code}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-900">{item.name}</div>
+                      {item.subCategory && <div className="text-[11px] text-slate-400">{item.subCategory}</div>}
+                      {item.pricePending ? (
+                        <div className="text-[11px] font-semibold text-amber-700">Price pending — enter an estimated vendor price</div>
+                      ) : item.purchaseCostKind && (
+                        <div className="text-[11px] text-slate-400">
+                          {item.purchaseCostKind === 'estimate' ? 'Estimate' : 'Last purchase'}{item.purchaseCostAt ? ` · ${new Date(item.purchaseCostAt).toLocaleDateString('en-IN')}` : ''}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-slate-600 text-xs">{item.itemType || '—'}</td>
+                    <td className="px-4 py-3 text-right text-slate-600 text-xs">
+                      {item.fabricationRef
+                        ? <>{stockWeightKg(item).toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg</>
+                        : <>{item.qty ?? 0} {item.unit || ''}</>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <span className="text-slate-400 text-xs">₹</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          placeholder="0"
+                          value={drafts[item._id]?.cost ?? ''}
+                          onChange={(e) => setDraft(item._id, 'cost', e.target.value)}
+                          disabled={!canEdit}
+                          className={`w-28 border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-right focus:outline-none focus:ring-2 ${tab.accent.ring} disabled:opacity-50 disabled:cursor-not-allowed`}
+                        />
+                        {item.fabricationRef && <span className="text-slate-400 text-xs">/kg</span>}
                       </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-slate-600 text-xs">{item.itemType || '—'}</td>
-                  <td className="px-4 py-3 text-right text-slate-600 text-xs">
-                    {item.fabricationRef
-                      ? <>{stockWeightKg(item).toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg</>
-                      : <>{item.qty ?? 0} {item.unit || ''}</>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1">
-                      <span className="text-slate-400 text-xs">₹</span>
-                      <input
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        placeholder="0"
-                        value={drafts[item._id] ?? ''}
-                        onChange={(e) => setDraft(item._id, e.target.value)}
-                        disabled={!canEdit}
-                        className={`w-28 border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-right focus:outline-none focus:ring-2 ${tab.accent.ring} disabled:opacity-50 disabled:cursor-not-allowed`}
-                      />
-                      {item.fabricationRef && <span className="text-slate-400 text-xs">/kg</span>}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-right text-slate-600 text-xs">{money(item.mrp)}</td>
-                  <td className="px-4 py-3 text-right text-slate-600 text-xs">{money(item.salePrice)}</td>
-                  <td className="px-4 py-3 text-center">
-                    {canEdit && (
-                      <button
-                        onClick={() => saveItem(item)}
-                        disabled={savingId === item._id}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-white rounded-lg text-xs font-medium transition disabled:opacity-50 ${tab.accent.button}`}
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        {savingId === item._id ? 'Saving…' : 'Save'}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={0}
+                          max={365}
+                          step="1"
+                          placeholder="days"
+                          value={drafts[item._id]?.days ?? ''}
+                          onChange={(e) => setDraft(item._id, 'days', e.target.value)}
+                          disabled={!canEdit}
+                          className={`w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-right focus:outline-none focus:ring-2 ${tab.accent.ring} disabled:opacity-50 disabled:cursor-not-allowed placeholder:text-slate-300`}
+                        />
+                        <span className="text-slate-400 text-xs">days</span>
+                      </div>
+                      {line && <div className={`text-[11px] mt-1 max-w-[220px] leading-tight ${line.cls}`}>{line.text}</div>}
+                    </td>
+                    <td className="px-4 py-3 text-right text-slate-600 text-xs">{money(item.mrp)}</td>
+                    <td className="px-4 py-3 text-right text-slate-600 text-xs">{money(item.salePrice)}</td>
+                    <td className="px-4 py-3 text-center">
+                      {canEdit && (
+                        <button
+                          onClick={() => saveItem(item)}
+                          disabled={savingId === item._id}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-white rounded-lg text-xs font-medium transition disabled:opacity-50 ${tab.accent.button}`}
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          {savingId === item._id ? 'Saving…' : 'Save'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {total > 0 && (
+          <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>Page {page} of {pages} · {total} item{total === 1 ? '' : 's'}</span>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                <ChevronLeft className="w-3.5 h-3.5" /> Prev
+              </button>
+              <button type="button" onClick={() => setPage((p) => Math.min(pages, p + 1))} disabled={page >= pages}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                Next <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Job Work Time (19 Nov 2026): the usual days a process spends at the vendor —
+// moved here from R&D's process templates; Purchase deals with the vendors.
+const JOB_WORK_TAB = {
+  key: 'job-work-time',
+  label: 'Job Work Time',
+  icon: Timer,
+  accent: {
+    trigger: 'data-[state=active]:bg-indigo-50 data-[state=active]:text-indigo-700 data-[state=active]:shadow-sm',
+    ring: 'focus:ring-indigo-400',
+    button: 'bg-indigo-600 hover:bg-indigo-700',
+  },
+};
+
+function JobWorkTimePanel() {
+  const { toast } = useToast();
+  const { hasFeatureAccess } = usePermissions();
+  const canEdit = hasFeatureAccess('purchase', 'purchases', 'edit');
+  const [drafts, setDrafts] = useState({});
+  const [savingKey, setSavingKey] = useState(null);
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['purchase-job-work-time'],
+    queryFn: () => apiRequest('GET', '/api/accounts/purchases/job-work-time'),
+  });
+  const rows = data?.rows || [];
+  useEffect(() => {
+    const next = {};
+    rows.forEach((r) => { next[r.process] = r.days != null ? String(r.days) : ''; });
+    setDrafts(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  const save = async (r) => {
+    const v = String(drafts[r.process] ?? '').trim();
+    if (v === (r.days != null ? String(r.days) : '')) {
+      toast({ title: 'Nothing changed', description: `${r.process}: the usual days are as saved.` });
+      return;
+    }
+    if (v !== '' && (isNaN(Number(v)) || Number(v) < 0 || Number(v) > 365)) {
+      toast({ title: 'Invalid days', description: 'Usual days: a number from 0 to 365, or empty.', variant: 'destructive' });
+      return;
+    }
+    setSavingKey(r.process);
+    try {
+      await apiRequest('PUT', '/api/accounts/purchases/job-work-time', { process: r.process, days: v === '' ? null : Number(v) });
+      toast({ title: 'Saved', description: `${r.process}: usual days ${v === '' ? 'cleared' : `set to ${v}`}.` });
+    } catch (err) {
+      toast({ title: 'Save Failed', description: err.message || 'Could not save', variant: 'destructive' });
+    } finally {
+      setSavingKey(null);
+      refetch();
+    }
+  };
+
+  const usesLine = (r) => (r.uses === 'history'
+    ? { text: `History: ${r.history.days} day${r.history.days === 1 ? '' : 's'}`, cls: 'text-emerald-700' }
+    : r.uses === 'typed' ? { text: 'Your number', cls: 'text-slate-600' }
+      : { text: "Not set: the estimate can't date it", cls: 'text-amber-700' });
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+        How many days each process usually spends at the vendor, from being ready to send to being back at Store.
+        Sales' delivery estimate uses your number until 3 trips of the process are recorded, then the middle of the last 10 trips.
+      </div>
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-xs text-slate-500 uppercase tracking-wider">
+              <tr>
+                <th className="px-4 py-3 text-left">Process</th>
+                <th className="px-4 py-3 text-left">Usual Days Away</th>
+                <th className="px-4 py-3 text-left">From History</th>
+                <th className="px-4 py-3 text-left">Used By</th>
+                <th className="px-4 py-3 text-left">Estimate Uses</th>
+                <th className="px-4 py-3 text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr><td colSpan={6} className="text-center py-12 text-slate-400">Loading…</td></tr>
+              ) : isError ? (
+                <tr><td colSpan={6} className="text-center py-12 text-red-400">Failed to load job work time.</td></tr>
+              ) : rows.length === 0 ? (
+                <tr><td colSpan={6} className="text-center py-12 text-slate-400">No process is sent out for job work in any BOM yet.</td></tr>
+              ) : rows.map((r) => {
+                const uses = usesLine(r);
+                const shown = r.usedBy.slice(0, 3);
+                return (
+                  <tr key={r.process} className="border-t border-slate-50 hover:bg-slate-50/70 transition-colors align-top">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-900">{r.process}</div>
+                      {r.categories.length > 0 && <div className="text-[11px] text-slate-400">{r.categories.join(' · ')}</div>}
+                      {r.mixed && <div className="text-[11px] text-amber-700">Its categories had different days; saving sets them all.</div>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1">
+                        <input type="number" min={0} max={365} step="0.5" placeholder="days"
+                          value={drafts[r.process] ?? ''}
+                          onChange={(e) => setDrafts((d) => ({ ...d, [r.process]: e.target.value }))}
+                          disabled={!canEdit}
+                          className={`w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-right focus:outline-none focus:ring-2 ${JOB_WORK_TAB.accent.ring} disabled:opacity-50 disabled:cursor-not-allowed placeholder:text-slate-300`} />
+                        <span className="text-slate-400 text-xs">days</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">
+                      {r.history.days != null
+                        ? <>{r.history.days} day{r.history.days === 1 ? '' : 's'} · {r.history.trips} trips</>
+                        : r.history.trips ? <span className="text-slate-400">{r.history.trips} trip{r.history.trips === 1 ? '' : 's'} so far (history from 3)</span>
+                          : <span className="text-slate-400">No trips yet</span>}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600" title={r.usedBy.map((u) => `${u.name} (${u.level})`).join('\n')}>
+                      {r.usedBy.length === 0 ? <span className="text-slate-400">Not in any BOM now</span> : (
+                        <>
+                          {shown.map((u) => <div key={`${u.level}|${u.code}`}>{u.name} <span className="text-slate-400">· {u.level}</span></div>)}
+                          {r.usedBy.length > shown.length && <div className="text-slate-400">+{r.usedBy.length - shown.length} more</div>}
+                        </>
+                      )}
+                    </td>
+                    <td className={`px-4 py-3 text-xs ${uses.cls}`}>{uses.text}</td>
+                    <td className="px-4 py-3 text-center">
+                      {canEdit && (
+                        <button onClick={() => save(r)} disabled={savingKey === r.process}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-white rounded-lg text-xs font-medium transition disabled:opacity-50 ${JOB_WORK_TAB.accent.button}`}>
+                          <Save className="w-3.5 h-3.5" />
+                          {savingKey === r.process ? 'Saving…' : 'Save'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -299,17 +499,18 @@ function InventoryCostPanel({ tab }) {
 }
 
 export default function PurchaseInventory() {
+  const JobIcon = JOB_WORK_TAB.icon;
   return (
     <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
       <div>
         <h1 className="text-2xl font-bold text-slate-800">Purchase Inventory</h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Accounts / Purchases / Inventory — set and update purchase cost for purchasable items
+          Purchase cost and usual days to buy for purchasable items, and how long job work usually takes at the vendor
         </p>
       </div>
 
       <Tabs defaultValue="raw-material" className="w-full">
-        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 max-w-2xl bg-white border border-slate-200 h-auto sm:h-12 p-1 rounded-xl shadow-sm gap-1">
+        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 max-w-2xl bg-white border border-slate-200 h-auto sm:h-auto p-1 rounded-xl shadow-sm gap-1">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             return (
@@ -319,6 +520,10 @@ export default function PurchaseInventory() {
               </TabsTrigger>
             );
           })}
+          <TabsTrigger value={JOB_WORK_TAB.key} className={`rounded-lg ${JOB_WORK_TAB.accent.trigger}`}>
+            <JobIcon className="w-4 h-4 mr-2" />
+            {JOB_WORK_TAB.label}
+          </TabsTrigger>
         </TabsList>
 
         <div className="mt-6">
@@ -327,6 +532,9 @@ export default function PurchaseInventory() {
               <InventoryCostPanel tab={tab} />
             </TabsContent>
           ))}
+          <TabsContent value={JOB_WORK_TAB.key} className="m-0 focus-visible:outline-none focus-visible:ring-0">
+            <JobWorkTimePanel />
+          </TabsContent>
         </div>
       </Tabs>
     </div>

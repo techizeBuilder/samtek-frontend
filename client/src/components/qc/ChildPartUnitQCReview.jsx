@@ -12,6 +12,7 @@ import ProductionCheckReviewRow from './ProductionCheckReviewRow';
 import QcCheckRow, { checksState } from './QcCheckRow';
 import RejectionPhotoPicker, { decisionBody } from './RejectionPhotoPicker';
 import RejectionEvidence from './RejectionEvidence';
+import SeverityPicker from './SeverityPicker';
 
 const unitStatusBadge = {
   'Awaiting Production': { label: 'Awaiting Production', cls: 'bg-slate-100 text-slate-500' },
@@ -308,7 +309,7 @@ function StepHistoryDialog({ unit, stepEntry, onOpenChange }) {
                   <p>Decided by {attempt.decidedBy || '—'}, {new Date(attempt.decidedAt).toLocaleString()}</p>
                   <span className={`inline-flex items-center gap-1 mt-1 h-6 px-2.5 text-xs rounded-md ${attempt.decision === 'Pass' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
                     {attempt.decision === 'Pass' ? <ThumbsUp className="h-3.5 w-3.5" /> : <ThumbsDown className="h-3.5 w-3.5" />}
-                    {attempt.decision}
+                    {attempt.decision}{attempt.decision === 'Reject' && attempt.severity ? ` (${attempt.severity})` : ''}
                   </span>
                   {attempt.rejectReason && <p className="mt-1 italic text-slate-500">Reason: {attempt.rejectReason}</p>}
                   <div className="mt-1.5"><RejectionEvidence failedChecks={attempt.failedChecks} photos={attempt.photos} downloadName={`unit${unit.unitNumber}-${stepEntry.stepName}-${attempt.attemptNumber}`} /></div>
@@ -348,12 +349,14 @@ function StepReviewDialog({ jobId, unit, stepEntry, onOpenChange, onDecided }) {
   const canDecide = pending === 0 && !failMissingRemarks && !busy;
 
   const [photos, setPhotos] = useState([]); // of the rejected work (2026-10-30)
+  const [severity, setSeverity] = useState('Major'); // feature 13: how bad the reject is
   const handleDecide = (decision) => {
     if (decision === 'Reject' && !rejectReason.trim()) { setShowRejectInput(true); return; }
     decideMutation.mutate(decisionBody({
       category: stepEntry.category, step: stepEntry.stepName, decision,
       results: results(),
       rejectReason: decision === 'Reject' ? rejectReason.trim() : undefined,
+      severity: decision === 'Reject' ? severity : undefined,
     }, decision === 'Reject' ? photos : []));
   };
 
@@ -382,6 +385,7 @@ function StepReviewDialog({ jobId, unit, stepEntry, onOpenChange, onDecided }) {
           <div>
             <label className="text-xs font-semibold text-slate-600 mb-1 block">Reject Reason *</label>
             <Input value={rejectReason} onChange={e => setRejectReason(e.target.value)} placeholder="Why is this step being rejected?" />
+            <div className="mt-2"><SeverityPicker value={severity} onChange={setSeverity} /></div>
             <div className="mt-2"><RejectionPhotoPicker files={photos} onChange={setPhotos} onError={(m) => showSmartToast(new Error(m), 'Photo not added')} /></div>
           </div>
         )}

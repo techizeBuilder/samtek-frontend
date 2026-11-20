@@ -61,7 +61,7 @@ export const usePermissions = () => {
     
     return false;
   };  // Check if user has specific feature access with action
-  const hasFeatureAccess = (moduleName, featureKey, action = 'view') => {
+  const directFeatureAccess = (moduleName, featureKey, action = 'view') => {
     if (!user || !user.permissions) return false;
     
     // Super Admin has access to everything (both variants)
@@ -137,6 +137,23 @@ export const usePermissions = () => {
     if (!feature) return false;
     
     return feature[action] || false;
+  };
+
+  // Purchase separated from Accounts (2026-11-16, docs/purchase-separation/01-logic.md §4):
+  // the old Accounts → Purchases key still opens both sides, so a user the one-time
+  // move (server: separatePurchaseOnce) hasn't reached yet keeps their pages.
+  const LEGACY_PURCHASE = {
+    'purchase.purchases': ['accounts', 'purchases'],
+    'purchase.purchaseExpenses': ['accounts', 'purchases'],
+    'purchase.purchaseSettings': ['accounts', 'purchaseSettings'],
+    'purchase.purchaseAuditLog': ['accounts', 'purchaseAuditLog'],
+    'accounts.vendorPayments': ['accounts', 'purchases'],
+    'accounts.tenderExpenses': ['accounts', 'purchases'],
+  };
+  const hasFeatureAccess = (moduleName, featureKey, action = 'view') => {
+    if (directFeatureAccess(moduleName, featureKey, action)) return true;
+    const legacy = LEGACY_PURCHASE[`${moduleName}.${featureKey}`];
+    return legacy ? directFeatureAccess(legacy[0], legacy[1], action) : false;
   };
 
   // Get all accessible modules for sidebar rendering

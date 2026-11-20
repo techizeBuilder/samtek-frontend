@@ -222,7 +222,8 @@ export default function OrderFormModal({ open, onOpenChange, orderId, order, lea
       orderType: 'Customer',
       orderFormOrderId: o?.orderCode || '',
       orderDate: today,
-      deliveryDate: '',
+      // Delivery estimate (2026-11-18, decision I): starts from the lead's saved "delivered by".
+      deliveryDate: l?.deliveryEstimate?.deliveredBy || '',
       issueDate: today,
       receivedAmount: l?.advancedPaymentAmount || '',
       paymentType: 'Advance Payment',

@@ -38,8 +38,8 @@ const APPROVED_LIKE = ['Approved', 'Suspended', 'Blacklisted'];
 // ── Main Component ─────────────────────────────────────────────────────────────
 const VendorMaster = () => {
     const { hasFeatureAccess } = usePermissions();
-    const canAdd = hasFeatureAccess('accounts', 'purchases', 'add');
-    const canEdit = hasFeatureAccess('accounts', 'purchases', 'edit');
+    const canAdd = hasFeatureAccess('purchase', 'purchases', 'add');
+    const canEdit = hasFeatureAccess('purchase', 'purchases', 'edit');
     const { toast } = useToast();
     const [searchTerm, setSearchTerm] = useState('');
     // Ask the server once typing pauses, not on every key (2026-10-10).

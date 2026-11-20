@@ -23,7 +23,8 @@ import {
 } from 'lucide-react';
 
 const BASE = '/api/accounts/purchases/expenses';
-const HEAD_ROLES = ['Accounts Head', 'Superadmin', 'Super Admin'];
+// Purchase Head (2026-11-16): a permission tick now, not the Accounts Head role.
+const ADMIN_ROLES = ['Company Admin', 'Superadmin', 'Super Admin'];
 const todayStr = () => new Date().toISOString().split('T')[0];
 
 const emptyForm = () => ({ category: '', amount: '', date: todayStr(), notes: '' });
@@ -31,9 +32,9 @@ const emptyForm = () => ({ category: '', amount: '', date: todayStr(), notes: ''
 export default function PurchaseExpenses() {
   const { user } = useAuth();
   const { hasFeatureAccess } = usePermissions();
-  const canAdd = hasFeatureAccess('accounts', 'purchases', 'add');
-  const canEdit = hasFeatureAccess('accounts', 'purchases', 'edit');
-  const canDelete = hasFeatureAccess('accounts', 'purchases', 'delete');
+  const canAdd = hasFeatureAccess('purchase', 'purchaseExpenses', 'add');
+  const canEdit = hasFeatureAccess('purchase', 'purchaseExpenses', 'edit');
+  const canDelete = hasFeatureAccess('purchase', 'purchaseExpenses', 'delete');
   const { toast } = useToast();
   const qc = useQueryClient();
 
@@ -125,10 +126,11 @@ export default function PurchaseExpenses() {
     else createMut.mutate(payload);
   };
 
-  // Accounts Head (or Superadmin) can manage everyone's entries; Account
-  // Employee can only manage their own — mirrors the backend's canManage rule.
+  // The Purchase Head (or an admin) can manage everyone's entries; others only
+  // their own — mirrors the backend's canManage rule (isPurchaseHead).
+  const isPurchaseHead = ADMIN_ROLES.includes(user?.role) || hasFeatureAccess('purchase', 'purchaseHead', 'view');
   const canManage = (exp) => {
-    if (HEAD_ROLES.includes(user?.role)) return true;
+    if (isPurchaseHead) return true;
     return exp.addedBy?._id === user?._id || exp.addedBy === user?._id;
   };
 

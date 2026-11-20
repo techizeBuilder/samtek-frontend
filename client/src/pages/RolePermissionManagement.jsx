@@ -123,6 +123,8 @@ export default function RolePermissionManagement() {
         limit: pageSize.toString(),
         // Someone with no login has no permissions to set.
         login: 'yes',
+        // Every role these people have, for the role filter (not just the Heads).
+        withRoles: 'yes',
         ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
         ...(roleFilter && roleFilter !== 'all' && { role: roleFilter }),
         ...(statusFilter && statusFilter !== 'all' && { status: statusFilter })
@@ -184,6 +186,17 @@ export default function RolePermissionManagement() {
 
     return true;
   });
+
+  // The role filter lists every role the people on this page have (2026-11-14:
+  // it used the fixed ROLES list above, so only admins and Heads could be picked,
+  // though permissions can be set for anyone). ROLES still gives the nicer label
+  // where it has one; ROLES alone stays the list for creating / editing a user.
+  const serverRoles = usersResponse?.roles;
+  const filterRoleOptions = (serverRoles || filteredRoles.map((r) => r.value))
+    .concat(roleFilter !== 'all' && !(serverRoles || []).includes(roleFilter) ? [roleFilter] : [])
+    .filter((r, i, all) => all.indexOf(r) === i)
+    .filter((r) => isSuperAdmin || (r !== 'Superadmin' && r !== 'Super Admin'))
+    .map((r) => ({ value: r, label: ROLES.find((x) => x.value === r)?.label || r }));
 
   // Auto-set companyId for non-SuperAdmins when opening create dialog
   useEffect(() => {
@@ -879,7 +892,7 @@ export default function RolePermissionManagement() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All roles</SelectItem>
-                    {filteredRoles.map((role) => (
+                    {filterRoleOptions.map((role) => (
                       <SelectItem key={role.value} value={role.value}>
                         {role.label}
                       </SelectItem>
@@ -1360,7 +1373,11 @@ export default function RolePermissionManagement() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {filteredRoles.map((role) => (
+                    {/* The person's own role is always listed (2026-11-17): ROLES has no
+                        employee roles, so an Account Employee's Role box looked empty. */}
+                    {filteredRoles
+                      .concat(formData.role && !filteredRoles.some((r) => r.value === formData.role) ? [{ value: formData.role, label: formData.role }] : [])
+                      .map((role) => (
                       <SelectItem key={role.value} value={role.value}>
                         {role.label}
                       </SelectItem>

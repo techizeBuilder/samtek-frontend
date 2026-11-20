@@ -2,6 +2,7 @@ import React, { createContext, useContext, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
 import { useAuthContext } from '@/contexts/AuthContext';
+import { showSmartToast } from '@/lib/toast-utils';
 
 const RDContext = createContext(null);
 const BASE = '/api/rd';
@@ -104,8 +105,10 @@ export function RDProvider({ children }) {
   // server-side (2026-10-17), so the machine list refetches too.
   const saveCustomFieldTemplateMut = useMutation({ mutationFn: (data) => apiRequest('POST', `${BASE}/custom-field-templates`, data), onSuccess: () => { invCustomFieldTemplates(); invMachines(); } });
   const deleteCustomFieldTemplateMut = useMutation({ mutationFn: (id) => apiRequest('DELETE', `${BASE}/custom-field-templates/${id}`), onSuccess: invCustomFieldTemplates });
-  const discontinueMachineMut = useMutation({ mutationFn: (id) => apiRequest('PUT', `${BASE}/machines/${id}/discontinue`), onSuccess: invMachines });
-  const reactivateMachineMut = useMutation({ mutationFn: (id) => apiRequest('PUT', `${BASE}/machines/${id}/reactivate`), onSuccess: invMachines });
+  // A refusal is shown (2026-11-16): Reactivate is refused when the same product is
+  // already active under another code, and it used to fail without a word.
+  const discontinueMachineMut = useMutation({ mutationFn: (id) => apiRequest('PUT', `${BASE}/machines/${id}/discontinue`), onSuccess: invMachines, onError: (e) => showSmartToast(e, 'Could not discontinue') });
+  const reactivateMachineMut = useMutation({ mutationFn: (id) => apiRequest('PUT', `${BASE}/machines/${id}/reactivate`), onSuccess: invMachines, onError: (e) => showSmartToast(e, 'Could not reactivate') });
 
   // ── Prototype mutations ──────────────────────────────────────────────────────
   const createPrototypeMut = useMutation({ mutationFn: (d) => apiRequest('POST', `${BASE}/prototypes`, d), onSuccess: invPrototypes });
@@ -134,8 +137,10 @@ export function RDProvider({ children }) {
   const deleteDocMut = useMutation({ mutationFn: (id) => apiRequest('DELETE', `${BASE}/documents/${id}`), onSuccess: invDocuments });
 
   // ── Stable callbacks ─────────────────────────────────────────────────────────
-  const addMachine = useCallback((data) => createMachineMut.mutate(data), []);
-  const updateMachine = useCallback((id, data) => updateMachineMut.mutate({ id, data }), []);
+  // Return the promise (2026-11-16) so Product Master can keep its dialog open and
+  // show the server's message when a save is refused (a duplicate code, say).
+  const addMachine = useCallback((data) => createMachineMut.mutateAsync(data), []);
+  const updateMachine = useCallback((id, data) => updateMachineMut.mutateAsync({ id, data }), []);
   const discontinueMachine = useCallback((id) => discontinueMachineMut.mutate(id), []);
   const reactivateMachine = useCallback((id) => reactivateMachineMut.mutate(id), []);
 

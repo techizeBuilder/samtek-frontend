@@ -53,7 +53,7 @@ const fmt = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', mo
 export function useCanSeeAudit() {
   const { user } = useAuth();
   const { hasFeatureAccess } = usePermissions();
-  return ['Company Admin', 'Super Admin', 'Superadmin'].includes(user?.role) || hasFeatureAccess('accounts', 'purchaseAuditLog', 'view');
+  return ['Company Admin', 'Super Admin', 'Superadmin'].includes(user?.role) || hasFeatureAccess('purchase', 'purchaseAuditLog', 'view');
 }
 
 export function ActionBadge({ action }) {

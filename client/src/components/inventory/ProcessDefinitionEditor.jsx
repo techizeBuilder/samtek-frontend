@@ -347,6 +347,15 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
                         value={proc.operation?.name ?? ''} onChange={e => setOperation(cat.label, proc.name, { name: e.target.value })} />
                     </div>
                   )}
+                  {proc.type === 'InHouse' && (
+                    // Delivery estimate (2026-11-18, decision D): used until this step has 3 finished runs.
+                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-xs text-slate-600">
+                      <span>Usual hours per piece <span className="text-slate-400">(optional — Sales' delivery estimate uses it until the step has been done 3 times)</span>:</span>
+                      <Input type="number" min="0" step="0.25" disabled={disabled} className="h-7 w-20 placeholder:text-slate-300" placeholder="hours"
+                        value={proc.usualHoursPerPiece ?? ''}
+                        onChange={e => updateCategory(cat.label, { internalProcesses: cat.internalProcesses.map(p => (p.name === proc.name ? { ...p, usualHoursPerPiece: e.target.value === '' ? null : Number(e.target.value) } : p)) })} />
+                    </div>
+                  )}
                   {bomLevel === 'SubChildPart' && (
                     <p className="text-[10px] text-slate-400 mt-1.5">Ships/consumes this Sub Child Part's own source material — implicit, not per-step.</p>
                   )}

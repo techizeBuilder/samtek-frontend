@@ -8,7 +8,6 @@ import ProductionShift from '@/pages/production/ProductionShift';
 import OrderManagement from '@/pages/production/OrderManagement';
 import RepairProduction from '@/pages/production/RepairProduction';
 import WorkPlanning from '@/pages/production/WorkPlanning';
-import JobCards from '@/pages/production/JobCards';
 import ProcessExecution from '@/pages/production/ProcessExecution';
 import ManpowerTracking from '@/pages/production/ManpowerTracking';
 import ProductionExpenses from '@/pages/production/ProductionExpenses';
@@ -22,7 +21,8 @@ export default function ProductionModule() {
         <Route path="/production/orders"><OrderManagement /></Route>
         <Route path="/production/repair"><RepairProduction /></Route>
         <Route path="/production/work-planning"><WorkPlanning /></Route>
-        <Route path="/production/job-cards"><JobCards /></Route>
+        {/* Job Cards retired 2026-11-14 (feature 11): the daily plan prints per team on Work Planning. */}
+        <Route path="/production/job-cards"><Redirect to="/production/work-planning" /></Route>
         <Route path="/production/process-execution"><ProcessExecution /></Route>
         <Route path="/production/manpower"><ManpowerTracking /></Route>
         <Route path="/production/reports"><ProductionReports /></Route>
@@ -36,7 +36,7 @@ export default function ProductionModule() {
         <Route path="/super-admin/production/orders"><OrderManagement /></Route>
         <Route path="/super-admin/production/repair"><RepairProduction /></Route>
         <Route path="/super-admin/production/work-planning"><WorkPlanning /></Route>
-        <Route path="/super-admin/production/job-cards"><JobCards /></Route>
+        <Route path="/super-admin/production/job-cards"><Redirect to="/super-admin/production/work-planning" /></Route>
         <Route path="/super-admin/production/process-execution"><ProcessExecution /></Route>
         <Route path="/super-admin/production/manpower"><ManpowerTracking /></Route>
         <Route path="/super-admin/production/reports"><ProductionReports /></Route>
@@ -49,7 +49,7 @@ export default function ProductionModule() {
         <Route path="/unit-head/production/orders"><OrderManagement /></Route>
         <Route path="/unit-head/production/repair"><RepairProduction /></Route>
         <Route path="/unit-head/production/work-planning"><WorkPlanning /></Route>
-        <Route path="/unit-head/production/job-cards"><JobCards /></Route>
+        <Route path="/unit-head/production/job-cards"><Redirect to="/unit-head/production/work-planning" /></Route>
         <Route path="/unit-head/production/process-execution"><ProcessExecution /></Route>
         <Route path="/unit-head/production/manpower"><ManpowerTracking /></Route>
         <Route path="/unit-head/production/reports"><ProductionReports /></Route>

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import LabourExplain, { LabourMissingNote } from '@/components/production/LabourExplain';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
 import { config } from '@/config/environment';
@@ -129,6 +130,7 @@ const emptyForm = {
   // ("Area Used (cm²)" etc.); for a Mass/Count Used Unit it's a bare qty.
   quantity: '', amountValue: '', amountUnit: '', unitPrice: 0,
   processDefinition: [],
+  usualPeople: '', // delivery estimate (2026-11-18)
 };
 
 export default function SubChildPartMasterTab() {
@@ -247,6 +249,7 @@ export default function SubChildPartMasterTab() {
       amountValue: needsAmount ? (d.sourceQty ?? '') : '', amountUnit: d.sourceUnit || '',
       unitPrice: 0,
       processDefinition: d.processDefinition || [],
+      usualPeople: d.usualPeople ?? '',
     });
   };
 
@@ -321,6 +324,7 @@ export default function SubChildPartMasterTab() {
         sourceDimensionVariantId: form.dimensionVariantId || null,
       } : {}),
       processDefinition: form.processDefinition,
+      usualPeople: form.usualPeople === '' ? null : Number(form.usualPeople),
       ...(!dialogItem?._id && buying ? { makeOrBuy: 'buy' } : {}),
     };
     if (dialogItem?._id) updateMutation.mutate({ id: dialogItem._id, data: payload });
@@ -362,11 +366,12 @@ export default function SubChildPartMasterTab() {
     <div className="space-y-4">
       <Card className="border-none shadow-sm">
         <CardContent className="p-4 flex items-center gap-3 flex-wrap">
-          <div className="relative flex-1 max-w-sm">
+          {/* Fixed width: the hint beside it used to squeeze the box to almost nothing. */}
+          <div className="relative w-full sm:w-80 shrink-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input placeholder="Search by name or code..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-slate-400 flex-1 min-w-[12rem]">
             One source raw material, built through a Process Definition of In-House and Out Source steps.
           </span>
           <Button size="sm" variant="outline" className="ml-auto" onClick={() => setTemplateManagerOpen(true)}>
@@ -475,9 +480,10 @@ export default function SubChildPartMasterTab() {
                               <p className="text-[9px] text-slate-400 mt-0.5">{d.jobWorkCostSource === 'Actual' ? 'From the Outsource Orders, per piece' : 'R&D Estimate'}</p>
                             </div>
                             <div className="p-2.5 rounded-lg bg-slate-50">
-                              <p className="text-[10px] text-slate-500">Production cost + expense</p>
+                              <p className="text-[10px] text-slate-500">Labour + expense</p>
                               <p className="text-sm font-semibold text-slate-800">{fmtMoney(rowProdCost)}</p>
-                              <p className="text-[9px] text-slate-400 mt-0.5">{d.productionCostSource === 'Actual' ? `Per piece${d.costFrom?.orderId ? ` · ${d.costFrom.orderId}` : ''}` : 'None yet'}</p>
+                              <p className="text-[9px] text-slate-400 mt-0.5">{d.productionCostSource === 'Actual' ? `Per piece: labour ${fmtMoney(d.productionCost || 0)} + expense ${fmtMoney(d.productionExpense || 0)}${d.costFrom?.orderId ? ` · ${d.costFrom.orderId}` : ''}` : 'None yet'}</p>
+                              <LabourMissingNote names={d.labourMissing} />
                             </div>
                             {rowIsSheetMetal && (
                               <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-100">
@@ -540,7 +546,7 @@ export default function SubChildPartMasterTab() {
                   <div className="bg-teal-50 rounded-lg p-2.5 border border-teal-100"><p className="text-[11px] text-teal-600 flex items-center gap-1"><Weight className="h-3 w-3" /> Unit Weight</p><p className="text-sm font-semibold text-teal-800">{fmtWeightOrDash(vd.unitWeightKg)}</p></div>
                   <div className="bg-slate-50 rounded-lg p-2.5"><p className="text-[11px] text-slate-400">Materials Cost</p><p className="text-sm text-slate-800">{fmtMoney(vd.materialsCost)}</p></div>
                   <div className="bg-slate-50 rounded-lg p-2.5"><p className="text-[11px] text-slate-400">Job Work (outsource)</p><p className="text-sm text-slate-800">{fmtMoney(vd.jobWorkCost)}</p></div>
-                  <div className="bg-slate-50 rounded-lg p-2.5"><p className="text-[11px] text-slate-400">Production cost + expense</p><p className="text-sm text-slate-800">{fmtMoney(vProd)}</p></div>
+                  <div className="bg-slate-50 rounded-lg p-2.5"><p className="text-[11px] text-slate-400">Labour + expense</p><p className="text-sm text-slate-800">{fmtMoney(vProd)}</p></div>
                   {vIsSheetMetal && (
                     <div className="bg-amber-50 rounded-lg p-2.5 border border-amber-100"><p className="text-[11px] text-amber-600">Scrap Cost <span className="opacity-70">(Sheet Metal)</span></p><p className="text-sm font-semibold text-amber-800">{fmtMoney(vScrapCost)}</p></div>
                   )}
@@ -734,6 +740,12 @@ export default function SubChildPartMasterTab() {
                 value={form.processDefinition}
                 onChange={(pd) => setForm(f => ({ ...f, processDefinition: pd }))}
               />
+              {/* Delivery estimate (2026-11-18, decision M): until crew history exists. */}
+              <div className="mt-3 flex items-center gap-2 flex-wrap text-xs text-slate-600">
+                <span>Usual people working on a batch at once <span className="text-slate-400">(optional — Sales' delivery estimate never plans more than this)</span>:</span>
+                <Input type="number" min="1" step="1" className="h-7 w-20 placeholder:text-slate-300" placeholder="people"
+                  value={form.usualPeople} onChange={e => setForm(f => ({ ...f, usualPeople: e.target.value }))} />
+              </div>
             </div>
           </div>
           {missingReasons.length > 0 && (

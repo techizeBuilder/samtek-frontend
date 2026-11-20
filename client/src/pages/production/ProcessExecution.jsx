@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import SubChildPartQCPanel from '@/components/production/SubChildPartQCPanel';
 import StepMaterialStatus from '@/components/production/StepMaterialStatus';
+import { StepCrewPanel, useLunchConfirm } from '@/components/production/StepCrew';
+import WhenPicker, { nowWhen, whenToIso, whenProblem } from '@/components/production/WhenPicker';
 import { apiRequest } from '@/lib/queryClient';
 import { config } from '@/config/environment';
 import { showSmartToast } from '@/lib/toast-utils';
@@ -164,6 +166,9 @@ export default function ProcessExecution() {
       // defaulting to Machine Orders and silently excluding the very order
       // just navigated to.
       setPickerKindFilter(match.orderKind === 'ChildPart' ? 'ChildPart' : match.orderKind === 'SubChildPart' ? 'SubChildPart' : 'Machine');
+      // From Manpower's "Today" tab (2026-11-12): ?unit=<n> opens that unit.
+      const unitParam = parseInt(new URLSearchParams(window.location.search).get('unit'), 10);
+      if (Number.isFinite(unitParam) && unitParam >= 1) setActiveUnit(unitParam);
       setAutoSelectDone(true);
     }
   }, [orders, autoSelectDone]);
@@ -180,6 +185,62 @@ export default function ProcessExecution() {
   const [notesDialog, setNotesDialog] = useState(null); // { step, notes }
   const [notesValue, setNotesValue] = useState('');
   const [assignDialog, setAssignDialog] = useState(null); // { step }
+  // Stage 5 (2026-11-12): the lunch check before any step is completed.
+  const { confirmThen, lunchDialog } = useLunchConfirm();
+  // Feature 7 (2026-11-12): when the work really started / finished — now, or an
+  // earlier time when the button is clicked late. The finish time comes first,
+  // so the lunch list (and any cost dialog after it) covers the step up to it.
+  const [startAsk, setStartAsk] = useState(null); // { step, idx, min }
+  // Feature 9 (2026-11-12): Start asks to move planned people still working
+  // on another running step, and warns about anyone absent today.
+  const [startMoves, setStartMoves] = useState(null);
+  const [startBusy, setStartBusy] = useState(false);
+  const [startNotice, setStartNotice] = useState(null); // { absent, moved }
+  const doStart = async (confirmMove = false) => {
+    setStartBusy(true);
+    try {
+      const startedAt = whenToIso(startWhen);
+      const r = await apiRequest('PUT', `/api/production-mfg/orders/${selectedOrderKey}/processes/${startAsk.idx}/start?unit=${activeUnit}`,
+        { ...(startedAt ? { startedAt } : {}), ...(confirmMove ? { confirmMove: true } : {}) });
+      qc.invalidateQueries({ queryKey: ['production-mfg-orders'] });
+      qc.invalidateQueries({ queryKey: ['step-material-status'] });
+      qc.invalidateQueries({ queryKey: ['step-crew'] });
+      setStartAsk(null); setStartMoves(null);
+      if (r?.absentWarnings?.length || r?.moved?.length) setStartNotice({ absent: r.absentWarnings || [], moved: r.moved || [] });
+    } catch (e) {
+      if (/Move them here\?/.test(String(e.message))) setStartMoves(String(e.message).replace(/^\d+:\s*/, ''));
+      else showSmartToast(e, 'Failed to start');
+    } finally { setStartBusy(false); }
+  };
+  const [startWhen, setStartWhen] = useState(nowWhen());
+  const [finishAsk, setFinishAsk] = useState(null); // { idx, step, min, go(finishedAt) }
+  const [finishWhen, setFinishWhen] = useState(nowWhen());
+  // Someone must have worked this round before it's finished (2026-11-13). Start
+  // already insists on a crew, but a QC redo comes back In Progress without a
+  // Start, so a redo could be submitted with nobody on it — no hours, no labour,
+  // and nobody credited for its QC result. Checked here, before every finish
+  // (Mark Complete, Submit to QC, complete the last step). If the check can't
+  // run, it doesn't block.
+  const askFinish = async (idx, step, min, go) => {
+    try {
+      const v = await apiRequest('GET', `/api/production-mfg/orders/${selectedOrderKey}/processes/${idx}/crew?unit=${activeUnit}`);
+      if (v?.step?.type === 'In-House') {
+        const from = v.step.roundStart ? new Date(v.step.roundStart).getTime() : 0;
+        const worked = [...(v.crew || []), ...(v.history || [])].some((e) => !e.leftAt || new Date(e.leftAt).getTime() > from);
+        if (!worked) {
+          showSmartToast({ status: 400, message: `Put at least one person on ${step} first: who did ${v.step.redo ? 'the redo' : 'this work'}? Use Add people, and pick "Working since" if they started earlier.` }, 'No one on this step');
+          return;
+        }
+      }
+    } catch { /* the check couldn't run: don't block */ }
+    setFinishWhen(nowWhen()); setFinishAsk({ idx, step, min, go });
+  };
+  const continueFinish = () => {
+    const iso = whenToIso(finishWhen);
+    const { idx, go } = finishAsk;
+    setFinishAsk(null);
+    confirmThen(selectedOrderKey, activeUnit, idx, () => go(iso), iso);
+  };
   const [selectedTeam, setSelectedTeam] = useState('');
 
   // ── Order picker: two tabs — Pending/In Progress (all, from the active-work
@@ -241,8 +302,13 @@ export default function ProcessExecution() {
   // expense at the unit's (a Sub Child Part: the batch's) LAST IN-HOUSE step —
   // every later step outsourced — not only at the true last step. Asked once.
   const isLastInHouse = (procs, i) => !!procs?.[i] && procs[i].type !== 'Outsourcing' && procs.slice(i + 1).every(p => p.type === 'Outsourcing');
-  const costEntered = (selectedOrder?.unitCosts || []).some(u => u.unitIndex === (selectedOrder?.orderKind === 'SubChildPart' ? 0 : activeUnit - 1) && u.productionCost != null);
+  const costEntered = (selectedOrder?.unitCosts || []).some(u => u.unitIndex === (selectedOrder?.orderKind === 'SubChildPart' ? 0 : activeUnit - 1) && u.productionExpense != null); // stage 6: only the expense is typed
   const asksCost = (i) => i === activeProcesses.length - 1 || (isLastInHouse(activeProcesses, i) && !costEntered);
+  // A QC redo of the step that asks the expense (2026-11-13): the expense is already
+  // entered, so the dialog asks only what the redo cost extra — added on the server.
+  const costEntry = (selectedOrder?.unitCosts || []).find(u => u.unitIndex === (selectedOrder?.orderKind === 'SubChildPart' ? 0 : activeUnit - 1));
+  const isRedoAt = (i) => i != null && (activeProcesses[i]?.reworks?.length || 0) > 0 && costEntered;
+  const redoNote = () => `Expense already entered: ₹${(Number(costEntry?.productionExpense) || 0).toLocaleString('en-IN')}${costEntry?.enteredBy ? ` by ${costEntry.enteredBy}` : ''}. Anything extra this redo cost is added to it; leave 0 if nothing.`;
   const [lastInHouseDialog, setLastInHouseDialog] = useState(null); // { step }
   const [lihCost, setLihCost] = useState('');
   const [lihExpense, setLihExpense] = useState('');
@@ -556,7 +622,8 @@ export default function ProcessExecution() {
     setFinalStepBusy(true);
     try {
       await apiRequest('PUT', `/api/production-mfg/orders/${selectedOrderKey}/processes/${finalStepDialog.stepIndex}/complete-final?unit=${activeUnit}`, {
-        productionCost: Number(finalStepCost), productionExpense: Number(finalStepExpense),
+        productionExpense: Number(finalStepExpense), // stage 6: the cost is labour, worked out
+        ...(finalStepDialog.finishedAt ? { finishedAt: finalStepDialog.finishedAt } : {}),
       });
       qc.invalidateQueries({ queryKey: ['production-mfg-orders'] });
       showSmartToast({ message: `${finalStepDialog.step} completed.` }, '');
@@ -579,10 +646,10 @@ export default function ProcessExecution() {
   const [batchQcCost, setBatchQcCost] = useState('');
   const [batchQcExpense, setBatchQcExpense] = useState('');
   const [batchQcBusy, setBatchQcBusy] = useState(false);
-  const handleSubmitBatchQcStep = async (stepIndex, step, needsCost) => {
+  const handleSubmitBatchQcStep = async (stepIndex, step, needsCost, finishedAt = null) => {
     setBatchQcBusy(true);
     try {
-      const body = needsCost ? { productionCost: Number(batchQcCost), productionExpense: Number(batchQcExpense) } : {};
+      const body = { ...(needsCost ? { productionExpense: Number(batchQcExpense) } : {}), ...(finishedAt ? { finishedAt } : {}) };
       await apiRequest('PUT', `/api/production-mfg/orders/${selectedOrderKey}/processes/${stepIndex}/batch-qc-step/submit`, body);
       qc.invalidateQueries({ queryKey: ['production-mfg-orders'] });
       showSmartToast({ message: `${step} submitted to QC.` }, '');
@@ -593,9 +660,9 @@ export default function ProcessExecution() {
       setBatchQcBusy(false);
     }
   };
-  const handleClickSubmitBatchQcStep = (stepIndex, step, needsCost) => {
-    if (needsCost) { setBatchQcSubmitDialog({ stepIndex, step }); return; }
-    handleSubmitBatchQcStep(stepIndex, step, false);
+  const handleClickSubmitBatchQcStep = (stepIndex, step, needsCost, finishedAt = null) => {
+    if (needsCost) { setBatchQcSubmitDialog({ stepIndex, step, finishedAt }); return; }
+    handleSubmitBatchQcStep(stepIndex, step, false, finishedAt);
   };
 
   // Stage B (2026-09-26) — same idea as the Sub Child Part pair above, for a
@@ -606,10 +673,10 @@ export default function ProcessExecution() {
   const [unitQcCost, setUnitQcCost] = useState('');
   const [unitQcExpense, setUnitQcExpense] = useState('');
   const [unitQcBusy, setUnitQcBusy] = useState(false);
-  const handleSubmitUnitQcStep = async (stepIndex, step, needsCost) => {
+  const handleSubmitUnitQcStep = async (stepIndex, step, needsCost, finishedAt = null) => {
     setUnitQcBusy(true);
     try {
-      const body = needsCost ? { productionCost: Number(unitQcCost), productionExpense: Number(unitQcExpense) } : {};
+      const body = { ...(needsCost ? { productionExpense: Number(unitQcExpense) } : {}), ...(finishedAt ? { finishedAt } : {}) };
       await apiRequest('PUT', `/api/production-mfg/orders/${selectedOrderKey}/processes/${stepIndex}/unit-qc-step/submit?unit=${activeUnit}`, body);
       qc.invalidateQueries({ queryKey: ['production-mfg-orders'] });
       showSmartToast({ message: `${step} submitted to QC — Unit ${activeUnit}.` }, '');
@@ -620,9 +687,9 @@ export default function ProcessExecution() {
       setUnitQcBusy(false);
     }
   };
-  const handleClickSubmitUnitQcStep = (stepIndex, step, needsCost) => {
-    if (needsCost) { setUnitQcSubmitDialog({ stepIndex, step }); return; }
-    handleSubmitUnitQcStep(stepIndex, step, false);
+  const handleClickSubmitUnitQcStep = (stepIndex, step, needsCost, finishedAt = null) => {
+    if (needsCost) { setUnitQcSubmitDialog({ stepIndex, step, finishedAt }); return; }
+    handleSubmitUnitQcStep(stepIndex, step, false, finishedAt);
   };
 
   // Phase 2 — Production's own "Send for Outsourcing" trigger for a dynamic
@@ -828,8 +895,8 @@ export default function ProcessExecution() {
     if (!qcBy.trim()) return;
     if (qcDialog.action === 'approve') {
       if (isFinalStepApproval) {
-        if (productionCost === '' || productionExpense === '' || Number(productionCost) < 0 || Number(productionExpense) < 0) return;
-        approveQC(selectedOrderId, qcDialog.step, qcBy, activeUnit, Number(productionCost), Number(productionExpense));
+        if (productionExpense === '' || Number(productionExpense) < 0) return;
+        approveQC(selectedOrderId, qcDialog.step, qcBy, activeUnit, Number(productionExpense));
       } else {
         approveQC(selectedOrderId, qcDialog.step, qcBy, activeUnit);
       }
@@ -1435,13 +1502,26 @@ export default function ProcessExecution() {
               Production typed, and the outsourced money once it's finished. */}
           {(() => {
             const uc = unitCostQ.data;
-            if (!uc || (!uc.production && !(uc.jobWorkSoFar > 0) && !uc.outsourcedStepsToCome?.length)) return null;
+            if (!uc || (!uc.production && !(uc.jobWorkSoFar > 0) && !uc.outsourcedStepsToCome?.length && !uc.labour)) return null;
             const rs = (n) => `₹${(Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-IN')}`;
             const final = uc.finished && !uc.waitingFor?.length;
+            // Labour so far (13 Nov 2026): this order's total, only for someone who can
+            // edit Production orders — the server leaves it out for everyone else.
+            const lab = uc.labour;
+            const total = (lab?.soFar || 0) + (uc.production?.expense || 0) + (uc.jobWorkSoFar || 0);
             return (
               <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
                 <span className="font-semibold text-slate-700">Build cost{selectedOrder?.orderKind === 'SubChildPart' ? ' (batch)' : ` — Unit ${activeUnit}`}</span>
-                <span>{uc.production ? <>Production {rs(uc.production.cost)} + expense {rs(uc.production.expense)}{uc.production.by ? ` · by ${uc.production.by}` : ''}</> : <span className="text-slate-400">Production cost: asked at your last in-house step</span>}</span>
+                {lab ? (
+                  <span>
+                    Labour {uc.finished ? '' : 'so far '}<b className="text-slate-800">{rs(lab.soFar)}</b>
+                    <span className="text-slate-400"> · {lab.steps} step{lab.steps === 1 ? '' : 's'} finished</span>
+                    {lab.missing?.length > 0 && <span className="text-amber-700"> · provisional: no salary for {lab.missing.join(', ')}</span>}
+                  </span>
+                ) : (
+                  <span>Labour: from the crew's hours, shown on the BOM</span>
+                )}
+                <span>{uc.production ? <>Expense {rs(uc.production.expense)}{uc.production.redoExtra > 0 && <span className="text-slate-400"> ({rs(uc.production.expense - uc.production.redoExtra)} + {rs(uc.production.redoExtra)} redo)</span>}{uc.production.by ? ` · by ${uc.production.by}` : ''}</> : <span className="text-slate-400">Expense: asked at your last in-house step</span>}</span>
                 <span>
                   Job work (outsource) {final ? '' : 'so far '}<b className="text-slate-800">{rs(uc.jobWorkSoFar)}</b>
                   {final
@@ -1451,6 +1531,7 @@ export default function ProcessExecution() {
                       : <span className="text-amber-700"> · not final</span>}
                 </span>
                 {uc.waitingFor?.length > 0 && <span className="text-violet-700">waiting for the time on {uc.waitingFor.join(', ')}</span>}
+                {lab && <span className="font-semibold text-slate-700">Total {final ? '' : 'so far '}{rs(total)}</span>}
               </div>
             );
           })()}
@@ -1507,28 +1588,19 @@ export default function ProcessExecution() {
                               team, so it's shown. Also hidden for an
                               Out Source step (Phase 2) — Purchase handles it,
                               not a Production team. */}
-                          {(proc.step !== 'Fabrication' || scpFabrication) && proc.type !== 'Outsourcing' && (
-                            <div className="mt-2 flex items-center gap-2">
-                              {team ? (
-                                <span className="flex items-center gap-1.5 text-xs text-slate-700 bg-white border border-slate-200 px-2.5 py-1 rounded-full">
-                                  <Users className="h-3.5 w-3.5 text-blue-500" />
-                                  {team.name} — Supervisor: {team.supervisor}
-                                </span>
-                              ) : (
-                                <span className="text-xs text-slate-400">No team assigned</span>
-                              )}
-                              {proc.status !== 'Completed' && (
-                                <Button size="sm" variant="ghost" className="h-6 text-xs text-blue-600 px-2" onClick={() => { setAssignDialog({ step: proc.step }); setSelectedTeam(String(proc.assignedTeam?._id || proc.assignedTeam || '')); }}>
-                                  {team ? 'Change Team' : '+ Assign Team'}
-                                </Button>
-                              )}
-                            </div>
+                          {/* Stage 5 (2026-11-12): the crew — whole teams or
+                              people, borrowed from other teams too — planned
+                              hours, and hours from attendance. Replaces the
+                              one-team picker. */}
+                          {(proc.step !== 'Fabrication' || scpFabrication) && proc.type !== 'Outsourcing' && selectedOrderKey && (
+                            <StepCrewPanel orderId={selectedOrderKey} stepIndex={idx} unit={activeUnit} canEdit={canEdit} teams={teams}
+                              onChanged={() => qc.invalidateQueries({ queryKey: ['production-mfg-orders'] })} />
                           )}
 
                           {/* Notes & Reworks */}
                           {proc.reworks.length > 0 && (
                             <div className="mt-2 p-2 bg-red-50 border border-red-100 rounded text-xs text-red-700 space-y-1.5">
-                              <p><strong>Reworks ({proc.reworks.length}):</strong> {proc.reworks.map(r => r.reason).join('; ')}</p>
+                              <p><strong>Reworks ({proc.reworks.length}):</strong> {proc.reworks.map(r => `${r.qty ? `${r.qty} pcs · ` : ''}${r.reason}`).join('; ')}</p>
                               {/* The latest rejection's failed checks + QC's photos (2026-10-30). */}
                               {(() => {
                                 const last = proc.reworks[proc.reworks.length - 1];
@@ -1591,7 +1663,7 @@ export default function ProcessExecution() {
                               (isSubChildPartOrder && proc.step === 'Painting' && cpUnitStatus !== 'Approved') ? "This unit's QC checklist must be Approved first — see the checklist under Assembly."
                               : undefined
                             }
-                            onClick={() => startProcess(selectedOrderId, proc.step, activeUnit)}
+                            onClick={() => { setStartWhen(nowWhen()); setStartMoves(null); setStartAsk({ step: proc.step, idx, min: idx > 0 ? activeProcesses[idx - 1]?.completedAt : null }); }}
                           >
                             <Play className="h-3.5 w-3.5 mr-1" /> Start{scpFabrication ? ` Unit ${activeUnit}` : ''}
                           </Button>
@@ -1619,9 +1691,9 @@ export default function ProcessExecution() {
                           <>
                             {!(isSubChildPartOrder && (proc.step === 'Painting' || proc.step === 'Assembly')) && proc.step !== 'Final Testing'
                               && !isBatchQcStep && !isBatchLastNonQc && !isUnitQcStep && !isUnitLastNonQc && (
-                              <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white text-xs" onClick={() => (idx !== activeProcesses.length - 1 && isLastInHouse(activeProcesses, idx) && !costEntered
-                                ? setLastInHouseDialog({ step: proc.step })
-                                : markProcessComplete(selectedOrderId, proc.step, activeUnit))}>
+                              <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white text-xs" onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => (idx !== activeProcesses.length - 1 && isLastInHouse(activeProcesses, idx) && !costEntered
+                                ? setLastInHouseDialog({ step: proc.step, finishedAt: fin })
+                                : markProcessComplete(selectedOrderId, proc.step, activeUnit, fin ? { finishedAt: fin } : null)))}>
                                 <CheckCircle className="h-3.5 w-3.5 mr-1" /> Mark Complete
                               </Button>
                             )}
@@ -1632,7 +1704,7 @@ export default function ProcessExecution() {
                               <span className="text-xs text-slate-400 italic">Submitting the Process checklist below completes Assembly</span>
                             )}
                             {isSubChildPartOrder && proc.step === 'Painting' && (
-                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" onClick={() => setPaintDialog(true)}>
+                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" onClick={() => confirmThen(selectedOrderKey, activeUnit, idx, () => setPaintDialog(true))}>
                                 <CheckCircle className="h-3.5 w-3.5 mr-1" /> Complete Painting — Unit {activeUnit}
                               </Button>
                             )}
@@ -1641,7 +1713,7 @@ export default function ProcessExecution() {
                                 array's true last index also needs cost. */}
                             {isBatchQcStep && (
                               <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" disabled={batchQcBusy}
-                                onClick={() => handleClickSubmitBatchQcStep(idx, proc.step, asksCost(idx))}>
+                                onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => handleClickSubmitBatchQcStep(idx, proc.step, asksCost(idx), fin))}>
                                 <CheckCircle className="h-3.5 w-3.5 mr-1" /> Submit to QC
                               </Button>
                             )}
@@ -1652,7 +1724,7 @@ export default function ProcessExecution() {
                                 already handles this order kind too (see
                                 productionMfgController.js). */}
                             {isBatchLastNonQc && (
-                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" onClick={() => setFinalStepDialog({ stepIndex: idx, step: proc.step })}>
+                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => setFinalStepDialog({ stepIndex: idx, step: proc.step, finishedAt: fin }))}>
                                 <CheckCircle className="h-3.5 w-3.5 mr-1" /> Complete {proc.step}
                               </Button>
                             )}
@@ -1663,7 +1735,7 @@ export default function ProcessExecution() {
                                 case above. */}
                             {isUnitQcStep && (
                               <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" disabled={unitQcBusy}
-                                onClick={() => handleClickSubmitUnitQcStep(idx, proc.step, asksCost(idx))}>
+                                onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => handleClickSubmitUnitQcStep(idx, proc.step, asksCost(idx), fin))}>
                                 <CheckCircle className="h-3.5 w-3.5 mr-1" /> Submit to QC — Unit {activeUnit}
                               </Button>
                             )}
@@ -1675,7 +1747,7 @@ export default function ProcessExecution() {
                                 not qcCheckpointIndex, so no backend change was
                                 needed for this. */}
                             {isUnitLastNonQc && (
-                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" onClick={() => setFinalStepDialog({ stepIndex: idx, step: proc.step })}>
+                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => setFinalStepDialog({ stepIndex: idx, step: proc.step, finishedAt: fin }))}>
                                 <CheckCircle className="h-3.5 w-3.5 mr-1" /> Complete {proc.step}
                               </Button>
                             )}
@@ -1899,16 +1971,11 @@ export default function ProcessExecution() {
             </div>
             {isFinalStepApproval && (
               <div className="space-y-3 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-                <p className="text-xs font-semibold text-emerald-800">This unit is now built — enter what it actually cost, so its BOM/pricing stays accurate.</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Cost *</label>
-                    <Input type="number" min="0" placeholder="0" value={productionCost} onChange={e => setProductionCost(e.target.value)} />
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Expense *</label>
-                    <Input type="number" min="0" placeholder="0" value={productionExpense} onChange={e => setProductionExpense(e.target.value)} />
-                  </div>
+                <p className="text-xs font-semibold text-emerald-800">This unit is now built — enter its production expense, so its BOM/pricing stays accurate.</p>
+                <p className="text-[11px] text-slate-500">Labour is worked out from the crew's hours, so only the expense is asked here.</p>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Expense *</label>
+                  <Input type="number" min="0" placeholder="0" value={productionExpense} onChange={e => setProductionExpense(e.target.value)} />
                 </div>
               </div>
             )}
@@ -1929,7 +1996,7 @@ export default function ProcessExecution() {
             <Button variant="outline" onClick={() => { setQcDialog(null); setProductionCost(''); setProductionExpense(''); }}>Cancel</Button>
             <Button
               onClick={handleQCSubmit}
-              disabled={!qcBy.trim() || (qcDialog?.action === 'reject' && !rejectReason.trim()) || (isFinalStepApproval && (productionCost === '' || productionExpense === '' || Number(productionCost) < 0 || Number(productionExpense) < 0))}
+              disabled={!qcBy.trim() || (qcDialog?.action === 'reject' && !rejectReason.trim()) || (isFinalStepApproval && (productionExpense === '' || Number(productionExpense) < 0))}
               className={qcDialog?.action === 'approve' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-red-600 hover:bg-red-700 text-white'}
             >
               {qcDialog?.action === 'approve' ? 'Approve' : 'Reject & Send for Rework'}
@@ -1938,7 +2005,77 @@ export default function ProcessExecution() {
         </DialogContent>
       </Dialog>
 
-      {/* Assign Team Dialog */}
+      {lunchDialog}
+
+      {/* Feature 7 (2026-11-12): when did the work really start? */}
+      <Dialog open={!!startAsk} onOpenChange={(open) => { if (!open) setStartAsk(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Start {startAsk?.step}</DialogTitle></DialogHeader>
+          <div className="py-2 space-y-2">
+            <p className="text-xs text-slate-500">Did the work start on the floor earlier? Say when, so the crew's hours count from then.</p>
+            <WhenPicker value={startWhen} onChange={setStartWhen} nowLabel="Started now" atLabel="Started at" min={startAsk?.min} minWhy="the previous step finished" />
+            {startMoves && (
+              <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800 space-y-1.5">
+                <p className="font-semibold">{startMoves}</p>
+                <p>Their time on that step ends when this one starts.</p>
+                <div className="flex gap-2">
+                  <Button size="sm" disabled={startBusy} onClick={() => doStart(true)}>Move them and start</Button>
+                  <Button size="sm" variant="outline" onClick={() => setStartMoves(null)}>Not now</Button>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setStartAsk(null)}>Cancel</Button>
+            <Button className="bg-blue-600 hover:bg-blue-700 text-white" disabled={startBusy || !!startMoves || !!whenProblem(startWhen, startAsk?.min, 'the previous step finished')}
+              onClick={() => doStart(false)}>
+              {startBusy ? 'Starting…' : 'Start'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Feature 9: started — who moved here, and who is absent today. */}
+      <Dialog open={!!startNotice} onOpenChange={(open) => { if (!open) setStartNotice(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Started</DialogTitle></DialogHeader>
+          <div className="py-2 space-y-2 text-sm">
+            {startNotice?.moved?.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-slate-600">Moved here</p>
+                <ul className="text-xs space-y-0.5">{startNotice.moved.map((m) => <li key={m.name}>{m.name}, from {m.from}</li>)}</ul>
+              </div>
+            )}
+            {startNotice?.absent?.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-amber-700">Not present today</p>
+                <ul className="text-xs space-y-0.5">{startNotice.absent.map((a) => <li key={String(a.person)}><b>{a.name}</b>: {a.today}</li>)}</ul>
+                <p className="text-[11px] text-slate-500 mt-1">Their hours only count while present. Replace them (Add people → Whole team → Replace) or take them off the crew.</p>
+              </div>
+            )}
+          </div>
+          <DialogFooter><Button onClick={() => setStartNotice(null)}>OK</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Feature 7: when did it really finish? Asked before the lunch list. */}
+      <Dialog open={!!finishAsk} onOpenChange={(open) => { if (!open) setFinishAsk(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>When did {finishAsk?.step} finish?</DialogTitle></DialogHeader>
+          <div className="py-2 space-y-2">
+            <p className="text-xs text-slate-500">If the work finished before now, say when: the crew's hours stop there.</p>
+            <WhenPicker value={finishWhen} onChange={setFinishWhen} nowLabel="Finished now" atLabel="Finished at" min={finishAsk?.min} minWhy="the step started" />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFinishAsk(null)}>Cancel</Button>
+            <Button className="bg-amber-600 hover:bg-amber-700 text-white" disabled={!!whenProblem(finishWhen, finishAsk?.min, 'the step started')} onClick={continueFinish}>
+              Continue
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Assign Team Dialog (no longer opened: the crew panel replaced it) */}
       <Dialog open={!!assignDialog} onOpenChange={() => setAssignDialog(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>Assign Team — {assignDialog?.step}</DialogTitle></DialogHeader>
@@ -1954,7 +2091,7 @@ export default function ProcessExecution() {
                 <div className="font-semibold text-slate-900">{t.name}</div>
                 <div className="text-xs text-slate-500 mt-0.5">Supervisor: {t.supervisor} · {t.members.length} members</div>
                 <div className="text-xs text-slate-400 mt-0.5">Skills: {t.skills.join(', ')}</div>
-                <div className="text-xs text-blue-600 mt-0.5 font-semibold">Efficiency: {typeof t.efficiency === 'number' ? `${t.efficiency}%` : 'not measured yet'}</div>
+                <div className="text-xs text-blue-600 mt-0.5 font-semibold">Score this month: {typeof t.score?.score === 'number' ? `${t.score.score} (${t.score.grade})` : 'not enough work yet'}</div>
               </button>
               );
             })}
@@ -2027,23 +2164,18 @@ export default function ProcessExecution() {
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle className="text-purple-700">Complete {finalStepDialog?.step}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
-            <p className="text-xs text-slate-500">This is the last step — enter what it actually cost, so its BOM/pricing stays accurate.</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Cost *</label>
-                <Input type="number" min="0" placeholder="0" value={finalStepCost} onChange={e => setFinalStepCost(e.target.value)} />
-              </div>
-              <div>
+            <p className="text-xs text-slate-500">This is the last step — enter its production expense, so its BOM/pricing stays accurate.</p>
+            <p className="text-[11px] text-slate-500">Labour is worked out from the crew's hours, so only the expense is asked here.</p>
+            <div>
                 <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Expense *</label>
                 <Input type="number" min="0" placeholder="0" value={finalStepExpense} onChange={e => setFinalStepExpense(e.target.value)} />
               </div>
-            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setFinalStepDialog(null); setFinalStepCost(''); setFinalStepExpense(''); }}>Cancel</Button>
             <Button
               onClick={handleCompleteFinalStep}
-              disabled={finalStepBusy || finalStepCost === '' || finalStepExpense === '' || Number(finalStepCost) < 0 || Number(finalStepExpense) < 0}
+              disabled={finalStepBusy || finalStepExpense === '' || Number(finalStepExpense) < 0}
               className="bg-purple-600 hover:bg-purple-700 text-white"
             >
               Complete {finalStepDialog?.step}
@@ -2058,23 +2190,18 @@ export default function ProcessExecution() {
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle className="text-amber-700">Complete {lastInHouseDialog?.step}{selectedOrder?.orderKind === 'SubChildPart' ? '' : ` — Unit ${activeUnit}`}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
-            <p className="text-xs text-slate-500">This is your last in-house step for {selectedOrder?.orderKind === 'SubChildPart' ? 'this batch' : 'this unit'} — enter your production cost and expense{selectedOrder?.orderKind === 'SubChildPart' ? ' for the whole batch' : ''}. The outsourced steps after it are added to the BOM automatically.</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Cost *</label>
-                <Input type="number" min="0" placeholder="0" value={lihCost} onChange={e => setLihCost(e.target.value)} />
-              </div>
-              <div>
+            <p className="text-xs text-slate-500">This is your last in-house step for {selectedOrder?.orderKind === 'SubChildPart' ? 'this batch' : 'this unit'} — enter your production expense{selectedOrder?.orderKind === 'SubChildPart' ? ' for the whole batch' : ''}. The outsourced steps after it are added to the BOM automatically.</p>
+            <p className="text-[11px] text-slate-500">Labour is worked out from the crew's hours, so only the expense is asked here.</p>
+            <div>
                 <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Expense *</label>
                 <Input type="number" min="0" placeholder="0" value={lihExpense} onChange={e => setLihExpense(e.target.value)} />
               </div>
-            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={closeLih}>Cancel</Button>
             <Button
-              onClick={() => { markProcessComplete(selectedOrderId, lastInHouseDialog.step, activeUnit, { productionCost: Number(lihCost), productionExpense: Number(lihExpense) }); closeLih(); }}
-              disabled={lihCost === '' || lihExpense === '' || Number(lihCost) < 0 || Number(lihExpense) < 0}
+              onClick={() => { markProcessComplete(selectedOrderId, lastInHouseDialog.step, activeUnit, { productionExpense: Number(lihExpense), ...(lastInHouseDialog.finishedAt ? { finishedAt: lastInHouseDialog.finishedAt } : {}) }); closeLih(); }}
+              disabled={lihExpense === '' || Number(lihExpense) < 0}
               className="bg-amber-600 hover:bg-amber-700 text-white"
             >
               Complete {lastInHouseDialog?.step}
@@ -2090,25 +2217,22 @@ export default function ProcessExecution() {
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle className="text-purple-700">Submit {batchQcSubmitDialog?.step} to QC</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
-            <p className="text-xs text-slate-500">{batchQcSubmitDialog?.stepIndex === activeProcesses.length - 1
-              ? 'This is the last step — enter what it actually cost, so its BOM / pricing stays accurate.'
-              : `This is your last in-house step for ${selectedOrder?.orderKind === 'SubChildPart' ? 'this batch' : 'this unit'} — enter your production cost and expense. The outsourced steps after it are added to the BOM automatically.`}</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Cost *</label>
-                <Input type="number" min="0" placeholder="0" value={batchQcCost} onChange={e => setBatchQcCost(e.target.value)} />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Expense *</label>
+            <p className="text-xs text-slate-500">{isRedoAt(batchQcSubmitDialog?.stepIndex)
+              ? `This is a redo of ${batchQcSubmitDialog?.step}. ${redoNote()}`
+              : batchQcSubmitDialog?.stepIndex === activeProcesses.length - 1
+              ? 'This is the last step — enter its production expense, so its BOM / pricing stays accurate.'
+              : `This is your last in-house step for ${selectedOrder?.orderKind === 'SubChildPart' ? 'this batch' : 'this unit'} — enter your production expense. The outsourced steps after it are added to the BOM automatically.`}</p>
+            <p className="text-[11px] text-slate-500">Labour is worked out from the crew's hours, so only the expense is asked here.</p>
+            <div>
+                <label className="text-xs font-semibold text-slate-600 mb-1 block">{isRedoAt(batchQcSubmitDialog?.stepIndex) ? 'Extra expense for this redo' : 'Production Expense *'}</label>
                 <Input type="number" min="0" placeholder="0" value={batchQcExpense} onChange={e => setBatchQcExpense(e.target.value)} />
               </div>
-            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setBatchQcSubmitDialog(null); setBatchQcCost(''); setBatchQcExpense(''); }}>Cancel</Button>
             <Button
-              onClick={() => handleSubmitBatchQcStep(batchQcSubmitDialog.stepIndex, batchQcSubmitDialog.step, true)}
-              disabled={batchQcBusy || batchQcCost === '' || batchQcExpense === '' || Number(batchQcCost) < 0 || Number(batchQcExpense) < 0}
+              onClick={() => handleSubmitBatchQcStep(batchQcSubmitDialog.stepIndex, batchQcSubmitDialog.step, true, batchQcSubmitDialog.finishedAt)}
+              disabled={batchQcBusy || (!isRedoAt(batchQcSubmitDialog?.stepIndex) && batchQcExpense === '') || Number(batchQcExpense) < 0}
               className="bg-purple-600 hover:bg-purple-700 text-white"
             >
               Submit to QC
@@ -2123,25 +2247,22 @@ export default function ProcessExecution() {
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle className="text-purple-700">Submit {unitQcSubmitDialog?.step} to QC — Unit {activeUnit}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
-            <p className="text-xs text-slate-500">{unitQcSubmitDialog?.stepIndex === activeProcesses.length - 1
-              ? 'This is the last step — enter what it actually cost, so its BOM / pricing stays accurate.'
-              : `This is your last in-house step for ${selectedOrder?.orderKind === 'SubChildPart' ? 'this batch' : 'this unit'} — enter your production cost and expense. The outsourced steps after it are added to the BOM automatically.`}</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Cost *</label>
-                <Input type="number" min="0" placeholder="0" value={unitQcCost} onChange={e => setUnitQcCost(e.target.value)} />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-600 mb-1 block">Production Expense *</label>
+            <p className="text-xs text-slate-500">{isRedoAt(unitQcSubmitDialog?.stepIndex)
+              ? `This is a redo of ${unitQcSubmitDialog?.step}. ${redoNote()}`
+              : unitQcSubmitDialog?.stepIndex === activeProcesses.length - 1
+              ? 'This is the last step — enter its production expense, so its BOM / pricing stays accurate.'
+              : `This is your last in-house step for ${selectedOrder?.orderKind === 'SubChildPart' ? 'this batch' : 'this unit'} — enter your production expense. The outsourced steps after it are added to the BOM automatically.`}</p>
+            <p className="text-[11px] text-slate-500">Labour is worked out from the crew's hours, so only the expense is asked here.</p>
+            <div>
+                <label className="text-xs font-semibold text-slate-600 mb-1 block">{isRedoAt(unitQcSubmitDialog?.stepIndex) ? 'Extra expense for this redo' : 'Production Expense *'}</label>
                 <Input type="number" min="0" placeholder="0" value={unitQcExpense} onChange={e => setUnitQcExpense(e.target.value)} />
               </div>
-            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setUnitQcSubmitDialog(null); setUnitQcCost(''); setUnitQcExpense(''); }}>Cancel</Button>
             <Button
-              onClick={() => handleSubmitUnitQcStep(unitQcSubmitDialog.stepIndex, unitQcSubmitDialog.step, true)}
-              disabled={unitQcBusy || unitQcCost === '' || unitQcExpense === '' || Number(unitQcCost) < 0 || Number(unitQcExpense) < 0}
+              onClick={() => handleSubmitUnitQcStep(unitQcSubmitDialog.stepIndex, unitQcSubmitDialog.step, true, unitQcSubmitDialog.finishedAt)}
+              disabled={unitQcBusy || (!isRedoAt(unitQcSubmitDialog?.stepIndex) && unitQcExpense === '') || Number(unitQcExpense) < 0}
               className="bg-purple-600 hover:bg-purple-700 text-white"
             >
               Submit to QC

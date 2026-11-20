@@ -23,7 +23,7 @@ export default function PurchaseSettingsTab() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const { hasFeatureAccess } = usePermissions();
-  const canEdit = hasFeatureAccess('accounts', 'purchaseSettings', 'edit');
+  const canEdit = hasFeatureAccess('purchase', 'purchaseSettings', 'edit');
   const [charges, setCharges] = useState([]);
   const [terms, setTerms] = useState([]);
   const [validityDays, setValidityDays] = useState('30');

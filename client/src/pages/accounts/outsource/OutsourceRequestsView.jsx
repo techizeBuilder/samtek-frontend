@@ -145,7 +145,7 @@ export default function OutsourceRequestsView({ onOpenOrder, mode = 'new' }) {
   const qc = useQueryClient();
   const { hasFeatureAccess } = usePermissions();
   const isNew = mode === 'new';
-  const canPurchaseEdit = hasFeatureAccess('accounts', 'purchases', 'edit');
+  const canPurchaseEdit = hasFeatureAccess('purchase', 'purchases', 'edit');
   const canEdit = canPurchaseEdit && isNew;
   const [search, setSearch] = useState('');
   const [orderKind, setOrderKind] = useState('');

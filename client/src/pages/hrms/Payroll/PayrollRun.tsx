@@ -25,6 +25,7 @@ interface Row {
   deduction: number;
   net: number;
   earned?: number;
+  incentive?: number; // feature 10: approved incentives paid with this month
   workedOnOff?: number;
   days?: Record<string, number>;
   status: Status;
@@ -229,6 +230,7 @@ const PayrollRun = () => {
                 <th className="p-3">Pay days</th>
                 <th className="p-3">Loss of pay</th>
                 <th className="p-3">Gross</th>
+                <th className="p-3" title="Approved incentives paid with this month (Employee Performance)">Incentive</th>
                 <th className="p-3">Deduction</th>
                 <th className="p-3">Net</th>
                 <th className="p-3">Status</th>
@@ -237,7 +239,7 @@ const PayrollRun = () => {
             </thead>
             <tbody>
               {data?.rows.length === 0 && (
-                <tr><td colSpan={9} className="p-10 text-gray-500">No one with a salary for this month{search ? " matches the search" : ""}.</td></tr>
+                <tr><td colSpan={10} className="p-10 text-gray-500">No one with a salary for this month{search ? " matches the search" : ""}.</td></tr>
               )}
               {data?.rows.map((row) => (
                 <tr key={row.userId} className="border-t hover:bg-gray-50 cursor-pointer" onClick={() => openDays(row)}>
@@ -249,6 +251,7 @@ const PayrollRun = () => {
                   <td className="p-3">{daysText(row.payDays)}</td>
                   <td className="p-3 text-red-500">{daysText(row.lopDays)}</td>
                   <td className="p-3">{rupees(row.gross)}</td>
+                  <td className={`p-3 ${row.incentive ? "text-blue-700 font-semibold" : "text-gray-400"}`}>{row.incentive ? rupees(row.incentive) : "–"}</td>
                   <td className="p-3 text-red-500">{rupees(row.deduction)}</td>
                   <td className="p-3 font-semibold text-green-600">{rupees(row.net)}</td>
                   <td className={`p-3 font-semibold ${statusClass[row.status] || ""}`}>{row.status}</td>
@@ -343,6 +346,9 @@ const PayrollRun = () => {
                     ))}
                   </tbody>
                 </table>
+                {daysOf.detail.pay.incentive > 0 && (
+                  <p className="text-sm text-blue-700 mt-2">Incentive {rupees(daysOf.detail.pay.incentive)} added to the earned pay (approved on Employee Performance).</p>
+                )}
                 {daysOf.detail.pay.workedOnOff > 0 && (
                   <p className="text-xs text-gray-500 mt-2">* Worked on a weekly off or holiday. No extra pay for now.</p>
                 )}

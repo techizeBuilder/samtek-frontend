@@ -1,272 +1,197 @@
-import React, { useState, useEffect } from 'react';
-import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
+// Sales' delivery estimate (rebuilt 18 Nov 2026; the old RDBOM estimator is retired).
+// Pick items + quantities (or start from a lead's quotation), set travel days, and
+// get the likely date, the date to commit (with the Company Admin's buffer) and
+// "delivered by", with what decided it and who it counted on. From a lead, "Use
+// this date" saves it on the lead and the order form starts from it.
+// Server: /api/delivery-estimate. Design: docs/delivery-estimate/01-logic.md.
+import React, { useEffect, useState } from 'react';
 import { apiRequest } from '@/lib/queryClient';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { useToast } from '@/hooks/use-toast';
-import { Search, X, Plus, CalendarClock, AlertTriangle, Loader2, Info } from 'lucide-react';
+import { Search, X, Plus, CalendarClock, AlertTriangle, Loader2, Users, CheckCircle2 } from 'lucide-react';
+import DeliveryEstimateExplain from './DeliveryEstimateExplain';
 
-const fmtDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+const fmt = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '–');
 
-// Sales-facing delivery date estimator. Deliberately lazy: the item list is
-// only fetched once this dialog is actually opened (`enabled: open`), never
-// on the Leads page itself, so it costs nothing until someone uses it.
-export default function DeliveryEstimatorModal({ open, onOpenChange }) {
-  const { toast } = useToast();
+// One line of "what decided it", in words.
+// Revision 19 Nov: reasons name the step, and a unit can wait for a part's unit.
+function reasonText(w) {
+  const at = w.step ? ` — ${w.step}` : '';
+  // I4 (19 Nov): a wait inside one day says it was hours, not "free only from" the same date.
+  if (w.kind === 'people' && w.readyFrom === w.startedOn) return `${w.part}${at}: waited ${w.waitHours ? `${w.waitHours} h` : 'a few hours'} on ${fmt(w.readyFrom)} for people to be free`;
+  if (w.kind === 'people') return `${w.part}${at}: ready from ${fmt(w.readyFrom)}, but people are free only from ${fmt(w.startedOn)}`;
+  if (w.kind === 'material') return `${w.why || `${w.part}: material`}${w.step ? ` (needed for ${w.step})` : ''} — ${fmt(w.date)}`;
+  if (w.kind === 'part') return `${w.part} unit ${w.unit}${at}: waited for ${w.child} unit ${w.childUnit}, ready ${fmt(w.readyOn)}`;
+  if (w.kind === 'jobwork') return `${w.part}: ${w.step} goes out ${fmt(w.sentOn)}, back ${fmt(w.back)}${w.usableFrom !== w.back ? `, usable ${fmt(w.usableFrom)}` : ''}`;
+  if (w.kind === 'stockOrder') return `From ${w.part}, already being built for stock — finishing ${fmt(w.date)}`;
+  return '';
+}
+// §13 (19 Nov): Purchase owns the usual days to buy and job-work time, on Purchase → Inventory.
+const unknownText = (u) => (u.kind === 'step' ? `No time known for "${u.what}" on ${u.job} — R&D can type its usual hours per piece on the BOM step`
+  : u.kind === 'jobwork' ? `No usual days for job work "${u.what}" on ${u.job} — Purchase can type them on Purchase → Inventory → Job Work Time`
+  : u.kind === 'material' ? `${u.what} — Purchase can type its usual days to buy on Purchase → Inventory${u.listed === false ? ' (tick Purchase on the item first, so it\'s listed there)' : ''}`
+  : `${u.job}: ${u.what}`);
+
+export default function DeliveryEstimatorModal({ open, onOpenChange, lead = null, onSaved }) {
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState([]); // [{ code, name, quantity, unit }]
-  const [qtyDraft, setQtyDraft] = useState({}); // code -> draft quantity string, per row
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState([]);
+  const [chosen, setChosen] = useState([]); // [{ _id, name, code, route, qty }]
+  const [travel, setTravel] = useState('');
   const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(null);
 
-  // Debounced so typing doesn't fire a request per keystroke. The search
-  // term is sent to the SERVER (not filtered client-side) — search always
-  // covers the full catalog, not just whichever pages have been loaded so
-  // far via "Load More" below.
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => { const t = setTimeout(() => setQ(search.trim()), 300); return () => clearTimeout(t); }, [search]);
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
-    return () => clearTimeout(t);
-  }, [search]);
+    if (!open) return undefined;
+    let alive = true;
+    apiRequest('GET', `/api/delivery-estimate/items?search=${encodeURIComponent(q)}&limit=20`).then((d) => { if (alive) setFound(d.items || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [q, open]);
+  // Start: the usual travel days, and a lead's quotation items (looked up by code).
+  useEffect(() => {
+    if (!open) return undefined;
+    let alive = true;
+    setResult(null); setError(''); setSaved(null); setSearch('');
+    apiRequest('GET', '/api/delivery-estimate/settings').then((d) => { if (alive) setTravel(String(d.data?.travelDaysDefault ?? 2)); }).catch(() => setTravel('2'));
+    const lines = (lead?.quotationItems || []).filter((it) => it?.code);
+    if (!lines.length) { setChosen([]); return () => { alive = false; }; }
+    Promise.all(lines.map((it) => apiRequest('GET', `/api/delivery-estimate/items?search=${encodeURIComponent(it.code)}&limit=5`)
+      .then((d) => { const m = (d.items || []).find((x) => x.code === it.code); return m ? { ...m, qty: Number(it.quantity) || 1 } : null; })
+      .catch(() => null)))
+      .then((rows) => { if (alive) setChosen(rows.filter(Boolean)); });
+    return () => { alive = false; };
+  }, [open, lead?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 50 items per page, appended (not replaced) as Sales clicks "Load More",
-  // until the backend reports no more pages. Changing the search term
-  // starts a fresh page-1 query (react-query keys on [.., debouncedSearch]).
-  const {
-    data, isLoading, isFetching, isFetchingNextPage, fetchNextPage, hasNextPage,
-  } = useInfiniteQuery({
-    queryKey: ['delivery-estimate-items', debouncedSearch],
-    queryFn: ({ pageParam }) => apiRequest('GET', `/api/delivery-estimate/items?search=${encodeURIComponent(debouncedSearch)}&page=${pageParam}`),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage, allPages) => (lastPage?.hasMore ? allPages.length + 1 : undefined),
-    enabled: open,
-    staleTime: 30 * 1000,
-  });
-
-  const filtered = (data?.pages || []).flatMap(p => p.data || []);
-
-  const predictMutation = useMutation({
-    mutationFn: (payload) => apiRequest('POST', '/api/delivery-estimate/predict', payload),
-    onSuccess: (res) => setResult(res.data),
-    onError: (err) => toast({ title: 'Could not calculate', description: err.message, variant: 'destructive' }),
-  });
-
-  const addItem = (item) => {
-    if (selected.some(s => s.code === item.code)) return;
-    const qty = Math.max(1, Number(qtyDraft[item.code]) || 1);
-    setSelected(s => [...s, { code: item.code, name: item.name, unit: item.unit, quantity: qty }]);
-    setResult(null);
+  const add = (it) => { setResult(null); setChosen((c) => (c.some((x) => x._id === it._id) ? c : [...c, { ...it, qty: 1 }])); };
+  const run = async () => {
+    setBusy(true); setError(''); setResult(null); setSaved(null);
+    try {
+      const d = await apiRequest('POST', '/api/delivery-estimate/estimate', { items: chosen.map((c) => ({ itemId: c._id, qty: Number(c.qty) || 1 })), travelDays: travel === '' ? undefined : Number(travel) });
+      setResult(d.data);
+    } catch (e) { setError(e?.message || 'Could not estimate'); } finally { setBusy(false); }
+  };
+  const useDate = async () => {
+    if (!lead?._id || !result?.canEstimate) return;
+    setBusy(true); setError('');
+    try {
+      const why = (result.items || []).flatMap((i) => i.decidedBy || []).map(reasonText).filter(Boolean).slice(0, 4).join(' · ');
+      const d = await apiRequest('PUT', `/api/delivery-estimate/leads/${lead._id}`, { ...result, why });
+      setSaved(d.data);
+      onSaved?.(d.data.deliveryEstimate);
+    } catch (e) { setError(e?.message || 'Could not save'); } finally { setBusy(false); }
   };
 
-  const removeItem = (code) => {
-    setSelected(s => s.filter(it => it.code !== code));
-    setResult(null);
-  };
-
-  const updateQty = (code, qty) => {
-    setSelected(s => s.map(it => it.code === code ? { ...it, quantity: Math.max(1, Number(qty) || 1) } : it));
-    setResult(null);
-  };
-
-  const calculate = () => {
-    if (selected.length === 0) return;
-    predictMutation.mutate({ items: selected.map(s => ({ itemCode: s.code, quantity: s.quantity })) });
-  };
-
-  const handleClose = (isOpen) => {
-    if (!isOpen) {
-      setSearch('');
-      setSelected([]);
-      setResult(null);
-    }
-    onOpenChange(isOpen);
-  };
-
+  const prev = lead?.deliveryEstimate || null;
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-y-auto">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <CalendarClock className="h-5 w-5 text-blue-600" />
-            Estimate Delivery Date
-          </DialogTitle>
-          <DialogDescription>
-            Pick the item(s) the customer wants and get an estimated delivery date based on current stock, queues, and historical averages.
-          </DialogDescription>
+          <DialogTitle className="flex items-center gap-2"><CalendarClock className="h-5 w-5 text-blue-600" /> Estimate delivery date{lead?.leadCode ? ` — ${lead.leadCode}` : ''}</DialogTitle>
+          <DialogDescription>Uses stock, open POs, job work and who is really free. Nothing is reserved or assigned.</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <Input
-              placeholder="Search item name or code..."
-              className="pl-9 pr-9"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            {isFetching && !isLoading && (
-              <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300 animate-spin" />
-            )}
-          </div>
-
-          {/* Item list */}
-          <div className="border rounded-lg max-h-56 overflow-y-auto divide-y">
-            {isLoading ? (
-              <div className="p-6 text-center text-slate-400 text-sm flex items-center justify-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin" /> Loading items...
-              </div>
-            ) : filtered.length === 0 ? (
-              <div className="p-6 text-center text-slate-400 text-sm">No items found.</div>
-            ) : (
-              filtered.map(item => {
-                const isSelected = selected.some(s => s.code === item.code);
-                return (
-                  <div key={item.code} className="flex items-center gap-3 px-3 py-2 hover:bg-slate-50">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-800 truncate">{item.name}</p>
-                      <p className="text-xs text-slate-400">
-                        {item.code} · Stock: {item.qty} {item.unit} ·{' '}
-                        <span className={item.path === 'Production' ? 'text-purple-600' : 'text-blue-600'}>{item.path}</span>
-                        {item.avgLeadDays != null && <> · avg {item.avgLeadDays}d</>}
-                      </p>
-                    </div>
-                    {!isSelected && (
-                      <>
-                        <Input
-                          type="number"
-                          min="1"
-                          className="w-16 h-8 text-sm"
-                          placeholder="Qty"
-                          value={qtyDraft[item.code] || ''}
-                          onChange={e => setQtyDraft(d => ({ ...d, [item.code]: e.target.value }))}
-                        />
-                        <Button size="sm" variant="outline" className="h-8" onClick={() => addItem(item)}>
-                          <Plus className="h-3.5 w-3.5 mr-1" /> Add
-                        </Button>
-                      </>
-                    )}
-                    {isSelected && <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">Selected</Badge>}
-                  </div>
-                );
-              })
-            )}
-            {!isLoading && hasNextPage && (
-              <div className="p-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full text-slate-500"
-                  onClick={() => fetchNextPage()}
-                  disabled={isFetchingNextPage}
-                >
-                  {isFetchingNextPage ? (
-                    <><Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> Loading more...</>
-                  ) : (
-                    'Load more items'
-                  )}
-                </Button>
-              </div>
-            )}
-          </div>
-
-          {/* Selected items */}
-          {selected.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Items for this order</p>
-              {selected.map(it => (
-                <div key={it.code} className="flex items-center gap-3 bg-slate-50 rounded-lg px-3 py-2">
-                  <span className="flex-1 text-sm font-medium text-slate-700">{it.name}</span>
-                  <Input
-                    type="number"
-                    min="1"
-                    className="w-16 h-8 text-sm bg-white"
-                    value={it.quantity}
-                    onChange={e => updateQty(it.code, e.target.value)}
-                  />
-                  <button onClick={() => removeItem(it.code)} className="p-1 rounded hover:bg-red-100 text-slate-400 hover:text-red-500">
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+        {/* Pick items */}
+        <div className="grid md:grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <div className="relative">
+              <Search className="h-4 w-4 text-slate-400 absolute left-2.5 top-2.5" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search machines and motors" className="pl-8 h-9" />
+            </div>
+            <div className="border border-slate-100 rounded-md max-h-48 overflow-y-auto divide-y divide-slate-50">
+              {found.length === 0 && <p className="text-xs text-slate-400 p-2">Nothing found.</p>}
+              {found.map((it) => (
+                <button key={it._id} type="button" onClick={() => add(it)} className="w-full text-left px-2 py-1.5 text-xs hover:bg-blue-50 flex items-center justify-between gap-2">
+                  <span><span className="font-medium text-slate-800">{it.name}</span> <span className="text-slate-400">{it.code}</span></span>
+                  <span className="flex items-center gap-1"><Badge variant="outline" className="text-[10px]">{it.route}</Badge><Plus className="h-3.5 w-3.5 text-blue-600" /></span>
+                </button>
               ))}
-              <Button className="w-full" onClick={calculate} disabled={predictMutation.isPending}>
-                {predictMutation.isPending ? 'Calculating...' : 'Calculate Delivery Date'}
-              </Button>
             </div>
-          )}
-
-          {/* Result */}
-          {result && (
-            <div className="border border-blue-200 bg-blue-50/50 rounded-xl p-4 space-y-4">
-              <div className="text-center">
-                <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Estimated Delivery Date</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">
-                  {result.combinedDate ? fmtDate(result.combinedDate) : '—'}
-                </p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  ~{result.combinedTotalDays} day{result.combinedTotalDays === 1 ? '' : 's'} from today
-                </p>
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-slate-600">This order</p>
+            {chosen.length === 0 && <p className="text-xs text-slate-400">Pick one or more items on the left.</p>}
+            {chosen.map((c) => (
+              <div key={c._id} className="flex items-center gap-2 text-xs">
+                <span className="flex-1 truncate"><span className="font-medium">{c.name}</span> <span className="text-slate-400">{c.code}</span></span>
+                <Input type="number" min="1" className="h-7 w-16" value={c.qty} onChange={(e) => { setResult(null); setChosen((s) => s.map((x) => (x._id === c._id ? { ...x, qty: e.target.value } : x))); }} />
+                <button type="button" onClick={() => { setResult(null); setChosen((s) => s.filter((x) => x._id !== c._id)); }} className="text-slate-400 hover:text-red-500"><X className="h-3.5 w-3.5" /></button>
               </div>
-
-              <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5">
-                <AlertTriangle className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
-                <p className="text-xs text-amber-800">{result.disclaimer}</p>
-              </div>
-
-              {/* Per-item breakdown */}
-              <div className="space-y-3">
-                {result.items.map((r, idx) => (
-                  <div key={idx} className="bg-white rounded-lg border border-slate-200 p-3">
-                    {r.error ? (
-                      <p className="text-sm text-red-600">{r.itemCode}: {r.error}</p>
-                    ) : (
-                      <>
-                        <div className="flex justify-between items-start mb-2">
-                          <div>
-                            <p className="text-sm font-semibold text-slate-800">{r.itemName}</p>
-                            <p className="text-xs text-slate-400">
-                              Qty {r.quantityRequested} · Stock {r.availableStock}
-                              {r.shortfall > 0 && <> · Short by {r.shortfall}</>}
-                              {' · '}
-                              <Badge variant="outline" className="text-[10px] py-0 px-1.5 ml-1">{r.path}</Badge>
-                              {!r.hasHistory && (
-                                <span className="text-amber-600 ml-1">(no history yet — using default estimate)</span>
-                              )}
-                            </p>
-                          </div>
-                          <span className="text-sm font-bold text-slate-700">{fmtDate(r.predictedDate)}</span>
-                        </div>
-                        <div className="space-y-1 border-t border-slate-100 pt-2">
-                          {r.breakdown.map((b, i) => (
-                            <div key={i} className="flex justify-between text-xs text-slate-500">
-                              <span className="flex items-center gap-1"><Info className="h-3 w-3" />{b.label}</span>
-                              <span className="font-medium text-slate-700">+{Math.round(b.days * 10) / 10}d</span>
-                            </div>
-                          ))}
-                          <div className="flex justify-between text-xs font-semibold text-slate-800 pt-1 border-t border-slate-100">
-                            <span>Total</span>
-                            <span>{r.totalDays}d</span>
-                          </div>
-                        </div>
-                        {r.shortMaterials?.length > 0 && (
-                          <div className="mt-2 pt-2 border-t border-slate-100">
-                            <p className="text-[10px] font-semibold text-slate-400 uppercase mb-1">Materials short</p>
-                            {r.shortMaterials.map((m, i) => (
-                              <p key={i} className="text-xs text-slate-500">
-                                {m.name} ({m.code}) — need {m.needed}, have {m.available}, ~{m.avgPurchaseDays}d to procure
-                              </p>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+            ))}
+            <label className="flex items-center gap-2 text-xs text-slate-600 pt-1">
+              Travel to the customer
+              <Input type="number" min="0" className="h-7 w-16" value={travel} onChange={(e) => { setResult(null); setTravel(e.target.value); }} /> days
+            </label>
+            <Button onClick={run} disabled={busy || !chosen.length} className="w-full">{busy && !result ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CalendarClock className="h-4 w-4 mr-1.5" />}Estimate</Button>
+          </div>
         </div>
+
+        {error && <p className="text-sm text-red-600">{error}</p>}
+
+        {/* §11 change 7: the date is still given, but Production can't start the machine until R&D approves its BOM. */}
+        {(result?.warnings || []).length > 0 && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 space-y-0.5">
+            {result.warnings.map((w, i) => (
+              <p key={i} className="flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-amber-600" />
+                {w.kind === 'bom' ? `${w.part}: R&D hasn't approved its BOM yet. The date counts on the current BOM, and Production can't start it until R&D approves.` : (w.text || w.part)}</p>
+            ))}
+          </div>
+        )}
+
+        {/* Result */}
+        {result && !result.canEstimate && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm space-y-1">
+            <p className="font-semibold text-amber-800 flex items-center gap-1.5"><AlertTriangle className="h-4 w-4" /> {result.beyond ? 'More than a year of work — no date.' : 'Can\'t estimate yet'}</p>
+            {(result.unknown || []).map((u, i) => <p key={i} className="text-xs text-amber-900">• {unknownText(u)}</p>)}
+          </div>
+        )}
+        {result?.canEstimate && (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-xs text-blue-700">Date to commit</p>
+                <p className="text-2xl font-bold text-blue-900">{fmt(result.commit)}</p>
+                <p className="text-xs text-blue-700">Likely {fmt(result.likely)} + buffer {result.buffer} working day{result.buffer === 1 ? '' : 's'}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-slate-600">Delivered by</p>
+                <p className="text-lg font-semibold text-slate-800">{fmt(result.deliveredBy)}</p>
+                <p className="text-xs text-slate-500">+ {result.travelDays} travel day{result.travelDays === 1 ? '' : 's'}</p>
+              </div>
+              <Badge className={result.sure === 'Good' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}>How sure: {result.sure}</Badge>
+            </div>
+            {(result.items || []).map((it) => (
+              <div key={it.key} className="rounded-lg border border-slate-200 p-3 text-xs space-y-1">
+                <p className="font-semibold text-slate-800">{it.label} × {it.qty} — likely {fmt(it.likely)}{(result.items || []).length > 1 && it.likely === result.likely ? ' (sets the date)' : ''}</p>
+                {(it.decidedBy || []).map((w, i) => <p key={i} className="text-slate-600">• {reasonText(w)}</p>)}
+              </div>
+            ))}
+            {(result.countedOn || []).length > 0 && (
+              <p className="text-xs text-slate-600 flex items-start gap-1.5"><Users className="h-3.5 w-3.5 mt-0.5" /> Counted on: {result.countedOn.map((c) => `${c.team} (${c.people} ${c.people === 1 ? 'person' : 'people'}) from ${fmt(c.from)}`).join('; ')}. Production can plan them in to keep the date.</p>
+            )}
+            {(result.fasterWith || []).map((f) => <p key={f.part} className="text-xs text-slate-500">Could be faster with up to {f.most} people on {f.part} (usually {f.usual}).</p>)}
+            {result.sure === 'Rough' && (
+              <p className="text-xs text-amber-700">Rough because: {[
+                (result.typed || []).length ? `typed numbers used (${result.typed.slice(0, 4).join(', ')}${result.typed.length > 4 ? '…' : ''}), with the hours split evenly across people` : '',
+                (result.roughOrders || []).length ? `${result.roughOrders.length} open order${result.roughOrders.length === 1 ? ' has' : 's have'} steps with no time (counted 1 day each)` : '',
+              ].filter(Boolean).join('; ') || 'little history yet'}.</p>
+            )}
+            <p className="text-[11px] text-slate-400">Attendance: {result.attendance}. An estimate, not a promise — the buffer covers the usual surprises.</p>
+            <DeliveryEstimateExplain />
+            {lead?._id && (
+              <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                <p className="text-xs text-slate-500">{prev ? `Saved before: commit ${fmt(prev.commit)} (estimated ${new Date(prev.at).toLocaleDateString('en-IN')})` : 'Not saved on this lead yet.'}</p>
+                {saved
+                  ? <span className="text-xs text-emerald-700 flex items-center gap-1"><CheckCircle2 className="h-4 w-4" /> Saved on the lead{saved.previous ? ` (was ${fmt(saved.previous.commit)})` : ''}. The order form starts from {fmt(saved.deliveryEstimate.deliveredBy)}.</span>
+                  : <Button size="sm" onClick={useDate} disabled={busy}>Use this date</Button>}
+              </div>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

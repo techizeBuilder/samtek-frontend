@@ -121,7 +121,7 @@ export function OrderDetailDialog({ orderId, onClose, onEdit }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const { hasFeatureAccess } = usePermissions();
-  const canEdit = hasFeatureAccess('accounts', 'purchases', 'edit');
+  const canEdit = hasFeatureAccess('purchase', 'purchases', 'edit');
   const [busy, setBusy] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [showCancel, setShowCancel] = useState(false);

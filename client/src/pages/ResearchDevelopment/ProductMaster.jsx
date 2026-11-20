@@ -272,17 +272,30 @@ export default function ProductMaster() {
   const filtered = machinesListResponse?.data || [];
   const pagination = machinesListResponse?.pagination || { page: 1, pages: 1, total: 0, limit: 20 };
 
-  const handleAdd = () => {
-    if (!form.code || !form.name || !form.category || !form.pType || !form.pSourceType || !(form.purchase || form.internalManufacturing)) return;
-    addMachine(form);
-    setForm(emptyForm);
-    setAddOpen(false);
+  // The dialog closes only once the server has saved (2026-11-16). It used to close
+  // and clear the form at once, so a refused save (a duplicate Product Code) lost
+  // everything typed and showed no message.
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const handleAdd = async () => {
+    if (saving || !form.code || !form.name || !form.category || !form.pType || !form.pSourceType || !(form.purchase || form.internalManufacturing)) return;
+    setSaving(true); setSaveError('');
+    try {
+      await addMachine({ ...form, code: form.code.trim() });
+      setForm(emptyForm);
+      setAddOpen(false);
+    } catch (e) { setSaveError(e.message || 'Could not save the product.'); }
+    finally { setSaving(false); }
   };
 
-  const handleEdit = () => {
-    if (!editForm.code || !editForm.name || !editForm.category || !editForm.pType || !editForm.pSourceType || !(editForm.purchase || editForm.internalManufacturing)) return;
-    updateMachine(selected._id, editForm);
-    setEditOpen(false);
+  const handleEdit = async () => {
+    if (saving || !editForm.code || !editForm.name || !editForm.category || !editForm.pType || !editForm.pSourceType || !(editForm.purchase || editForm.internalManufacturing)) return;
+    setSaving(true); setSaveError('');
+    try {
+      await updateMachine(selected._id, { ...editForm, code: editForm.code.trim() });
+      setEditOpen(false);
+    } catch (e) { setSaveError(e.message || 'Could not save the changes.'); }
+    finally { setSaving(false); }
   };
 
   const openEdit = (m) => {
@@ -336,6 +349,7 @@ export default function ProductMaster() {
       stdCost: m.stdCost ?? '', purchaseCost: m.purchaseCost ?? '', salePrice: m.salePrice ?? '',
       mrp: m.mrp ?? '', gst: m.gst ?? '', hsn: m.hsn ?? '', qty: m.qty ?? '', minStock: m.minStock ?? '',
     });
+    setSaveError(''); setCodeNote('');
     setEditOpen(true);
   };
 
@@ -388,11 +402,35 @@ export default function ProductMaster() {
   // Variant (e.g. "Impact Pulverizer" + "MS" + "6x12" -> "IPMS612"). Only fills
   // the field, never overwrites it — R&D can always edit the suggested code
   // before saving, since this is a heuristic, not a guaranteed-unique generator. ──
-  const suggestProductCode = (state, setState) => {
-    const initials = (state.name || '').trim().split(/\s+/).filter(Boolean).map(w => w[0].toUpperCase()).join('');
-    const digits = (state.variant || '').replace(/[^0-9]/g, '');
-    const suggestion = `${initials}${(state.metrology || '').toUpperCase()}${digits}`;
-    if (suggestion) setState(f => ({ ...f, code: suggestion }));
+  // 2026-11-16: a Name word with a digit in it (a size like "6x12") is kept whole, so
+  // "Aata machine 6x12" -> "AM6X12" (it was "AM6", the same as "6x10"). Then the
+  // server makes the code free: if another product has it, it adds -2, -3 …
+  // (GET /machines/free-code). A taken code used to be saved to nowhere, with no message.
+  const [codeNote, setCodeNote] = useState('');
+  const suggestProductCode = async (state, setState, excludeId = '') => {
+    const words = (state.name || '').trim().split(/\s+/).filter(Boolean);
+    const initials = words.map(w => (/\d/.test(w) ? w.replace(/[^A-Za-z0-9]/g, '').toUpperCase() : w[0].toUpperCase())).join('');
+    // The Variant's digits are left out when the Name already carries them
+    // ("Aata machine 6x12" + variant 6x12 gave AM6X12612).
+    const nameDigits = words.filter(w => /\d/.test(w)).join('').replace(/\D/g, '');
+    const variantDigits = (state.variant || '').replace(/[^0-9]/g, '');
+    const digits = variantDigits && nameDigits.includes(variantDigits) ? '' : variantDigits;
+    const base = `${initials}${(state.metrology || '').toUpperCase()}${digits}`;
+    if (!base) return;
+    setCodeNote('');
+    try {
+      // The four choices at the top also say whether this product already exists
+      // (a clashing code no longer stops the same product being saved twice).
+      const q = new URLSearchParams({ base, name: state.name || '', pType: state.pType || '', category: state.category || '', variant: state.variant || '' });
+      if (excludeId) q.set('excludeId', excludeId);
+      const r = await apiRequest('GET', `/api/rd/machines/free-code?${q.toString()}`);
+      if (r.exists) { setCodeNote(r.message); return; }
+      setState(f => ({ ...f, code: r.code }));
+      if (r.taken) setCodeNote(`${base} is already used, so ${r.code} was suggested.`);
+    } catch (e) {
+      setState(f => ({ ...f, code: base }));
+      setCodeNote('Could not check the existing codes. Make sure this one is not already used.');
+    }
   };
 
   // ── Power Required: KWH auto-calculated from HP (1 HP = 0.746 KW), same formula
@@ -1013,7 +1051,7 @@ export default function ProductMaster() {
             </Button>
           )}
           {canAdd && (
-            <Button onClick={() => setAddOpen(true)} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow">
+            <Button onClick={() => { setSaveError(''); setCodeNote(''); setAddOpen(true); }} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow">
               <Plus className="h-4 w-4 mr-2" /> Add Item
             </Button>
           )}
@@ -1224,8 +1262,9 @@ export default function ProductMaster() {
                 <label className="text-xs font-semibold text-slate-600 mb-1 block">Product Code *</label>
                 <div className="flex gap-2">
                   <Input className="bg-white flex-1" placeholder="e.g. CM-009" value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value }))} />
-                  <Button type="button" variant="outline" size="sm" onClick={() => suggestProductCode(form, setForm)} title="Suggest a code from Name + Metrology + Variant">Generate</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => suggestProductCode(form, setForm)} title="Suggest a free code from Name + Metrology + Variant">Generate</Button>
                 </div>
+                {codeNote && <p className={`text-xs mt-1 ${/already exists/.test(codeNote) ? "text-red-600 font-medium" : "text-amber-700"}`}>{codeNote}</p>}
               </div>
               <div>
                 <label className="text-xs font-semibold text-slate-600 mb-1 block">Production</label>
@@ -1312,9 +1351,10 @@ export default function ProductMaster() {
             </div>
           </div>
 
+          {saveError && addOpen && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-md px-3 py-2" role="alert">{saveError}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
-            <Button onClick={handleAdd} disabled={!form.code || !form.name || !form.category || !form.pType || !form.pSourceType || !(form.purchase || form.internalManufacturing)} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">Create Machine</Button>
+            <Button onClick={handleAdd} disabled={saving || !form.code || !form.name || !form.category || !form.pType || !form.pSourceType || !(form.purchase || form.internalManufacturing)} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">{saving ? 'Saving…' : 'Create Machine'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1353,8 +1393,9 @@ export default function ProductMaster() {
                 <label className="text-xs font-semibold text-slate-600 mb-1 block">Product Code *</label>
                 <div className="flex gap-2">
                   <Input className="bg-white flex-1" value={editForm.code} onChange={e => setEditForm(f => ({ ...f, code: e.target.value }))} />
-                  <Button type="button" variant="outline" size="sm" onClick={() => suggestProductCode(editForm, setEditForm)} title="Suggest a code from Name + Metrology + Variant">Generate</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => suggestProductCode(editForm, setEditForm, selected?._id)} title="Suggest a free code from Name + Metrology + Variant">Generate</Button>
                 </div>
+                {codeNote && <p className={`text-xs mt-1 ${/already exists/.test(codeNote) ? "text-red-600 font-medium" : "text-amber-700"}`}>{codeNote}</p>}
               </div>
               <div>
                 <label className="text-xs font-semibold text-slate-600 mb-1 block">Production</label>
@@ -1435,9 +1476,10 @@ export default function ProductMaster() {
             {renderForwardCheckbox(editForm, setEditForm, 'edit')}
           </div>
 
+          {saveError && editOpen && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-md px-3 py-2" role="alert">{saveError}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
-            <Button onClick={handleEdit} disabled={!editForm.code || !editForm.name || !editForm.category || !editForm.pType || !editForm.pSourceType || !(editForm.purchase || editForm.internalManufacturing)} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">Save Changes</Button>
+            <Button onClick={handleEdit} disabled={saving || !editForm.code || !editForm.name || !editForm.category || !editForm.pType || !editForm.pSourceType || !(editForm.purchase || editForm.internalManufacturing)} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">{saving ? 'Saving…' : 'Save Changes'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

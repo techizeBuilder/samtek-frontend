@@ -126,8 +126,9 @@ export function ProductionProvider({ children }) {
   });
 
   const startProcessMutation = useMutation({
-    mutationFn: ({ orderId, stepIndex, unitNumber = 1 }) =>
-      apiRequest('PUT', `${BASE}/orders/${orderId}/processes/${stepIndex}/start?unit=${unitNumber}`),
+    // startedAt (feature 7, 2026-11-12): when the work really started; none = now.
+    mutationFn: ({ orderId, stepIndex, unitNumber = 1, startedAt = null }) =>
+      apiRequest('PUT', `${BASE}/orders/${orderId}/processes/${stepIndex}/start?unit=${unitNumber}`, startedAt ? { startedAt } : {}),
     // Starting a step commits its own unit's material consumption now
     // (productionMfgController.js's commitStepMaterialConsumption,
     // 2026-09-24) — also refresh any mounted StepMaterialStatus panel
@@ -149,8 +150,8 @@ export function ProductionProvider({ children }) {
   });
 
   const approveQCMutation = useMutation({
-    mutationFn: ({ orderId, stepIndex, qcBy, unitNumber = 1, productionCost, productionExpense }) =>
-      apiRequest('PUT', `${BASE}/orders/${orderId}/processes/${stepIndex}/approve-qc?unit=${unitNumber}`, { qcBy, productionCost, productionExpense }),
+    mutationFn: ({ orderId, stepIndex, qcBy, unitNumber = 1, productionExpense }) =>
+      apiRequest('PUT', `${BASE}/orders/${orderId}/processes/${stepIndex}/approve-qc?unit=${unitNumber}`, { qcBy, productionExpense }),
     onSuccess: invalidateOrders,
   });
 
@@ -242,14 +243,15 @@ export function ProductionProvider({ children }) {
   const assignTeam = useCallback((orderId, stepName, teamId, unitNumber = 1) =>
     assignTeamMutation.mutate({ orderId, stepIndex: stepIndex(orderId, stepName), teamId, unitNumber }), [orders]);
 
-  const startProcess = useCallback((orderId, stepName, unitNumber = 1) =>
-    startProcessMutation.mutate({ orderId, stepIndex: stepIndex(orderId, stepName), unitNumber }), [orders]);
+  const startProcess = useCallback((orderId, stepName, unitNumber = 1, startedAt = null) =>
+    startProcessMutation.mutate({ orderId, stepIndex: stepIndex(orderId, stepName), unitNumber, startedAt }), [orders]);
 
   const markProcessComplete = useCallback((orderId, stepName, unitNumber = 1, cost = null) =>
     markProcessCompleteMutation.mutate({ orderId, stepIndex: stepIndex(orderId, stepName), unitNumber, cost }), [orders]);
 
-  const approveQC = useCallback((orderId, stepName, qcBy, unitNumber = 1, productionCost, productionExpense) =>
-    approveQCMutation.mutate({ orderId, stepIndex: stepIndex(orderId, stepName), qcBy, unitNumber, productionCost, productionExpense }), [orders]);
+  // Stage 6 (2026-11-12): only the expense — the cost is labour, worked out.
+  const approveQC = useCallback((orderId, stepName, qcBy, unitNumber = 1, productionExpense) =>
+    approveQCMutation.mutate({ orderId, stepIndex: stepIndex(orderId, stepName), qcBy, unitNumber, productionExpense }), [orders]);
 
   const rejectQC = useCallback((orderId, stepName, qcBy, reason, unitNumber = 1) =>
     rejectQCMutation.mutate({ orderId, stepIndex: stepIndex(orderId, stepName), qcBy, reason, unitNumber }), [orders]);
@@ -306,7 +308,7 @@ export function ProductionProvider({ children }) {
   // ── Computed helpers (same interface as before) ───────────────────────────
   // getOrderProgress(orderId) only finds orders within the active-orders set
   // above — fine for WorkPlanning/ProcessExecution (active-only pages), but
-  // pages with their own paginated order list (OrderManagement, JobCards)
+  // pages with their own paginated order list (OrderManagement)
   // should call computeOrderProgress(order) directly with the order object
   // they already have in hand, since it may not be in the active set.
   const getOrderProgress = useCallback((orderId) => {

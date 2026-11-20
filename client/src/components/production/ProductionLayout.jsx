@@ -14,9 +14,8 @@ import { NotificationBell } from '@/components/notifications/NotificationBell';
 const productionNavItems = [
   { id: 'dashboard', label: 'Dashboard', path: '/production/dashboard', icon: LayoutDashboard, description: 'Production overview' },
   { id: 'orders', label: 'Orders', path: '/production/orders', icon: ClipboardList, description: 'Machine manufacturing orders' },
-  { id: 'work-planning', label: 'Work Planning', path: '/production/work-planning', icon: Calendar, description: 'Daily & weekly plans' },
+  { id: 'work-planning', label: 'Work Planning', path: '/production/work-planning', icon: Calendar, description: 'Today: running, planned, ready, waiting' },
   { id: 'process-execution', label: 'Process & QC', path: '/production/process-execution', icon: Cog, description: 'Process flow & QC approval' },
-  { id: 'job-cards', label: 'Job Cards', path: '/production/job-cards', icon: FileText, description: 'Printable job cards' },
   { id: 'manpower', label: 'Manpower', path: '/production/manpower', icon: Users, description: 'Team tracking & skills' },
   { id: 'reports', label: 'Reports', path: '/production/reports', icon: BarChart3, description: 'Production reports' },
 ];

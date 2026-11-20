@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { apiRequest } from '@/lib/queryClient';
+import { usePermissions } from '@/hooks/usePermissions';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,7 +13,7 @@ import {
 // Purchase Dashboard (2026-10-13, blueprint §21) — three views, picked by the
 // server from the role (user decision):
 //   mine  — purchase employee (Account Employee): my work to do
-//   head  — purchase head (Accounts Head): the team, money and vendors (+ "My work")
+//   head  — the Purchase Head (Purchase → Purchase Head tick, 2026-11-16): the team, money and vendors (+ "My work")
 //   admin — Company Admin: approvals waiting + management numbers
 // Every number is worked out live (services/purchaseDashboardService.js);
 // full logic: server/docs/procurement-v2/purchase-dashboard-design-2026-10.md.
@@ -27,7 +28,7 @@ const TONE = {
   plain: 'border-slate-200 bg-white',
 };
 const scoreTone = (s) => (s == null ? 'text-slate-400' : s >= 80 ? 'text-emerald-700' : s >= 60 ? 'text-amber-700' : 'text-red-700');
-const PURCHASE = '/accounts/purchases/purchase-outsource';
+const PURCHASE = '/purchase/purchase-outsource';
 
 function Tile({ icon: Icon, title, value, sub, tone = 'plain', onClick, children }) {
   return (
@@ -106,12 +107,16 @@ function ScoreList({ rows }) {
 }
 
 function MoneyTiles({ money, go }) {
+  // Vendor Payment is Accounts' page (2026-11-16): the tiles open it only for
+  // someone who also holds Accounts → Vendor Payments; others just read them.
+  const { hasFeatureAccess } = usePermissions();
+  const open = hasFeatureAccess('accounts', 'vendorPayments', 'view') ? () => go('/accounts/vendor-payments') : undefined;
   return (
     <>
       <Tile icon={Wallet} title="Payments" value={inr(money.advanceDue + money.payableNow)} tone={money.overdue ? 'red' : 'plain'}
         sub={`${inr(money.advanceDue)} advances due · ${inr(money.payableNow)} payable now${money.overdue ? ` · ${inr(money.overdue)} overdue (${money.overdueBills})` : ''}`}
-        onClick={() => go('/accounts/purchases/payments')} />
-      <Tile icon={IndianRupee} title="Refunds due from vendors" value={inr(money.refundsDue)} sub={`${money.refundsCount} refund${money.refundsCount === 1 ? '' : 's'} to collect`} onClick={() => go('/accounts/purchases/payments')} />
+        onClick={open} />
+      <Tile icon={IndianRupee} title="Refunds due from vendors" value={inr(money.refundsDue)} sub={`${money.refundsCount} refund${money.refundsCount === 1 ? '' : 's'} to collect`} onClick={open} />
     </>
   );
 }

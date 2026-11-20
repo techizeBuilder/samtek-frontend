@@ -365,6 +365,7 @@ const Leads = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEstimatorOpen, setIsEstimatorOpen] = useState(false);
+  const [estimateLead, setEstimateLead] = useState(null); // delivery estimate for one lead (2026-11-18)
   const [step, setStep] = useState(1); // 1: Initial check, 2: Basic info, 3: Company details
   
   // Modal States
@@ -1937,6 +1938,20 @@ const assignableUsers = (usersData?.users || []).filter(
                           />
                         </span>
                         <span className="text-gray-700">{lead.dealValue ? `₹${lead.dealValue}` : 'N/A'}</span>
+                      </div>
+                      {/* Delivery estimate (2026-11-18): the saved date to commit, and Estimate for this lead. */}
+                      <div className="flex flex-col">
+                        <span className="text-gray-500 text-xs flex items-center gap-1">
+                          Delivery
+                          <CalendarClock className="h-3 w-3 cursor-pointer text-blue-500 hover:text-blue-700 transition-colors" onClick={() => setEstimateLead(lead)} />
+                        </span>
+                        {lead.deliveryEstimate?.commit ? (
+                          <span className="text-gray-700" title={`Likely ${lead.deliveryEstimate.likely}; delivered by ${lead.deliveryEstimate.deliveredBy}; estimated ${new Date(lead.deliveryEstimate.at).toLocaleDateString()} by ${lead.deliveryEstimate.byName || ''}`}>
+                            {new Date(`${lead.deliveryEstimate.commit}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
+                          </span>
+                        ) : (
+                          <button type="button" className="text-blue-600 text-[11px] text-left hover:underline" onClick={() => setEstimateLead(lead)}>Estimate</button>
+                        )}
                       </div>
                       <div className="flex flex-col">
                         <span className="text-gray-500 text-xs">Quotation</span>
@@ -5267,6 +5282,8 @@ const assignableUsers = (usersData?.users || []).filter(
       )}
 
       <DeliveryEstimatorModal open={isEstimatorOpen} onOpenChange={setIsEstimatorOpen} />
+      <DeliveryEstimatorModal open={!!estimateLead} onOpenChange={(o) => { if (!o) setEstimateLead(null); }} lead={estimateLead}
+        onSaved={() => queryClient.invalidateQueries({ queryKey: ['leads'] })} />
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import { useAuth } from "@/hooks/useAuth";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 import Dashboard from "@/pages/Dashboard";
@@ -25,6 +26,10 @@ import MarketingExpenses from "@/pages/marketing/Expenses";
 export default function RoleBasedDashboard() {
   const { user } = useAuth();
   const [location, setLocation] = useLocation();
+  const { hasFeatureAccess } = usePermissions();
+  // Purchase separated from Accounts (2026-11-16): a purchaser on an Accounts role
+  // without the Accounts dashboard lands on the Purchase Dashboard instead.
+  const purchaseLanding = !hasFeatureAccess('accounts', 'dashboard') && hasFeatureAccess('purchase', 'purchases');
 
   useEffect(() => {
     // If user has specific role, redirect to their dashboard
@@ -57,7 +62,7 @@ export default function RoleBasedDashboard() {
         case 'Accounts':
         case 'Account Employee':
         case 'Accounts Head':
-          setLocation('/accounts-dashboard');
+          setLocation(purchaseLanding ? '/purchase/dashboard' : '/accounts-dashboard');
           return;
         case 'Hr Admin':
         case 'HR-Admin': // backend stores as 'HR-Admin'
@@ -105,7 +110,7 @@ export default function RoleBasedDashboard() {
           break;
       }
     }
-  }, [user, location, setLocation]);
+  }, [user, location, setLocation, purchaseLanding]);
 
   // For direct dashboard access, show appropriate dashboard based on role
   switch (user?.role) {

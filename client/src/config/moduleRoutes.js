@@ -4,7 +4,7 @@ import {
   PieChart, ShoppingCart, CreditCard, RotateCcw, Calendar, FileText, CheckCircle,
   BarChart, Clock, AlertTriangle, History, Target, Star, MessageSquare, Briefcase,
   ClipboardList, CalendarCheck, CheckSquare, UserCircle, Beaker, ShieldAlert,
-  FolderOpen, Upload, Pen, User, Bell, Megaphone, Inbox, ShieldCheck, Image, PackagePlus, Lock, PackageCheck, Tag
+  FolderOpen, Upload, Pen, User, Bell, Megaphone, Inbox, ShieldCheck, Image, PackagePlus, Lock, PackageCheck, Tag, Award, MapPin
 } from 'lucide-react';
 
 // ============================================================
@@ -38,7 +38,6 @@ const productionMenuItems = [
   { label: 'Repair Production', path: '/production/repair', icon: ShieldAlert, module: 'production', feature: 'repairProduction' },
   { label: 'Work Planning', path: '/production/work-planning', icon: Calendar, module: 'production', feature: 'workPlanning' },
   { label: 'Process & QC', path: '/production/process-execution', icon: Cog, module: 'production', feature: 'processQc' },
-  { label: 'Job Cards', path: '/production/job-cards', icon: FileText, module: 'production', feature: 'jobCards' },
   { label: 'Manpower', path: '/production/manpower', icon: Users, module: 'production', feature: 'manpower' },
   // { label: 'Production Sheet', path: '/production/production-sheet', icon: Clock, module: 'production', feature: 'productionSheet' },
   // { label: 'Production Reports', path: '/production/reports', icon: BarChart, module: 'production', feature: 'productionReports' },
@@ -125,6 +124,7 @@ const salesMenuItems = [
   { label: 'My Customers', path: '/sales/my-customers', icon: Users, module: 'sales', feature: 'myCustomers' },
   { label: 'My Orders', path: '/sales/orders', icon: ShoppingCart, module: 'sales', feature: 'orders' },
   { label: 'My Dispatches', path: '/sales/my-deliveries', icon: Truck, module: 'sales', feature: 'myDeliveries' },
+  { label: 'Order Tracking', path: '/sales/order-tracking', icon: MapPin, module: 'sales', feature: 'orderTracking' },
   { label: 'My Payments', path: '/sales/my-invoices', icon: CreditCard, module: 'sales', feature: 'myInvoices' },
   { label: 'Returns', path: '/sales/returns', icon: RotateCcw, module: 'sales', feature: 'returns' },
   { label: 'Damages', path: '/sales/damages', icon: AlertTriangle, module: 'sales', feature: 'damages' },
@@ -150,7 +150,8 @@ const salesMenuItems = [
 
 const accountsMenuItems = [
   { label: 'Dashboard', path: '/accounts-dashboard', icon: LayoutDashboard, module: 'accounts', feature: 'dashboard' },
-  { label: 'Payment Verifications', path: '/accounts/payment-verifications', icon: CheckCircle, module: 'accounts' },
+  // feature 'sales' (2026-11-16): a purchaser-only user (Purchase separated from Accounts) doesn't see it.
+  { label: 'Payment Verifications', path: '/accounts/payment-verifications', icon: CheckCircle, module: 'accounts', feature: 'sales' },
   { label: 'Task Management', path: '/accounts/task-management', icon: CheckSquare, module: 'accounts' },
   { label: 'My Task', path: '/accounts/my-task', icon: CheckSquare, module: 'accounts' },
   {
@@ -173,37 +174,42 @@ const accountsMenuItems = [
       { label: 'Sales Reports', path: '/accounts/sales/reports', feature: 'sales' }
     ]
   },
+  // Purchase separated from Accounts (2026-11-16, docs/purchase-separation/01-logic.md §3):
+  // the money side of buying stays in Accounts as "Vendor Payments"; the buying
+  // pages are the "Purchase" group below (its own module). Old /accounts/purchases/...
+  // addresses redirect (App.jsx).
   {
-    label: 'Purchases',
-    path: '/accounts/purchases',
-    icon: ShoppingCart,
+    label: 'Vendor Payments',
+    path: '/accounts/vendor-payments-group',
+    icon: CreditCard,
     module: 'accounts',
+    feature: 'vendorPayments',
+    submodules: [
+      { label: 'Purchase Invoice', path: '/accounts/purchase-invoices', feature: 'vendorPayments' },
+      { label: 'Vendor Payment', path: '/accounts/vendor-payments', feature: 'vendorPayments' },
+      { label: 'Payable Ageing', path: '/accounts/payable-ageing', feature: 'vendorPayments' },
+    ]
+  },
+  {
+    label: 'Purchase',
+    path: '/purchase',
+    icon: ShoppingCart,
+    module: 'purchase',
     feature: 'purchases',
     submodules: [
-      // Purchase Dashboard (2026-10-13, blueprint §21) — my work / the team, by role.
-      { label: 'Purchase Dashboard', path: '/accounts/purchases/dashboard', feature: 'purchases' },
-      { label: 'Vendor Master', path: '/accounts/purchases/vendors', feature: 'purchases' },
-      // Purchase redesign (2026-10): PRs now live inside this one page's
-      // "Purchase" tab — the standalone Purchase Request entry is retired
-      // (Store still has its own "Purchase Orders" sidebar entry to the
-      // same PR page, unaffected — see moduleRoutes.js's Store section).
-      // Vendor Batching (Preview), RFQ Management and Vendor Bids removed
-      // 2026-10-06 — By Item/By Vendor fully replaced them.
-      { label: 'Purchase & Outsource', path: '/accounts/purchases/purchase-outsource', feature: 'purchases' },
-      { label: 'Inventory', path: '/accounts/purchases/inventory', feature: 'purchases' },
-      { label: 'Purchase Invoice', path: '/accounts/purchases/invoices', feature: 'purchases' },
-      // { label: 'Purchase Return', path: '/accounts/purchases/returns', feature: 'purchases' },
-      // QC Rejections moved into Purchase & Outsource → Purchase Orders (2026-10-19);
-      // the old address redirects there.
-      { label: 'Vendor Payment', path: '/accounts/purchases/payments', feature: 'purchases' },
-      { label: 'Payable Ageing', path: '/accounts/purchases/ageing', feature: 'purchases' },
-      { label: 'Purchase Expenses', path: '/accounts/purchases/expenses', feature: 'purchases' },
-      { label: 'Purchase Reports', path: '/accounts/purchases/reports', feature: 'purchases' }
+      // Purchase Dashboard (2026-10-13, blueprint §21): my work, or the team for the Purchase Head.
+      { label: 'Purchase Dashboard', path: '/purchase/dashboard', feature: 'purchases' },
+      { label: 'Vendor Master', path: '/purchase/vendors', feature: 'purchases' },
+      // PRs live inside this page's "Purchase" tab (Store's "Purchase Orders" entry opens the same page).
+      { label: 'Purchase & Outsource', path: '/purchase/purchase-outsource', feature: 'purchases' },
+      { label: 'Inventory', path: '/purchase/inventory', feature: 'purchases' },
+      { label: 'Purchase Expenses', path: '/purchase/expenses', feature: 'purchaseExpenses' },
+      { label: 'Purchase Reports', path: '/purchase/reports', feature: 'purchases' }
     ]
   },
   { label: 'GST & TDS', path: '/accounts/gst-tds', icon: FileText, module: 'accounts', feature: 'gstAndTds' },
   { label: 'Expenses', path: '/accounts/expenses', icon: Receipt, module: 'accounts', feature: 'expenses' },
-  { label: 'Tender Expenses', path: '/accounts/tender-expenses', icon: Receipt, module: 'accounts' },
+  { label: 'Tender Expenses', path: '/accounts/tender-expenses', icon: Receipt, module: 'accounts', feature: 'tenderExpenses' },
   // { label: 'Salesman Settlement', path: '/accounts/salesman-settlement', icon: Handshake, module: 'accounts', feature: 'salesmanSettlement' },
   { label: 'Bank & Cash', path: '/accounts/bank-cash', icon: CreditCard, module: 'accounts', feature: 'bankAndCash' },
   { label: 'Ledger', path: '/accounts/ledger', icon: History, module: 'accounts', feature: 'bankAndCash' },
@@ -275,6 +281,8 @@ const hrAdminMenuItems = [
       { label: 'Statutory Reports', path: '/hrms/SuperAdmin/payroll/statutory-report', feature: 'statutoryReport' }
     ]
   },
+  // Feature 10 (2026-11-13): every department's performance scores + incentives.
+  { label: 'Employee Performance', path: '/hrms/SuperAdmin/manpower-score', icon: Award, module: 'hrms', feature: 'manpowerScore' },
   {
     label: 'Recruitment',
     path: '/hrms/SuperAdmin/recruitment',
@@ -447,6 +455,13 @@ const companyAdminMenuItems = [
   // so it's gated by role alone — same convention as Sidebar.jsx's
   // `item.feature ? hasFeatureAccess(...) : true` fallback for module-level items.
   { label: 'Attendance Device', path: '/hrms/CompanyAdmin/attendance-device', icon: Clock, module: 'hrms' },
+  // Feature 13 (2026-11-17): the scorecard's points, set by the Company Admin (role-defining, like the items around it).
+  // 18 Nov: HR's Employee Performance page too, so a note HR writes can be verified when there's one HR person;
+  // "Performance Settings" is short enough for the sidebar.
+  { label: 'Employee Performance', path: '/hrms/CompanyAdmin/employee-performance', icon: Award, module: 'hrms' },
+  { label: 'Performance Settings', path: '/hrms/CompanyAdmin/employee-performance-settings', icon: Award, module: 'hrms' },
+  // Delivery estimate (2026-11-18): the buffer, packing/dispatch and travel days for Sales' estimate.
+  { label: 'Delivery Settings', path: '/hrms/CompanyAdmin/delivery-settings', icon: Truck, module: 'hrms' },
   { label: 'Lead & Quotation Settings', path: '/hrms/CompanyAdmin/lead-settings', icon: ClipboardList, module: 'hrms' },
   // procurement-v2 (2026-10-08): every Purchase/Vendor approval the client's
   // blueprint gives to Purchase Head / Manager / Management is the Company
@@ -515,6 +530,7 @@ const complaintHeadMenuItems = [
   { label: 'Technicians', path: '/complaints/technicians', icon: User, module: 'complaints', feature: 'technicians' },
   { label: 'Customer Records', path: '/complaints/customer-records', icon: Users, module: 'complaints', feature: 'customerRecords' },
   { label: 'Deal Verifications', path: '/complaints/deal-verifications', icon: CheckCircle, module: 'complaints', feature: 'dealVerifications' },
+  { label: 'Order Tracking', path: '/complaints/order-tracking', icon: Truck, module: 'complaints', feature: 'orderTracking' },
   { label: 'Delivery Confirmation', path: '/complaints/delivery-confirmation', icon: CheckCircle, module: 'complaints', feature: 'deliveryConfirmation' },
   { label: 'Installation Schedule', path: '/complaints/installation-schedule', icon: CalendarCheck, module: 'complaints', feature: 'installationSchedule' },
   { label: 'Feedback & Ratings', path: '/complaints/feedback-ratings', icon: Star, module: 'complaints', feature: 'feedbackRatings' },
@@ -524,6 +540,7 @@ const complaintHeadMenuItems = [
 const complaintAgentMenuItems = [
   { label: 'Service Requests', path: '/complaints/service', icon: MessageSquare, module: 'complaints' },
   { label: 'Deal Verifications', path: '/complaints/deal-verifications', icon: CheckCircle, module: 'complaints' },
+  { label: 'Order Tracking', path: '/complaints/order-tracking', icon: Truck, module: 'complaints', feature: 'orderTracking' },
   { label: 'Delivery Confirmation', path: '/complaints/delivery-confirmation', icon: CheckCircle, module: 'complaints' },
   { label: 'Installation Schedule', path: '/complaints/installation-schedule', icon: CalendarCheck, module: 'complaints' },
   { label: 'Feedback & Ratings', path: '/complaints/feedback-ratings', icon: Star, module: 'complaints' },

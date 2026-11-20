@@ -41,6 +41,7 @@ import {
   List,
   AlertCircle,
   UserCog,
+  Award,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -277,6 +278,15 @@ function SuperAdminLayoutContent({ children }: HRMSAdminLayoutProps) {
                 icon={FileBarChart}
               >
                 Statutory Reports
+              </SidebarNavItem>
+            </SidebarNav>
+          </SidebarGroup>
+
+          {/* Performance (feature 10, 2026-11-13) */}
+          <SidebarGroup label="Performance">
+            <SidebarNav>
+              <SidebarNavItem to="/hrms/SuperAdmin/manpower-score" icon={Award}>
+                Employee Performance
               </SidebarNavItem>
             </SidebarNav>
           </SidebarGroup>

@@ -65,6 +65,21 @@ export const getNavigationUrl = (notification, userRole = '') => {
   const isDispatchRole = ['Dispatch', 'Dispatch Head', 'Dispatch Employee'].includes(userRole);
   const isMarketingHead = userRole === 'Marketing Head';
 
+  // Incentives (feature 10, 2026-11-13): a request opens HR's Incentives tab;
+  // HR's decision opens the requester's Manpower → Scores.
+  // The Company Admin has the same page under their own menu (18 Nov 2026).
+  const perfPage = userRole === 'Company Admin' ? '/hrms/CompanyAdmin/employee-performance' : '/hrms/SuperAdmin/manpower-score';
+  if (data?.incentiveId) {
+    if (type === 'hrms') return `${perfPage}?tab=requests`;
+    if (type === 'production') return '/production/manpower?view=scores';
+  }
+  // Conduct notes (feature 13, 2026-11-17): a note to verify opens HR's Conduct notes
+  // tab; HR's decision opens the writer's own page (HR's tab, or Manpower → Scores).
+  if (data?.conductNoteId) {
+    if (/to verify/i.test(title || '') || userRole === 'HR-Admin' || userRole === 'Company Admin') return `${perfPage}?tab=notes`;
+    return '/production/manpower?view=scores';
+  }
+
   if (type === 'complaint' && (
     title?.toLowerCase().includes('deal') ||
     title?.toLowerCase().includes('verification') ||
@@ -111,6 +126,13 @@ export const getNavigationUrl = (notification, userRole = '') => {
     return '/notifications';
   }
 
+  // Money owed to / by a vendor (2026-11-16, Purchase separated from Accounts):
+  // an advance to pay, a bill ready for full payment or overdue, a refund or
+  // credit — Accounts → Vendor Payment, opened on that vendor.
+  if (data?.advanceToPay || data?.moneyBack || data?.fullyAccepted || data?.paymentOverdue) {
+    return data?.vendorId ? `/accounts/vendor-payments?vendor=${data.vendorId}` : '/accounts/vendor-payments';
+  }
+
   // Payment notifications — Sales has its own Payment Requests screen
   if (type === 'payment') {
     if (isSalesRole) return '/sales/payment-requests';
@@ -122,7 +144,7 @@ export const getNavigationUrl = (notification, userRole = '') => {
   // Approval; Purchase (Accounts roles) sees the vendor in Vendor Master.
   if (type === 'purchase' && data?.vendorId) {
     if (userRole === 'Company Admin') return '/hrms/CompanyAdmin/purchase-approvals';
-    return '/accounts/purchases/vendors';
+    return '/purchase/vendors';
   }
   // A PO above the approval limit (procurement-v2) — the Company Admin
   // reviews it on the same approvals page.
@@ -141,14 +163,14 @@ export const getNavigationUrl = (notification, userRole = '') => {
       if (data.orderNo) p.set('search', data.orderNo);
       return `/hrms/CompanyAdmin/purchase-approvals?${p.toString()}`;
     }
-    return `/accounts/purchases/purchase-outsource?work=orders&order=${data.outsourceOrderId}`;
+    return `/purchase/purchase-outsource?work=orders&order=${data.outsourceOrderId}`;
   }
   // A new outsource request (job-work order, hand-off, automatic request) —
   // Out Source Work → New requests. Older notices have no outsourceRequest
   // flag; their jobWorkTypes / stepNames give them away (their orderId would
   // otherwise send them to Sales Orders below).
   if (type === 'purchase' && (data?.outsourceRequest || data?.jobWorkTypes || data?.stepNames || data?.orderId?.startsWith('SCJW-'))) {
-    return '/accounts/purchases/purchase-outsource?work=requests';
+    return '/purchase/purchase-outsource?work=requests';
   }
 
   // Store counted fewer than Dispatch collected (2026-10-27) — an internal
@@ -179,7 +201,7 @@ export const getNavigationUrl = (notification, userRole = '') => {
   // retired in the Purchase restructure (PRs now live inside Purchase &
   // Outsource's own PRs tab, the page's default view) — this fallback
   // pointed at a route that no longer exists until now.
-  if (type === 'purchase') return `/accounts/purchases/purchase-outsource`;
+  if (type === 'purchase') return `/purchase/purchase-outsource`;
   if (type === 'production') return `/production/orders`;
   if (type === 'store') return `/store/orders`;
   // "Packing Completed" is sent to Dispatch AND Accounts — Accounts has no

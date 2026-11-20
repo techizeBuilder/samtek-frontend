@@ -41,6 +41,8 @@ export const MODULES = [
       { key: 'myInvoices', label: 'My Payments' },
       { key: 'returns', label: 'Returns' },
       { key: 'damages', label: 'Damages' },
+      // Feature 12 (2026-11-14): the order tracker, view-only for Sales Head by default.
+      { key: 'orderTracking', label: 'Order Tracking' },
       { key: 'lms', label: 'LMS' }
     ]
   },
@@ -68,7 +70,6 @@ export const MODULES = [
       { key: 'repairProduction', label: 'Repair Production' },
       { key: 'workPlanning', label: 'Work Planning' },
       { key: 'processQc', label: 'Process & QC' },
-      { key: 'jobCards', label: 'Job Cards' },
       { key: 'manpower', label: 'Manpower' },
       { key: 'expenses', label: 'Expenses' },
       { key: 'lms', label: 'LMS' }
@@ -92,13 +93,10 @@ export const MODULES = [
       { key: 'dashboard', label: 'Dashboard' },
       { key: 'chartOfAccounts', label: 'Chart of Accounts' },
       { key: 'sales', label: 'Sales' },
-      { key: 'purchases', label: 'Purchases' },
-      // procurement-v2 (2026-10-08): who may edit the PO charge / payment-term
-      // label templates (Purchase & Outsource → Settings).
-      { key: 'purchaseSettings', label: 'Purchase Settings (PO templates)' },
-      // procurement-v2 gap 17 (2026-10-10): who may see the purchase audit
-      // log (Purchase & Outsource → Audit Log, and each PO's History).
-      { key: 'purchaseAuditLog', label: 'Purchase Audit Log' },
+      // Purchase separated from Accounts (2026-11-16, docs/purchase-separation): the
+      // buying work is its own 'purchase' module below; Accounts keeps the money side.
+      { key: 'vendorPayments', label: 'Vendor Payments (bills, payments, ageing, refunds)' },
+      { key: 'tenderExpenses', label: 'Tender Expenses' },
       { key: 'gstAndTds', label: 'GST & TDS' },
       { key: 'damageAndExpiry', label: 'Damage & Expiry' },
       { key: 'salesmanSettlement', label: 'Salesman Settlement' },
@@ -107,6 +105,23 @@ export const MODULES = [
       { key: 'reports', label: 'Reports' },
       { key: 'settings', label: 'Settings' },
       { key: 'lms', label: 'LMS' }
+    ]
+  },
+  // Purchase separated from Accounts (2026-11-16, docs/purchase-separation/01-logic.md):
+  // the buying side, for the Accounts roles. Vendor bills / payments stay in Accounts.
+  {
+    name: 'purchase',
+    label: 'Purchase',
+    features: [
+      { key: 'purchases', label: 'Purchases (vendors, requests, quotations, POs, outsource, inventory, reports)' },
+      { key: 'purchaseExpenses', label: 'Purchase Expenses' },
+      // procurement-v2 (2026-10-08): who may edit the PO charge / payment-term templates.
+      { key: 'purchaseSettings', label: 'Purchase Settings (PO templates)' },
+      // procurement-v2 gap 17 (2026-10-10): the purchase audit log and each PO's History.
+      { key: 'purchaseAuditLog', label: 'Purchase Audit Log' },
+      // The head's powers: the whole team on the Purchase Dashboard, editing anyone's
+      // Purchase Expenses, the "purchase request for approval" bell.
+      { key: 'purchaseHead', label: 'Purchase Head (team view, approvals)' },
     ]
   },
   {
@@ -164,6 +179,8 @@ export const MODULES = [
       { key: 'technicians', label: 'Technicians' },
       { key: 'customerRecords', label: 'Customer Records' },
       { key: 'dealVerifications', label: 'Deal Verifications' },
+      // Feature 12 (2026-11-14): where a customer's order is, and enquiry notes.
+      { key: 'orderTracking', label: 'Order Tracking' },
       { key: 'deliveryConfirmation', label: 'Delivery Confirmation' },
       { key: 'installationSchedule', label: 'Installation Schedule' },
       { key: 'feedbackRatings', label: 'Feedback & Ratings' },
@@ -251,7 +268,7 @@ export const ROLE_MODULE_MAP = {
   'Dispatch Head': ['dispatches'],
   'Dispatch Employee': ['dispatches'],
   'Sales Head': ['sales'],
-  'Accounts Head': ['accounts'],
+  'Accounts Head': ['accounts', 'purchase'],
   'Research & Development Head': ['rnd'],
   'Complaint Management Head': ['complaints'],
   // Store also gets 'rnd' here (view-only, on Product Master + BOM
@@ -267,7 +284,7 @@ export const ROLE_MODULE_MAP = {
   // counterpart, so their Module Permissions actually match the Sidebar.
   'Sales Employee': ['sales'],
   'Production Employee': ['production'],
-  'Account Employee': ['accounts'],
+  'Account Employee': ['accounts', 'purchase'],
   'Research Development Employee': ['rnd'],
   'Complaint Management Employee': ['complaints'],
   'Store Employee': ['Store', 'rnd'],
@@ -298,6 +315,7 @@ export const HRMS_ROLE_FEATURES = {
     { key: 'trainees', label: 'Trainees' },
     { key: 'trainingModules', label: 'Training Modules' },
     { key: 'questionBank', label: 'Question Bank' },
+    { key: 'manpowerScore', label: 'Employee Performance' },
   ],
   Manager: [
     { key: 'teamMembers', label: 'Team Members' },
@@ -397,7 +415,6 @@ export const getDefaultModulesForRole = (role) => {
             createFeaturePermissions('production', 'repairProduction', { view: true, add: true, edit: true, delete: true, alter: true }),
             createFeaturePermissions('production', 'workPlanning', { view: true, add: true, edit: true, delete: true, alter: true }),
             createFeaturePermissions('production', 'processQc', { view: true, add: true, edit: true, delete: true, alter: true }),
-            createFeaturePermissions('production', 'jobCards', { view: true, add: true, edit: true, delete: true, alter: true }),
             createFeaturePermissions('production', 'manpower', { view: true, add: true, edit: true, delete: true, alter: true }),
             createFeaturePermissions('production', 'expenses', { view: true, add: true, edit: true, delete: true, alter: true }),
             { key: 'lms', label: 'LMS', view: true, add: false, edit: false, delete: false, alter: false }
@@ -417,6 +434,7 @@ export const getDefaultModulesForRole = (role) => {
             { key: 'myDeliveries', view: true, add: false, edit: false, delete: false, alter: false },
             { key: 'myInvoices', view: true, add: false, edit: false, delete: false, alter: false },
             { key: 'refundReturn', view: true, add: true, edit: true, delete: true, alter: true },
+            { key: 'orderTracking', view: true, add: false, edit: false, delete: false, alter: false },
             { key: 'lms', label: 'LMS', view: true, add: false, edit: false, delete: false, alter: false }
           ]
         }
@@ -459,7 +477,9 @@ export const getDefaultModulesForRole = (role) => {
             edit: true,
             delete: true
           }))
-        }
+        },
+        // Purchase (2026-11-16): all of it, Purchase Head included, for a new Accounts Head.
+        { name: 'purchase', dashboard: true, features: headDefaultFeatures('purchase') }
       ];
     case 'Marketing Head':
       return [
@@ -610,15 +630,21 @@ export const getDefaultModulesForRole = (role) => {
         )
       }];
     case 'Account Employee':
-      // Purchase/Tender Expenses are self-service (log your own, backend
-      // scopes edit/delete to entries you added) so default 'purchases' to
-      // full CRUD like Accounts Head, unlike the rest of the module which
-      // stays view+add only.
+      // Purchase / Tender Expenses are self-service (log your own, backend
+      // scopes edit/delete to entries you added) so they default to full CRUD,
+      // unlike the rest, which stays view + add. Purchase separated from Accounts
+      // (2026-11-16): the buying side is its own module; never the Purchase Head.
       return [{
         name: 'accounts',
         dashboard: true,
         features: employeeDefaultFeatures('accounts').map(f =>
-          f.key === 'purchases' ? { ...f, edit: true, delete: true } : f
+          f.key === 'tenderExpenses' ? { ...f, edit: true, delete: true } : f
+        )
+      }, {
+        name: 'purchase',
+        dashboard: true,
+        features: employeeDefaultFeatures('purchase').filter(f => f.key !== 'purchaseHead').map(f =>
+          f.key === 'purchaseExpenses' ? { ...f, edit: true, delete: true } : f
         )
       }];
     case 'Research Development Employee':
