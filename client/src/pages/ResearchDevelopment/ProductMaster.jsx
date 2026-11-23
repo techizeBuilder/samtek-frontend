@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { provisionalNote } from '@/utils/priceProvisional';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
 import { useRD } from '@/contexts/RDContext';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -14,8 +14,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Package, Plus, Search, Filter, Eye, Edit2, Ban, RefreshCw, Trash2,
-  CheckCircle2, Clock, XCircle, FileText, Layers, Settings2
+  CheckCircle2, Clock, XCircle, FileText, Layers, Settings2, Upload
 } from 'lucide-react';
+import BulkImportDialog from '@/components/inventory/BulkImportDialog'; // feature 21
 import { showSuccessToast, showSmartToast } from '@/lib/toast-utils';
 import { UNIT_TYPES, getUnitsForType } from '@/utils/unitTypes';
 import { childOptions, resolvePath } from '@/lib/classificationTree';
@@ -145,6 +146,9 @@ export default function ProductMaster() {
   const [hierarchyInputs, setHierarchyInputs] = useState({ pType: '', category: '', pSourceType: '', productName: '', productVariant: '' });
   const [editOptionModal, setEditOptionModal] = useState({ open: false, option: null, value: '' });
   const [deleteOptionConfirm, setDeleteOptionConfirm] = useState(null);
+  // Feature 21 (22 Nov 2026): bulk import — the tree, templates and products from one file.
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const queryClient = useQueryClient();
 
   // Dynamic Unit Types (same source BOM Management uses) for Unit Weight / Input Unit / Output Unit
   const { data: unitTypesData } = useQuery({
@@ -745,6 +749,35 @@ export default function ProductMaster() {
     </>
   );
 
+  // ── Product Weight unit (22 Nov 2026, client): a weight is always a mass, so the
+  // type is fixed to Mass Unit and only the unit (Gram, Kilogram …) is picked. ──
+  const renderMassUnitPick = (label, unitKey, state, setState) => {
+    const massUnits = getUnitsForTypeDynamic('Mass Unit');
+    // An older product saved with a non-mass unit (e.g. "NOS") shows it, but it can't be kept.
+    const current = state[unitKey];
+    const wrong = !!current && !massUnits.includes(current);
+    return (
+      <>
+        <div>
+          <label className="text-xs font-semibold text-slate-600 mb-1 block">{label} Type</label>
+          <Input value="Mass Unit" disabled className="bg-slate-50 text-slate-500" />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-slate-600 mb-1 block">{label}</label>
+          <select
+            className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white ${wrong ? 'border-amber-400' : 'border-slate-200'}`}
+            value={current}
+            onChange={e => setState(f => ({ ...f, unitWeightUnitType: e.target.value ? 'Mass Unit' : '', [unitKey]: e.target.value }))}
+          >
+            <option value="">Select</option>
+            {wrong && <option value={current} disabled>{current} (not a mass unit: pick one)</option>}
+            {massUnits.map(u => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </div>
+      </>
+    );
+  };
+
   // ── Custom fields block: renders parent label -> sub-field name -> value input ──
   const renderCustomFieldsBlock = (state, setState) => {
     if (!state.pType || !state.category || !state.pSourceType) return null;
@@ -1051,12 +1084,21 @@ export default function ProductMaster() {
             </Button>
           )}
           {canAdd && (
+            <Button variant="outline" onClick={() => setBulkOpen(true)} className="bg-white border-blue-300 text-blue-700 hover:bg-blue-50">
+              <Upload className="h-4 w-4 mr-2" /> Bulk Import
+            </Button>
+          )}
+          {canAdd && (
             <Button onClick={() => { setSaveError(''); setCodeNote(''); setAddOpen(true); }} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow">
               <Plus className="h-4 w-4 mr-2" /> Add Item
             </Button>
           )}
         </div>
       </div>
+      {bulkOpen && (
+        <BulkImportDialog kind="productMaster" onClose={() => setBulkOpen(false)}
+          onImported={() => ['rd-machines', 'rd-master-options', 'rd-custom-field-templates'].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }))} />
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -1307,7 +1349,7 @@ export default function ProductMaster() {
                     <label className="text-xs font-semibold text-slate-600 mb-1 block">Product Weight</label>
                     <Input type="number" min="0" className="bg-white" placeholder="0" value={form.unitWeightValue} onChange={e => setForm(f => ({ ...f, unitWeightValue: e.target.value }))} />
                   </div>
-                  {renderUnitTypeUnitPair('Product Weight Unit', 'unitWeightUnitType', 'unitWeightUnit', form, setForm)}
+                  {renderMassUnitPick('Product Weight Unit', 'unitWeightUnit', form, setForm)}
                 </div>
               </div>
             )}
@@ -1436,7 +1478,7 @@ export default function ProductMaster() {
                     <label className="text-xs font-semibold text-slate-600 mb-1 block">Product Weight</label>
                     <Input type="number" min="0" className="bg-white" placeholder="0" value={editForm.unitWeightValue} onChange={e => setEditForm(f => ({ ...f, unitWeightValue: e.target.value }))} />
                   </div>
-                  {renderUnitTypeUnitPair('Product Weight Unit', 'unitWeightUnitType', 'unitWeightUnit', editForm, setEditForm)}
+                  {renderMassUnitPick('Product Weight Unit', 'unitWeightUnit', editForm, setEditForm)}
                 </div>
               </div>
             )}

@@ -214,7 +214,7 @@ export default function WorkPlanning() {
                     <td className={TD}><CrewChips crew={r.crew} /></td>
                     <td className={`${TD} text-xs whitespace-nowrap`}>
                       <div className="text-slate-500">since {time(r.since)}</div>
-                      <div className={r.overPlan ? 'text-red-600 font-semibold' : 'text-slate-700'}>{h(r.took)} of {r.plannedHours ? h(r.plannedHours) : 'no plan'}{r.overPlan ? ' · over plan' : ''}</div>
+                      <div className={r.overPlan ? 'text-red-600 font-semibold' : 'text-slate-700'}>{h(r.took)} of {r.plannedHours ? h(r.plannedHours) : 'no plan'}{r.plannedSource === 'standard' ? ' standard' : ''}{r.overPlan ? ' · over plan' : ''}{r.flag === 'Pending' ? ' · flagged' : ''}</div>
                       {r.plannedHours > 0 && <div className="w-24 h-1.5 bg-slate-200 rounded-full overflow-hidden mt-1"><div className={`h-full rounded-full ${r.overPlan ? 'bg-red-500' : 'bg-blue-500'}`} style={{ width: `${pct}%` }} /></div>}
                     </td>
                     <td className={`${TD} text-right`}><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => open(r)}>Open</Button></td>
@@ -233,7 +233,7 @@ export default function WorkPlanning() {
               <tbody>{data.planned.map((r) => (
                 <tr key={`${r.order}-${r.unit}-${r.stepIndex}`} className="border-b border-slate-50">
                   <td className={TD}><OrderCell r={r} /><Due d={r.deliveryDate} /></td>
-                  <td className={`${TD} font-semibold text-slate-800`}>{r.stepName}<div className="text-[11px] font-normal text-slate-500">{r.plannedHours ? `planned ${h(r.plannedHours)}` : <span className="text-amber-700">planned hours not typed</span>}</div></td>
+                  <td className={`${TD} font-semibold text-slate-800`}>{r.stepName}<div className="text-[11px] font-normal text-slate-500">{r.plannedHours ? (r.plannedSource === 'standard' ? `standard ${h(r.plannedHours)} for this crew` : `planned ${h(r.plannedHours)} (typed, not scored)`) : <span className="text-amber-700">no standard: type planned hours</span>}</div></td>
                   <td className={TD}><CrewChips crew={r.crew} /></td>
                   <td className={`${TD} text-xs`}>
                     {r.block

@@ -4,7 +4,7 @@ import {
   PieChart, ShoppingCart, CreditCard, RotateCcw, Calendar, FileText, CheckCircle,
   BarChart, Clock, AlertTriangle, History, Target, Star, MessageSquare, Briefcase,
   ClipboardList, CalendarCheck, CheckSquare, UserCircle, Beaker, ShieldAlert,
-  FolderOpen, Upload, Pen, User, Bell, Megaphone, Inbox, ShieldCheck, Image, PackagePlus, Lock, PackageCheck, Tag, Award, MapPin
+  FolderOpen, Upload, Pen, User, Bell, Megaphone, Inbox, ShieldCheck, Image, PackagePlus, Lock, PackageCheck, Tag, Award, MapPin, Timer
 } from 'lucide-react';
 
 // ============================================================
@@ -462,6 +462,7 @@ const companyAdminMenuItems = [
   { label: 'Performance Settings', path: '/hrms/CompanyAdmin/employee-performance-settings', icon: Award, module: 'hrms' },
   // Delivery estimate (2026-11-18): the buffer, packing/dispatch and travel days for Sales' estimate.
   { label: 'Delivery Settings', path: '/hrms/CompanyAdmin/delivery-settings', icon: Truck, module: 'hrms' },
+  { label: 'Standard Hours', path: '/hrms/CompanyAdmin/standard-hours', icon: Timer, module: 'hrms' }, // feature 19
   { label: 'Lead & Quotation Settings', path: '/hrms/CompanyAdmin/lead-settings', icon: ClipboardList, module: 'hrms' },
   // procurement-v2 (2026-10-08): every Purchase/Vendor approval the client's
   // blueprint gives to Purchase Head / Manager / Management is the Company

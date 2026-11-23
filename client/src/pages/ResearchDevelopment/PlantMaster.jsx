@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Factory, Plus, Search, Eye, Edit2, Ban, RefreshCw, XCircle, Trash2, Settings2, Zap } from 'lucide-react';
+import { Factory, Plus, Search, Eye, Edit2, Ban, RefreshCw, XCircle, Trash2, Settings2, Zap, Upload } from 'lucide-react';
+import BulkImportDialog from '@/components/inventory/BulkImportDialog'; // feature 22
 import { showSuccessToast, showSmartToast } from '@/lib/toast-utils';
 import { usePermissions } from '@/hooks/usePermissions';
 import { childOptions, resolvePath } from '@/lib/classificationTree';
@@ -59,6 +60,7 @@ export default function PlantMaster() {
   const [editForm, setEditForm] = useState(emptyForm);
   const [addMachineOpen, setAddMachineOpen] = useState(false);
   const [addMotorOpen, setAddMotorOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false); // feature 22: bulk import
 
   // ── Classification manager (Category -> Sub Category -> Plant Name ->
   // Production) — the only place these values get created, matching Product
@@ -489,12 +491,21 @@ export default function PlantMaster() {
             <Settings2 className="h-4 w-4 mr-2" /> Manage Classifications
           </Button>
           {canAdd && (
+            <Button variant="outline" onClick={() => setBulkOpen(true)} className="bg-white border-blue-300 text-blue-700 hover:bg-blue-50">
+              <Upload className="h-4 w-4 mr-2" /> Bulk Import
+            </Button>
+          )}
+          {canAdd && (
             <Button onClick={() => { setForm(emptyForm); setAddOpen(true); }} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow">
               <Plus className="h-4 w-4 mr-2" /> Add Plant
             </Button>
           )}
         </div>
       </div>
+      {bulkOpen && (
+        <BulkImportDialog kind="plantMaster" onClose={() => setBulkOpen(false)}
+          onImported={() => ['rd-plants', 'rd-master-options'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))} />
+      )}
 
       <Card className="border-none shadow-sm">
         <CardContent className="p-4">

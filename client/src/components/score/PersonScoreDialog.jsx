@@ -120,11 +120,11 @@ export default function PersonScoreDialog({ url, notesBase = null, onClose, acti
                       <td className="px-2 py-1.5 whitespace-nowrap">{dateText(s.completedAt)}</td>
                       <td className="px-2 py-1.5">{s.orderNo} · {s.partName}</td>
                       <td className="px-2 py-1.5">{s.stepName}{s.unit > 1 ? ` (unit ${s.unit})` : ''}{s.rework && <span className="ml-1 text-purple-600">redo</span>}</td>
-                      <td className="px-2 py-1.5 text-right">{hoursText(s.planned)}</td>
+                      <td className="px-2 py-1.5 text-right">{hoursText(s.planned)}{s.planWhy === 'flagApproved' && <span className="block text-[10px] text-emerald-700">flag approved</span>}{s.planWhy === 'standard' && <span className="block text-[10px] text-slate-400">standard</span>}</td>
                       <td className="px-2 py-1.5 text-right">{hoursText(s.took)}</td>
                       <td className="px-2 py-1.5">
                         {s.rework ? <span className="text-slate-400">not counted</span>
-                          : s.timing == null ? <span className="text-slate-400">no plan</span>
+                          : s.timing == null ? <span className="text-slate-400">{s.planWhy === 'typed' ? 'typed hours, not scored' : s.planWhy === 'flagWaiting' ? 'flagged, waiting for the Company Admin' : 'no plan'}</span>
                             : <span className={timingTone(s.band)}>{s.band} · {num(s.timing)}</span>}
                       </td>
                       <td className="px-2 py-1.5">

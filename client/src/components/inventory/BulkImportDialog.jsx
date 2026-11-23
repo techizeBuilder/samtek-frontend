@@ -1,0 +1,357 @@
+// Feature 20 (client, 21 Nov 2026): R&D's bulk import — download the template, fill it,
+// upload: every row is checked first; one bad row and nothing is imported (decision 3).
+// Server: routes/bulkImport.routes.js, services/bulkImport/*. Rules:
+// server/docs/client-features-2026-11/20-bulk-import-logic.md
+import React, { useMemo, useState } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { apiRequest } from '@/lib/queryClient';
+import { config } from '@/config/environment';
+import { Download, Upload, CheckCircle2, AlertTriangle, FileSpreadsheet } from 'lucide-react';
+
+const KINDS = {
+  inventory: {
+    path: 'inventory',
+    title: 'Bulk import: Inventory items',
+    what: 'items',
+    file: 'rd-inventory-import-template.xlsx',
+    steps: [
+      'Download the template. Its "Lists" sheet has your company\'s own dropdown values. A value not in a list yet is added to it on import (the check shows it first); units must already exist.',
+      'Fill one row per item on the "Items" sheet.',
+      'For a fabrication item, add (or import) its Fabrication Master entry first, then give its code. The columns marked "(not for fabrication)" come from the master: leave them blank.',
+    ],
+  },
+  fabrication: {
+    path: 'fabrication',
+    title: 'Bulk import: Fabrication Master',
+    what: 'entries',
+    file: 'fabrication-master-import-template.xlsx',
+    steps: [
+      'Download the template ("Categories" shows which size fields each shape needs).',
+      'Fill one row per size on the "Sizes" sheet; the rows of one entry share its code (or its name).',
+      'Weights are worked out on upload, the same as on the page.',
+    ],
+  },
+  // Feature 21 (22 Nov 2026): one file builds the classification tree, the custom field templates and the products.
+  productMaster: {
+    path: 'product-master',
+    title: 'Bulk import: Product Master',
+    what: 'products',
+    file: 'product-master-import-template.xlsx',
+    steps: [
+      'Download the template. "Tree" and "Templates" show what Manage Classifications has today.',
+      'Fill one row per product on "Products": its Category, Sub Category, Product Name, Variant and Source Type are its place in the tree. A value the tree doesn\'t have yet is added under that path (the check shows it first).',
+      'Specifications and custom field values go on their own sheets, one row each, with the product\'s code. A group or field the template doesn\'t have yet is added to it.',
+    ],
+  },
+  // Feature 22 (22 Nov 2026): Motor Master and Plant Master.
+  motorMaster: {
+    path: 'motor-master',
+    title: 'Bulk import: Motor Master',
+    what: 'motors',
+    file: 'motor-master-import-template.xlsx',
+    steps: [
+      'Download the template. Its "Lists" sheet has your Motor Types; a new one is added on import (the check shows it first).',
+      'Fill one row per motor on the "Motors" sheet. KWH left blank is worked out from HP; Sourcing left blank means Purchasable.',
+      'The image is uploaded on each motor afterwards.',
+    ],
+  },
+  plantMaster: {
+    path: 'plant-master',
+    title: 'Bulk import: Plant Master',
+    what: 'plants',
+    file: 'plant-master-import-template.xlsx',
+    steps: [
+      'Import the machines and motors first (Product Master, Motor Master): a plant can only list ones that already exist. The template\'s "Items" sheet lists them.',
+      'Fill one row per plant on "Plants", with your own Plant Ref (P1, P2 …). A Category / Sub Category / Plant Name / Production the tree doesn\'t have yet is added under that path (shown first).',
+      'Fill "Machines & Motors": one row per part, with its Plant Ref, the item\'s code and the quantity.',
+    ],
+  },
+};
+const PAGE = 25;
+
+async function downloadTemplate(kind) {
+  const token = localStorage.getItem('token');
+  const res = await fetch(`${config.baseURL}/api/bulk-import/${KINDS[kind].path}/template`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    let message = res.statusText;
+    try { message = (await res.json())?.message || message; } catch { /* not JSON */ }
+    throw new Error(message);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = KINDS[kind].file;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+const fmtSize = (s) => s.designation
+  ? `${s.designation} × ${s.values?.length} mm`
+  : Object.entries(s.values || {}).map(([k, v]) => `${k} ${v}`).join(' · ');
+
+export default function BulkImportDialog({ kind = 'inventory', onClose, onImported }) {
+  const K = KINDS[kind];
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [result, setResult] = useState(null); // the check's answer
+  const [done, setDone] = useState(null); // the import's answer
+  const [page, setPage] = useState(1);
+
+  const send = async (step) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return apiRequest('POST', `/api/bulk-import/${K.path}/${step}`, fd);
+  };
+  const runCheck = async () => {
+    setErr(''); setResult(null); setDone(null); setPage(1); setBusy('check');
+    try { setResult(await send('check')); } catch (e) { setErr(e.message); } finally { setBusy(''); }
+  };
+  const runImport = async () => {
+    setErr(''); setBusy('import');
+    try {
+      const r = await send('import');
+      setDone(r);
+      onImported?.(r);
+    } catch (e) {
+      // The file changed underneath (a code taken meanwhile …): show the new problem list.
+      const problems = e?.responseData?.problems;
+      if (problems?.length) setResult({ ok: false, problems, total: result?.total });
+      setErr(e.message);
+    } finally { setBusy(''); }
+  };
+  const download = async () => {
+    setErr(''); setBusy('template');
+    try { await downloadTemplate(kind); } catch (e) { setErr(e.message); } finally { setBusy(''); }
+  };
+
+  const problems = result?.problems || [];
+  const pages = Math.max(1, Math.ceil(problems.length / PAGE));
+  const shown = useMemo(() => problems.slice((page - 1) * PAGE, page * PAGE), [problems, page]);
+  const ready = result?.ok;
+  const n = { inventory: result?.counts?.items, productMaster: result?.counts?.products, motorMaster: result?.counts?.motors, plantMaster: result?.counts?.plants }[kind] ?? result?.counts?.entries;
+  const sheets = problems.some((p) => p.sheet); // Product Master: problems from three sheets
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><FileSpreadsheet className="h-5 w-5 text-blue-600" />{K.title}</DialogTitle>
+          <DialogDescription>
+            Every row is checked first. If any row has a problem, nothing is imported: fix the file and upload it again. New {K.what} only.
+          </DialogDescription>
+        </DialogHeader>
+
+        <ol className="text-sm text-slate-600 list-decimal pl-5 space-y-0.5">
+          {K.steps.map((s) => <li key={s}>{s}</li>)}
+          <li>Upload the file, check it, then import.</li>
+        </ol>
+
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+          <Button variant="outline" onClick={download} disabled={!!busy}>
+            <Download className="h-4 w-4 mr-2" />{busy === 'template' ? 'Preparing…' : 'Download template'}
+          </Button>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={(e) => { setFile(e.target.files?.[0] || null); setResult(null); setDone(null); setErr(''); }}
+              className="text-sm file:mr-2 file:rounded file:border file:border-slate-300 file:bg-white file:px-2 file:py-1" />
+          </label>
+          <Button onClick={runCheck} disabled={!file || !!busy}>
+            <Upload className="h-4 w-4 mr-2" />{busy === 'check' ? 'Checking…' : 'Check file'}
+          </Button>
+        </div>
+
+        {err && <p className="text-sm text-red-600">{err}</p>}
+
+        {done && (
+          <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 flex items-start gap-2">
+            <CheckCircle2 className="h-4 w-4 mt-0.5" />
+            <span>
+              Imported {done.imported} {K.what}
+              {kind === 'inventory' && done.fabrication ? ` (${done.fabrication} fabrication)` : ''}
+              {kind === 'fabrication' && done.sizes ? `, ${done.sizes} sizes` : ''}.
+              {kind === 'inventory' && done.held > 0 && ` ${done.held} wait for Store's first stock count before they reorder.`}
+              {kind === 'inventory' && done.listsAdded > 0 && ` ${done.listsAdded} new value${done.listsAdded === 1 ? '' : 's'} added to the dropdown lists.`}
+              {kind === 'motorMaster' && done.added?.types > 0 && ` Added ${done.added.types} Motor Type${done.added.types === 1 ? '' : 's'}.`}
+              {kind === 'plantMaster' && done.added?.tree > 0 && ` Added ${done.added.tree} tree value${done.added.tree === 1 ? '' : 's'}.`}
+              {kind === 'productMaster' && done.added && (done.added.tree + done.added.templateFields + done.added.lists) > 0
+                && ` Added ${[done.added.tree && `${done.added.tree} tree value${done.added.tree === 1 ? '' : 's'}`, done.added.templateFields && `${done.added.templateFields} template field${done.added.templateFields === 1 ? '' : 's'}`, done.added.lists && `${done.added.lists} list value${done.added.lists === 1 ? '' : 's'}`].filter(Boolean).join(', ')}.`}
+            </span>
+          </div>
+        )}
+
+        {result && !done && !ready && (
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-red-700 flex items-center gap-1.5">
+              <AlertTriangle className="h-4 w-4" />
+              {problems.length} problem{problems.length === 1 ? '' : 's'}{result.total ? ` in ${result.total} rows` : ''}. Nothing was imported.
+            </p>
+            <div className="overflow-x-auto border border-slate-200 rounded">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 text-slate-500"><tr>{sheets && <th className="text-left px-2 py-1.5 w-28">Sheet</th>}<th className="text-left px-2 py-1.5 w-16">Row</th><th className="text-left px-2 py-1.5 w-44">Column</th><th className="text-left px-2 py-1.5">Problem</th></tr></thead>
+                <tbody>{shown.map((p, i) => (
+                  <tr key={i} className="border-t border-slate-100">
+                    {sheets && <td className="px-2 py-1.5">{p.sheet || 'File'}</td>}
+                    <td className="px-2 py-1.5 tabular-nums">{p.row ?? 'File'}</td>
+                    <td className="px-2 py-1.5">{p.column}</td>
+                    <td className="px-2 py-1.5 text-slate-700">{p.message}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            {pages > 1 && (
+              <div className="flex items-center justify-end gap-2 text-xs">
+                <Button size="sm" variant="outline" className="h-7" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+                <span>Page {page} of {pages}</span>
+                <Button size="sm" variant="outline" className="h-7" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 22 Nov: values not in a dropdown list yet are added to it on import; shown first so a typo is caught. */}
+        {result && !done && (result.newValues || []).length > 0 && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm space-y-1.5">
+            <p className="font-semibold text-amber-800">
+              New list values to add ({result.newValues.length}){ready ? ': added to the dropdown lists when you import' : ''}
+            </p>
+            <p className="text-xs text-amber-700">Check the spelling. A typo here would become a new dropdown value for everyone: fix it in the file and check again.</p>
+            <ul className="text-xs text-slate-700 space-y-0.5">
+              {result.newValues.map((nv) => (
+                <li key={`${nv.list}|${nv.under || ''}|${nv.value}`}>
+                  <span className="text-slate-500">{nv.list}:</span> <b>"{nv.value}"</b>
+                  {nv.under && <span className="text-slate-500"> under {nv.under}</span>}
+                  <span className="text-slate-500"> (row{nv.rows.length === 1 ? '' : 's'} {nv.rows.slice(0, 8).join(', ')}{nv.rows.length > 8 ? ', …' : ''})</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* 22 Nov: a fabrication row takes these columns from its Fabrication Master; values typed anyway aren't used. */}
+        {result && !done && (result.fromMaster || []).length > 0 && (
+          <div className="rounded-md border border-sky-200 bg-sky-50 p-3 text-sm space-y-1.5">
+            <p className="font-semibold text-sky-800">
+              Taken from the Fabrication Master instead ({result.fromMaster.length} row{result.fromMaster.length === 1 ? '' : 's'})
+            </p>
+            <p className="text-xs text-sky-700">On a fabrication row these columns come from its Fabrication Master, so what the file says is not used. If the master itself is wrong, fix it on the Fabrication Master page.</p>
+            <ul className="text-xs text-slate-700 space-y-0.5 max-h-48 overflow-y-auto">
+              {result.fromMaster.slice(0, 100).map((f) => (
+                <li key={f.row}>
+                  <span className="text-slate-500">Row {f.row} ({f.code}):</span>{' '}
+                  {f.columns.map((c, i) => (
+                    <span key={c.column}>{i > 0 ? '; ' : ''}{c.column} "{c.typed}" → <b>{c.master ?? "the master's sizes"}</b></span>
+                  ))}
+                </li>
+              ))}
+              {result.fromMaster.length > 100 && <li className="text-slate-500">…and {result.fromMaster.length - 100} more rows</li>}
+            </ul>
+          </div>
+        )}
+
+        {ready && !done && (
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4" />
+              Ready: {n} {K.what}
+              {kind === 'inventory' && ` (${result.counts.fabrication} fabrication; ${result.counts.held} will wait for Store's first stock count)`}
+              {kind === 'fabrication' && `, ${result.counts.sizes} sizes`}
+              {kind === 'productMaster' && ` (${result.counts.tree} new tree value${result.counts.tree === 1 ? '' : 's'}, ${result.counts.templateFields} new template field${result.counts.templateFields === 1 ? '' : 's'})`}
+              {kind === 'motorMaster' && result.counts.types > 0 && ` (${result.counts.types} new Motor Type${result.counts.types === 1 ? '' : 's'})`}
+              {kind === 'plantMaster' && result.counts.tree > 0 && ` (${result.counts.tree} new tree value${result.counts.tree === 1 ? '' : 's'})`}.
+            </p>
+            <div className="overflow-x-auto border border-slate-200 rounded max-h-72">
+              {kind === 'motorMaster' ? (
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-2 py-1.5">Row</th><th className="text-left px-2 py-1.5">Code</th><th className="text-left px-2 py-1.5">Name</th><th className="text-left px-2 py-1.5">Motor Type</th><th className="text-left px-2 py-1.5">HP / KWH / RPM</th><th className="text-left px-2 py-1.5">Sourcing</th></tr></thead>
+                  <tbody>{(result.preview || []).map((p) => (
+                    <tr key={p.row} className="border-t border-slate-100">
+                      <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
+                      <td className="px-2 py-1.5 font-mono">{p.code}</td>
+                      <td className="px-2 py-1.5">{p.name}{p.discontinued && <span className="ml-1 text-[10px] text-red-600">discontinued</span>}</td>
+                      <td className="px-2 py-1.5">{p.motorType || '—'}</td>
+                      <td className="px-2 py-1.5 tabular-nums">{[p.hp, p.kwh, p.rpm].map((x) => (x ?? '—')).join(' / ')}</td>
+                      <td className="px-2 py-1.5">{p.purchase ? 'Purchasable' : 'Internal'}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ) : kind === 'plantMaster' ? (
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-2 py-1.5">Row</th><th className="text-left px-2 py-1.5">Ref</th><th className="text-left px-2 py-1.5">Category › Sub Category › Plant Name</th><th className="text-left px-2 py-1.5">Production</th><th className="text-left px-2 py-1.5">Machines</th><th className="text-left px-2 py-1.5">Motors</th></tr></thead>
+                  <tbody>{(result.preview || []).map((p) => (
+                    <tr key={p.row} className="border-t border-slate-100">
+                      <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
+                      <td className="px-2 py-1.5 font-mono">{p.ref}</td>
+                      <td className="px-2 py-1.5">{p.path}</td>
+                      <td className="px-2 py-1.5">{p.production || '—'}</td>
+                      <td className="px-2 py-1.5 tabular-nums">{p.machines}</td>
+                      <td className="px-2 py-1.5 tabular-nums">{p.motors}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ) : kind === 'productMaster' ? (
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-2 py-1.5">Row</th><th className="text-left px-2 py-1.5">Code</th><th className="text-left px-2 py-1.5">Category › Sub Category › Name</th><th className="text-left px-2 py-1.5">Source Type</th><th className="text-left px-2 py-1.5">Sourcing</th><th className="text-left px-2 py-1.5">Specs</th><th className="text-left px-2 py-1.5">Custom fields</th></tr></thead>
+                  <tbody>{(result.preview || []).map((p) => (
+                    <tr key={p.row} className="border-t border-slate-100">
+                      <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
+                      <td className="px-2 py-1.5 font-mono">{p.code}</td>
+                      <td className="px-2 py-1.5">{p.path}{p.variant && <span className="text-slate-500"> ({p.variant})</span>}</td>
+                      <td className="px-2 py-1.5">{p.source}</td>
+                      <td className="px-2 py-1.5">{p.purchase ? 'Purchasable' : 'Internal'}</td>
+                      <td className="px-2 py-1.5 tabular-nums">{p.specs}</td>
+                      <td className="px-2 py-1.5 tabular-nums">{p.customFields}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ) : kind === 'inventory' ? (
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-2 py-1.5">Row</th><th className="text-left px-2 py-1.5">Code</th><th className="text-left px-2 py-1.5">Name</th><th className="text-left px-2 py-1.5">Kind</th><th className="text-left px-2 py-1.5">Used Unit</th><th className="text-left px-2 py-1.5">Reorder</th></tr></thead>
+                  <tbody>{(result.preview || []).map((p) => (
+                    <tr key={p.row} className="border-t border-slate-100">
+                      <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
+                      <td className="px-2 py-1.5 font-mono">{p.code}</td>
+                      <td className="px-2 py-1.5">{p.name}</td>
+                      <td className="px-2 py-1.5">{p.fabrication ? `Fabrication, ${p.sizes} size${p.sizes === 1 ? '' : 's'}` : p.purchase ? 'Purchase' : 'Make'}</td>
+                      <td className="px-2 py-1.5">{p.unit}</td>
+                      <td className="px-2 py-1.5">{p.materialFlow ? `${p.materialFlow}, min ${p.minStock}${p.held ? ' · waits for a first count' : ''}` : '—'}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ) : (
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-2 py-1.5">Row</th><th className="text-left px-2 py-1.5">Code</th><th className="text-left px-2 py-1.5">Name</th><th className="text-left px-2 py-1.5">Category</th><th className="text-left px-2 py-1.5">Sizes (kg a piece)</th></tr></thead>
+                  <tbody>{(result.preview || []).map((p) => (
+                    <tr key={p.row} className="border-t border-slate-100 align-top">
+                      <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
+                      <td className="px-2 py-1.5 font-mono">{p.code}{p.generated && <span className="block text-[10px] text-slate-400">generated</span>}</td>
+                      <td className="px-2 py-1.5">{p.name}</td>
+                      <td className="px-2 py-1.5">{p.category}{p.material && <span className="block text-[10px] text-slate-400">{p.material}</span>}</td>
+                      <td className="px-2 py-1.5">{p.sizes.map((s) => <span key={s.row} className="block">{fmtSize(s)}: {s.kg} kg</span>)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              )}
+            </div>
+            {(n || 0) > (result.preview || []).length && <p className="text-[11px] text-slate-400">Showing the first {(result.preview || []).length} of {n}.</p>}
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={!!busy}>{done ? 'Close' : 'Cancel'}</Button>
+          {ready && !done && (
+            <Button onClick={runImport} disabled={!!busy} className="bg-blue-600 hover:bg-blue-700 text-white">
+              {busy === 'import' ? 'Importing…' : `Import ${n} ${K.what}`}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

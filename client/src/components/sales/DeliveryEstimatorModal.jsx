@@ -176,7 +176,8 @@ export default function DeliveryEstimatorModal({ open, onOpenChange, lead = null
             {(result.fasterWith || []).map((f) => <p key={f.part} className="text-xs text-slate-500">Could be faster with up to {f.most} people on {f.part} (usually {f.usual}).</p>)}
             {result.sure === 'Rough' && (
               <p className="text-xs text-amber-700">Rough because: {[
-                (result.typed || []).length ? `typed numbers used (${result.typed.slice(0, 4).join(', ')}${result.typed.length > 4 ? '…' : ''}), with the hours split evenly across people` : '',
+                // I5 (20 Nov) / feature 19 (21 Nov): step hours that are R&D's figures, not approved by the Company Admin yet.
+                (result.typed || []).length ? `typed numbers used (${result.typed.slice(0, 4).join(', ')}${result.typed.length > 4 ? '…' : ''})${(result.typedHours || []).length ? ', including step hours R&D typed that the Company Admin hasn\'t approved yet' : ''}` : '',
                 (result.roughOrders || []).length ? `${result.roughOrders.length} open order${result.roughOrders.length === 1 ? ' has' : 's have'} steps with no time (counted 1 day each)` : '',
               ].filter(Boolean).join('; ') || 'little history yet'}.</p>
             )}

@@ -676,7 +676,7 @@ export default function ChildPartMasterTab() {
     if (!selectedChildPartId) return;
     setSavingProcessDef(true);
     try {
-      await apiRequest('PUT', `/api/rd/child-part-master/${selectedChildPartId}/process-definition`, { processDefinition: liveProcessDefinition, usualPeople: liveUsualPeople === '' ? null : Number(liveUsualPeople) });
+      await apiRequest('PUT', `/api/rd/child-part-master/${selectedChildPartId}/process-definition`, { processDefinition: liveProcessDefinition });
       invalidateDetail();
       showSuccessToast('Saved', 'Process Definition updated.');
     } catch (err) {
@@ -848,17 +848,13 @@ export default function ChildPartMasterTab() {
               <p className="text-[11px] text-slate-400 -mt-1 mb-3">The numbers show build order — reorder with the ↑↓ arrows.</p>
               <ProcessDefinitionEditor
                 bomLevel="ChildPart"
+                partCode={selectedItem?.code}
                 value={liveProcessDefinition}
                 onChange={setLiveProcessDefinition}
                 materialLines={selectedBom?.materials || []}
                 assemblyLines={selectedBom?.subChildParts || []}
               />
-              {/* Delivery estimate (2026-11-18, decision M): until crew history exists. */}
-              <div className="mt-3 flex items-center gap-2 flex-wrap text-xs text-slate-600">
-                <span>Usual people working on this Child Part at once <span className="text-slate-400">(optional — Sales' delivery estimate never plans more than this; history replaces it)</span>:</span>
-                <Input type="number" min="1" step="1" className="h-7 w-20 placeholder:text-slate-300" placeholder="people"
-                  value={liveUsualPeople} onChange={e => setLiveUsualPeople(e.target.value)} />
-              </div>
+              {/* Feature 19 (2026-11-21): the people count is per step now (the standard), not per Child Part. */}
               <div className="mt-3">
                 <Button onClick={handleSaveProcessDefinition} disabled={savingProcessDef} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">
                   <Save className="h-4 w-4 mr-1.5" /> {savingProcessDef ? 'Saving...' : 'Save Process Definition'}

@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Layers, Plus, Search, Eye, Edit2, Ban, RefreshCw, XCircle, ArrowLeft } from 'lucide-react';
+import { Layers, Plus, Search, Eye, Edit2, Ban, RefreshCw, XCircle, ArrowLeft, Upload } from 'lucide-react';
+import BulkImportDialog from '@/components/inventory/BulkImportDialog'; // feature 20
 import { usePermissions } from '@/hooks/usePermissions';
 import { showSuccessToast, showSmartToast } from '@/lib/toast-utils';
 import CategoryPickerModal from '@/components/fabrication/CategoryPickerModal';
@@ -67,6 +68,7 @@ export default function FabricationMaster() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showDiscontinued, setShowDiscontinued] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false); // feature 20: bulk import
   const [editOpen, setEditOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
   const [selected, setSelected] = useState(null);
@@ -323,11 +325,17 @@ export default function FabricationMaster() {
           <p className="text-slate-500 text-sm mt-0.5">Register raw fabrication shapes (sheets, pipes, angles, beams...) with auto-calculated piece weights</p>
         </div>
         {canAdd && (
-          <Button onClick={openAdd} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow">
-            <Plus className="h-4 w-4 mr-2" /> Add Fabrication Item
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setBulkOpen(true)} className="border-blue-300 text-blue-700 hover:bg-blue-50">
+              <Upload className="h-4 w-4 mr-2" /> Bulk Import
+            </Button>
+            <Button onClick={openAdd} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow">
+              <Plus className="h-4 w-4 mr-2" /> Add Fabrication Item
+            </Button>
+          </div>
         )}
       </div>
+      {bulkOpen && <BulkImportDialog kind="fabrication" onClose={() => setBulkOpen(false)} onImported={invalidate} />}
 
       <Card className="border-none shadow-sm">
         <CardContent className="p-4">

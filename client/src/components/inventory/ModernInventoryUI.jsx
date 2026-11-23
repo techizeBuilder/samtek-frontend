@@ -53,7 +53,8 @@ import {
   Ban,
   Layers,
   ClipboardCheck,
-  History
+  History,
+  Upload
 } from 'lucide-react';
 
 import {
@@ -80,6 +81,7 @@ import GroupManagement from './GroupManagement';
 import UnitTypeManagement from './UnitTypeManagement';
 import StockAuditModal from './StockAuditModal';
 import StockAuditHistoryModal from './StockAuditHistoryModal';
+import BulkImportDialog from './BulkImportDialog'; // feature 20
 
 import { apiRequest } from '@/lib/queryClient';
 import { showSmartToast } from '@/lib/toast-utils';
@@ -271,6 +273,12 @@ function SortableRow({
         <div>
           <div className="font-medium text-gray-900">{item.name}</div>
           <div className="text-sm text-gray-500 font-mono">{item.code}</div>
+          {/* Feature 20 (decision K): bulk-imported, not reordered until Store counts it once. */}
+          {item.awaitingFirstCount && (
+            <span className="mt-0.5 inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200" title="Imported in bulk: the low-stock reorder waits until Store records this item's stock once (stock audit).">
+              count stock first
+            </span>
+          )}
         </div>
       </TableCell>
       <TableCell className="py-4">
@@ -418,6 +426,9 @@ export default function ModernInventoryUI() {
   const [showDiscontinued, setShowDiscontinued] = useState(false);
   // Serial number work step 2: piece items R&D hasn't said how they're used in production.
   const [needsUsage, setNeedsUsage] = useState(false);
+  // Feature 20 (decision K): bulk-imported items waiting for Store's first stock count.
+  const [awaitingCount, setAwaitingCount] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [sortBy, setSortBy] = useState('newest');
   const [sortOrder, setSortOrder] = useState('asc'); // Added sortOrder state
   const [currentPage, setCurrentPage] = useState(1);
@@ -449,7 +460,7 @@ export default function ModernInventoryUI() {
 
   // Data fetching with React Query - let API handle ALL filtering AND pagination
   const { data: itemsData, isLoading: itemsLoading } = useQuery({
-    queryKey: [`${apiBasePath}/items`, debouncedSearchTerm, selectedItemType, selectedSourceType, selectedItemSourceType, selectedStore, showDiscontinued, needsUsage, sortBy, sortOrder, currentPage, itemsPerPage],
+    queryKey: [`${apiBasePath}/items`, debouncedSearchTerm, selectedItemType, selectedSourceType, selectedItemSourceType, selectedStore, showDiscontinued, needsUsage, awaitingCount, sortBy, sortOrder, currentPage, itemsPerPage],
     queryFn: () => {
       const params = new URLSearchParams({
         page: currentPage,
@@ -459,6 +470,7 @@ export default function ModernInventoryUI() {
         productKind: 'none',
         discontinued: showDiscontinued ? 'true' : 'false',
         ...(needsUsage && { needsUsage: 'true' }),
+        ...(awaitingCount && { awaitingCount: 'true' }),
         ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
         ...(selectedItemType && selectedItemType !== 'all' && { itemType: selectedItemType }),
         ...(selectedSourceType && selectedSourceType !== 'all' && { sourceType: selectedSourceType }),
@@ -840,6 +852,16 @@ export default function ModernInventoryUI() {
                 Add Item
               </Button>
             )}
+            {isRDUser && inventoryPermissions.canAdd && (
+              <Button
+                onClick={() => setBulkImportOpen(true)}
+                variant="outline"
+                className="border-blue-300 text-blue-700 hover:bg-blue-100 shadow-sm transition-all duration-200"
+              >
+                <Upload className="h-4 w-4 mr-2" />
+                Bulk Import
+              </Button>
+            )}
             {isRDUser && (
               <Button
                 onClick={() => setLocation('/r&d/fabrication-master')}
@@ -852,6 +874,12 @@ export default function ModernInventoryUI() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {/* Feature 20: R&D's bulk import (template → check → import, all or nothing). */}
+      {bulkImportOpen && (
+        <BulkImportDialog kind="inventory" onClose={() => setBulkImportOpen(false)}
+          onImported={() => { queryClient.invalidateQueries({ queryKey: [`${apiBasePath}/items`] }); queryClient.invalidateQueries({ queryKey: [`${apiBasePath}/stats`] }); }} />
       )}
 
       {/* Main Content Area */}
@@ -948,6 +976,16 @@ export default function ModernInventoryUI() {
                     className={`h-9 text-xs px-3 ${needsUsage ? 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200' : 'border-amber-300 text-amber-700'}`}
                   >
                     {needsUsage ? 'Show all' : `Needs usage type (${itemsData?.needsUsageCount || 0})`}
+                  </Button>
+                )}
+                {(itemsData?.awaitingCountCount > 0 || awaitingCount) && (
+                  <Button
+                    variant="outline"
+                    onClick={() => { setAwaitingCount(v => !v); setCurrentPage(1); }}
+                    title="Items R&D imported in bulk: their low-stock reorder waits until Store records their stock once (stock audit)"
+                    className={`h-9 text-xs px-3 ${awaitingCount ? 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200' : 'border-amber-300 text-amber-700'}`}
+                  >
+                    {awaitingCount ? 'Show all' : `Waiting for first stock count (${itemsData?.awaitingCountCount || 0})`}
                   </Button>
                 )}
 

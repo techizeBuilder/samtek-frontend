@@ -73,7 +73,65 @@ export function summarizeProcessDefinition(processDefinition) {
   return hasOut ? 'Outsourced' : 'In-House';
 }
 
-export default function ProcessDefinitionEditor({ bomLevel, value, onChange, materialLines = [], assemblyLines = [], disabled = false }) {
+// Feature 19 (client, 20 Nov 2026): a step's standard hours — hours per piece with a people
+// count, optional setup, and whether more people help (σ). docs/client-features-2026-11/19-standard-hours-logic.md
+const SPLIT_HELP = {
+  Yes: 'It splits well: 2 → 4 people is about 41% faster',
+  Partly: 'More people help, not fully: 2 → 4 people is about 27% faster',
+  Hardly: 'Little to share: 2 → 4 people is about 13% faster',
+  No: 'A machine or fixture sets the pace: more people are no faster',
+};
+const fmtDay = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+
+function StandardFields({ proc, disabled, status, onPatch }) {
+  const num = (v) => (v === '' ? null : Number(v));
+  const typed = proc.usualHoursPerPiece > 0;
+  const a = status?.approved;
+  return (
+    <div className="mt-1.5 space-y-1 text-xs text-slate-600">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <span>Standard <span className="text-slate-400">(the Company Admin approves it; Production is measured on it)</span>:</span>
+        <Input type="number" min="0" step="0.25" disabled={disabled} className="h-7 w-20 placeholder:text-slate-300" placeholder="hours"
+          value={proc.usualHoursPerPiece ?? ''} onChange={e => onPatch({ usualHoursPerPiece: num(e.target.value) })} />
+        <span>h per piece with</span>
+        <Input type="number" min="1" step="1" disabled={disabled} className="h-7 w-16 placeholder:text-slate-300" placeholder="people"
+          value={proc.standardCrew ?? ''} onChange={e => onPatch({ standardCrew: num(e.target.value) })} />
+        <span>{Number(proc.standardCrew) === 1 ? 'person' : 'people'} · setup</span>
+        <Input type="number" min="0" step="0.25" disabled={disabled} className="h-7 w-16 placeholder:text-slate-300" placeholder="0"
+          value={proc.setupHours ?? ''} onChange={e => onPatch({ setupHours: num(e.target.value) })} />
+        <span>h</span>
+      </div>
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <span>Do more people make this step faster?</span>
+        {['Yes', 'Partly', 'Hardly', 'No'].map((ans) => (
+          <button key={ans} type="button" disabled={disabled} title={SPLIT_HELP[ans]}
+            onClick={() => onPatch({ splitAnswer: proc.splitAnswer === ans ? null : ans })}
+            className={`px-2 py-0.5 rounded border disabled:opacity-50 ${proc.splitAnswer === ans ? 'bg-blue-600 text-white border-blue-600' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300'}`}>
+            {ans}
+          </button>
+        ))}
+        {!proc.splitAnswer && typed && <span className="text-slate-400">(not answered: counted as Partly)</span>}
+      </div>
+      {typed && !(proc.standardCrew >= 1) && <p className="text-amber-700">Give the people count these hours are for (1 is assumed).</p>}
+      <p className={status?.waiting ? 'text-amber-700' : status?.rejected ? 'text-red-600' : a ? 'text-emerald-700' : 'text-slate-400'}>
+        {status?.waiting ? 'Waiting for the Company Admin to approve. ' : ''}
+        {status?.rejected ? `Not approved on ${fmtDay(status.rejected.decidedAt)}${status.rejected.note ? `: ${status.rejected.note}` : ''}. ` : ''}
+        {a ? `In force: ${a.hoursPerPiece} h per piece with ${a.crew} ${a.crew === 1 ? 'person' : 'people'}${a.setupHours ? `, setup ${a.setupHours} h` : ''} · ${a.source === 'History' ? `from history (${a.basedOnRuns} runs)` : 'from R&D'} · approved ${fmtDay(a.decidedAt)}`
+          : !status?.waiting && (typed ? 'Save, then the Company Admin approves it.' : 'No standard yet: Production types hours for this step, and it isn\'t scored.')}
+      </p>
+    </div>
+  );
+}
+
+export default function ProcessDefinitionEditor({ bomLevel, value, onChange, materialLines = [], assemblyLines = [], disabled = false, partCode }) {
+  // Feature 19: each In-House step's standard status (approved / waiting / rejected), for a saved part.
+  const { data: statusData } = useQuery({
+    queryKey: ['bom-standard-status', partCode],
+    queryFn: () => apiRequest('GET', `/api/standard-hours/bom-status?partCode=${encodeURIComponent(partCode)}`),
+    enabled: !!partCode,
+    refetchOnWindowFocus: true,
+  });
+  const statusByStep = new Map((statusData?.data || []).map((s) => [s.stepKey, s]));
   const categories = value || [];
 
   const { data: catalogResponse } = useQuery({
@@ -348,13 +406,9 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
                     </div>
                   )}
                   {proc.type === 'InHouse' && (
-                    // Delivery estimate (2026-11-18, decision D): used until this step has 3 finished runs.
-                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-xs text-slate-600">
-                      <span>Usual hours per piece <span className="text-slate-400">(optional — Sales' delivery estimate uses it until the step has been done 3 times)</span>:</span>
-                      <Input type="number" min="0" step="0.25" disabled={disabled} className="h-7 w-20 placeholder:text-slate-300" placeholder="hours"
-                        value={proc.usualHoursPerPiece ?? ''}
-                        onChange={e => updateCategory(cat.label, { internalProcesses: cat.internalProcesses.map(p => (p.name === proc.name ? { ...p, usualHoursPerPiece: e.target.value === '' ? null : Number(e.target.value) } : p)) })} />
-                    </div>
+                    // Feature 19 (2026-11-21): R&D's standard for the step; the Company Admin approves it.
+                    <StandardFields proc={proc} disabled={disabled} status={statusByStep.get(String(proc.name || '').trim().toLowerCase())}
+                      onPatch={(patch) => updateCategory(cat.label, { internalProcesses: cat.internalProcesses.map(p => (p.name === proc.name ? { ...p, ...patch } : p)) })} />
                   )}
                   {bomLevel === 'SubChildPart' && (
                     <p className="text-[10px] text-slate-400 mt-1.5">Ships/consumes this Sub Child Part's own source material — implicit, not per-step.</p>

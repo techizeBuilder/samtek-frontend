@@ -118,6 +118,7 @@ import HRMSAttendance from "@/pages/hrms/AttendanceReport";
 import HRMSAttendanceDevice from "@/pages/hrms/AttendanceDevice";
 import EmployeePerformanceSettings from "@/pages/hrms/CompanyAdmin/EmployeePerformanceSettings";
 import DeliveryEstimateSettings from "@/pages/hrms/CompanyAdmin/DeliveryEstimateSettings";
+import StandardHours from "@/pages/hrms/CompanyAdmin/StandardHours"; // feature 19
 import HRMSSalaryStructure from "@/pages/hrms/Payroll/SalaryStructure";
 import HRMSPayrollRun from "@/pages/hrms/Payroll/PayrollRun";
 import HRMSManpowerScore from "@/pages/hrms/ManpowerScore/ManpowerScore";
@@ -639,6 +640,7 @@ function Router() {
             <Route exact path="/hrms/CompanyAdmin/employee-performance" component={HRMSManpowerScore} />
             <Route exact path="/hrms/CompanyAdmin/employee-performance-settings" component={EmployeePerformanceSettings} />
             <Route exact path="/hrms/CompanyAdmin/delivery-settings" component={DeliveryEstimateSettings} />
+            <Route exact path="/hrms/CompanyAdmin/standard-hours" component={StandardHours} />
             <Route exact path="/hrms/CompanyAdmin/lead-settings" component={LeadSettingRequests} />
             <Route exact path="/hrms/CompanyAdmin/purchase-approvals" component={PurchaseVendorApprovals} />
             <Route component={NotFound} />

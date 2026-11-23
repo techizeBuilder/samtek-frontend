@@ -9,7 +9,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Cog, Plus, Search, Eye, Edit2, Ban, RefreshCw, Loader2, ImageIcon, Trash2 } from 'lucide-react';
+import { Cog, Plus, Search, Eye, Edit2, Ban, RefreshCw, Loader2, ImageIcon, Trash2, Upload } from 'lucide-react';
+import BulkImportDialog from '@/components/inventory/BulkImportDialog'; // feature 22
 import { showSuccessToast, showSmartToast } from '@/lib/toast-utils';
 import { usePermissions } from '@/hooks/usePermissions';
 import { config } from '@/config/environment';
@@ -52,6 +53,7 @@ export default function MotorMaster() {
   const [editForm, setEditForm] = useState(emptyForm);
   const [imageUploading, setImageUploading] = useState(false);
   const [newOptionModal, setNewOptionModal] = useState({ open: false, field: '', value: '', parentValue: '' });
+  const [bulkOpen, setBulkOpen] = useState(false); // feature 22: bulk import
 
   // ── Motor Type — Motor Master's own scoped classification (RDMasterOption
   // field 'MotorType'), deliberately separate from Product Master's and
@@ -120,17 +122,18 @@ export default function MotorMaster() {
   const invalidate = () => qc.invalidateQueries({ queryKey: ['motor-master'] });
 
   const createMutation = useMutation({
-    mutationFn: (data) => apiRequest('POST', '/api/items', data),
+    // Motor Master's own routes (22 Nov 2026): saved behind Motor Master's permissions, not Inventory's.
+    mutationFn: (data) => apiRequest('POST', '/api/rd/motors', data),
     onSuccess: () => { invalidate(); showSuccessToast('Motor Added', 'New motor created successfully'); setForm(emptyForm); setAddOpen(false); },
     onError: (e) => showSmartToast(e, 'Failed to add motor'),
   });
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }) => apiRequest('PUT', `/api/items/${id}`, data),
+    mutationFn: ({ id, data }) => apiRequest('PUT', `/api/rd/motors/${id}`, data),
     onSuccess: () => { invalidate(); showSuccessToast('Motor Updated', 'Motor updated successfully'); setEditOpen(false); },
     onError: (e) => showSmartToast(e, 'Failed to update motor'),
   });
   const statusMutation = useMutation({
-    mutationFn: ({ id, isDiscontinued }) => apiRequest('PUT', `/api/items/${id}`, { isDiscontinued }),
+    mutationFn: ({ id, isDiscontinued }) => apiRequest('PUT', `/api/rd/motors/${id}`, { isDiscontinued }),
     onSuccess: (_, { isDiscontinued }) => {
       invalidate();
       showSuccessToast(isDiscontinued ? 'Motor Discontinued' : 'Motor Reactivated', isDiscontinued ? 'Motor marked as discontinued.' : 'Motor marked as active.');
@@ -237,7 +240,7 @@ export default function MotorMaster() {
     try {
       const fd = new FormData();
       fd.append('image', file);
-      const res = await apiRequest('POST', '/api/items/upload-image', fd);
+      const res = await apiRequest('POST', '/api/rd/motors/upload-image', fd);
       if (res.success && res.url) setState(f => ({ ...f, image: res.url }));
     } catch (e) {
       showSmartToast(e, 'Image upload failed');
@@ -434,9 +437,18 @@ export default function MotorMaster() {
           <p className="text-slate-500 text-sm mt-0.5">Central register of motors — purchased or internally manufactured</p>
         </div>
         {canAdd && (
-          <Button onClick={() => { setForm(emptyForm); setAddOpen(true); }} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow">
-            <Plus className="h-4 w-4 mr-2" /> Add Motor
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setBulkOpen(true)} className="bg-white border-blue-300 text-blue-700 hover:bg-blue-50">
+              <Upload className="h-4 w-4 mr-2" /> Bulk Import
+            </Button>
+            <Button onClick={() => { setForm(emptyForm); setAddOpen(true); }} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow">
+              <Plus className="h-4 w-4 mr-2" /> Add Motor
+            </Button>
+          </div>
+        )}
+        {bulkOpen && (
+          <BulkImportDialog kind="motorMaster" onClose={() => setBulkOpen(false)}
+            onImported={() => ['motor-master', 'rd-master-options'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))} />
         )}
       </div>
 

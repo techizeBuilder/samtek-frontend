@@ -324,7 +324,6 @@ export default function SubChildPartMasterTab() {
         sourceDimensionVariantId: form.dimensionVariantId || null,
       } : {}),
       processDefinition: form.processDefinition,
-      usualPeople: form.usualPeople === '' ? null : Number(form.usualPeople),
       ...(!dialogItem?._id && buying ? { makeOrBuy: 'buy' } : {}),
     };
     if (dialogItem?._id) updateMutation.mutate({ id: dialogItem._id, data: payload });
@@ -737,15 +736,11 @@ export default function SubChildPartMasterTab() {
               </label>
               <ProcessDefinitionEditor
                 bomLevel="SubChildPart"
+                partCode={dialogItem?._id ? form.code : undefined}
                 value={form.processDefinition}
                 onChange={(pd) => setForm(f => ({ ...f, processDefinition: pd }))}
               />
-              {/* Delivery estimate (2026-11-18, decision M): until crew history exists. */}
-              <div className="mt-3 flex items-center gap-2 flex-wrap text-xs text-slate-600">
-                <span>Usual people working on a batch at once <span className="text-slate-400">(optional — Sales' delivery estimate never plans more than this)</span>:</span>
-                <Input type="number" min="1" step="1" className="h-7 w-20 placeholder:text-slate-300" placeholder="people"
-                  value={form.usualPeople} onChange={e => setForm(f => ({ ...f, usualPeople: e.target.value }))} />
-              </div>
+              {/* Feature 19 (2026-11-21): the people count is per step now (the standard), not per batch. */}
             </div>
           </div>
           {missingReasons.length > 0 && (
