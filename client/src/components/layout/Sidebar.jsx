@@ -53,9 +53,11 @@ export default function Sidebar({ isOpen, onClose }) {
     enabled: !isSuperAdminRole && !!user?.companyId,
     staleTime: 1000 * 60 * 10,
   });
-  const companyLogoUrl = sidebarCompanyData?.company?.logoUrl;
-  const sidebarLogoSrc = (!isSuperAdminRole && companyLogoUrl)
-    ? `${(import.meta.env.VITE_API_URL || 'http://localhost:5000').replace('/api', '')}${companyLogoUrl}`
+  // Feature 28 fix (26 Nov 2026): the Super Admin's logo is Platform Branding's (the only logo on
+  // their screens now; the top bar shows just the name). Either way, no logo → the Samtek file.
+  const logoPath = isSuperAdminRole ? settings?.company?.logo : sidebarCompanyData?.company?.logoUrl;
+  const sidebarLogoSrc = logoPath
+    ? (logoPath.startsWith('http') ? logoPath : `${(import.meta.env.VITE_API_URL || 'http://localhost:5000').replace('/api', '')}${logoPath}`)
     : '/logo Semtek.webp';
 
   // Any "...Employee" role (Sales Employee, Production Employee, etc.) is treated

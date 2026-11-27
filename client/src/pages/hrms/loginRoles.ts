@@ -59,3 +59,14 @@ export const EMPLOYEE_MODULE_ROLES = [
 ];
 export const isHeadRole = (role: string) => DEPARTMENT_HEAD_ROLE_VALUES.includes(role);
 export const usesModulePermissionsGrid = (role: string) => isHeadRole(role) || EMPLOYEE_MODULE_ROLES.includes(role);
+
+// Feature 30 (24 Nov 2026): the roles a Company Admin gives on Add User (the same form as HR's).
+// Employee roles and people with no login stay HR's to add.
+export const COMPANY_ADMIN_ROLES: RoleOption[] = [
+  { value: "HR-Admin", label: "HR Admin" },
+  "Company Admin",
+  "Manager",
+  "MIS Admin",
+];
+// Roles that often report to no one in the system: the reporting manager is optional for them.
+export const MANAGER_OPTIONAL_ROLES = ["Manager", "HR-Admin", "Company Admin"];

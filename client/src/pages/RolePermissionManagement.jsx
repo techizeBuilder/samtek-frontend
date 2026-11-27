@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
+import { useLocation } from 'wouter';
 import {
   Card,
   CardContent,
@@ -46,10 +47,11 @@ import {
 import { showSuccessToast, showSmartToast } from '@/lib/toast-utils';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
-import { MODULES, ROLE_MODULE_MAP, PERMISSION_ACTIONS, getDefaultModulesForRole, modulesForRole } from '@/lib/roleModulesConfig';
+// Feature 31 (25 Nov 2026): Head roles from HR wait for the Company Admin.
+import HeadApprovals from '@/components/users/HeadApprovals';
+import { MODULES, ROLE_MODULE_MAP, PERMISSION_ACTIONS, getDefaultModulesForRole, modulesForRole, modulesForCustomRole, customRoleDefaults, roleName } from '@/lib/roleModulesConfig';
 // Role and Module Configuration
 const ROLES = [
-  { value: 'Superadmin', label: 'Superadmin' },
   { value: 'HR-Admin', label: 'HR Admin' },
   { value: 'Company Admin', label: 'Company Admin' },
   { value: 'Manager', label: 'Manager' },
@@ -65,13 +67,6 @@ const ROLES = [
   { value: 'MIS Admin', label: 'MIS Admin' },
 ];
 
-const UNITS = [
-  { value: 'Unit A', label: 'Unit A' },
-  { value: 'Unit B', label: 'Unit B' },
-  { value: 'Unit C', label: 'Unit C' },
-  { value: 'Main Office', label: 'Main Office' }
-];
-
 const DEFAULT_PERMISSIONS = {
   role: '',
   unit: '',
@@ -81,7 +76,9 @@ const DEFAULT_PERMISSIONS = {
 
 export default function RolePermissionManagement() {
   const [selectedTab, setSelectedTab] = useState('overview');
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  // Feature 30 (24 Nov 2026): Create New User opens HR's Add User form (/hrms/CompanyAdmin/add-user).
+  const [, navigate] = useLocation();
+  const openAddUser = () => navigate('/hrms/CompanyAdmin/add-user');
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isPasswordDialogOpen, setIsPasswordDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
@@ -133,6 +130,10 @@ export default function RolePermissionManagement() {
     },
     enabled: true,
     retry: 1,
+    // 25 Nov 2026: fresh each time the page opens. Users are added on the Add User page (and by
+    // HR), which doesn't touch this cache; with the app's staleTime: Infinity the list stayed old
+    // until a hard refresh.
+    refetchOnMount: 'always',
     // Keeps the current page of results on screen (instead of blanking to a
     // loading state) while a new debounced search/filter is in flight.
     placeholderData: keepPreviousData
@@ -168,6 +169,18 @@ export default function RolePermissionManagement() {
 
   const companies = isSuperAdmin ? rawCompanies : rawCompanies.filter(c => c.value === currentUser?.companyId);
 
+  // Feature 34 (26 Nov 2026): the company's custom roles. Someone on one keeps its base role; the grid
+  // shows only what the custom role allows (the server trims too). Fresh each open: the Company Admin
+  // may have just changed one on Company Settings.
+  const { data: rolesResponse } = useQuery({
+    queryKey: ['/api/admin-settings/roles', 'custom'],
+    queryFn: () => apiRequest('GET', '/api/admin-settings/roles'),
+    refetchOnMount: 'always',
+  });
+  const customRoles = (rolesResponse?.data || []).filter((r) => !r.isBuiltIn && r.baseRole);
+  const selectedCustom = customRoles.find((r) => String(r._id) === String(formData.customRoleId || '')) || null;
+  const roleModulesNow = () => (selectedCustom ? modulesForCustomRole(selectedCustom) : modulesForRole(formData.role));
+
   const filteredRoles = ROLES.filter(role => {
     if (isSuperAdmin) return true;
 
@@ -198,13 +211,6 @@ export default function RolePermissionManagement() {
     .filter((r) => isSuperAdmin || (r !== 'Superadmin' && r !== 'Super Admin'))
     .map((r) => ({ value: r, label: ROLES.find((x) => x.value === r)?.label || r }));
 
-  // Auto-set companyId for non-SuperAdmins when opening create dialog
-  useEffect(() => {
-    if (isCreateDialogOpen && !isSuperAdmin && currentUser?.companyId) {
-      setFormData(prev => ({ ...prev, companyId: currentUser.companyId }));
-    }
-  }, [isCreateDialogOpen, isSuperAdmin, currentUser]);
-
   // Debounce search term
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -217,20 +223,6 @@ export default function RolePermissionManagement() {
   useEffect(() => {
     setCurrentPage(1);
   }, [debouncedSearchTerm, roleFilter, statusFilter]);
-
-  // Create user mutation
-  const createUserMutation = useMutation({
-    mutationFn: (userData) => apiRequest('POST', '/api/users', userData),
-    onSuccess: () => {
-      showSuccessToast('User Created', 'User has been created successfully');
-      queryClient.invalidateQueries({ queryKey: ['/api/users'] });
-      setIsCreateDialogOpen(false);
-      resetForm();
-    },
-    onError: (error) => {
-      showSmartToast(error, 'Failed to create user');
-    }
-  });
 
   // Update user mutation
   const updateUserMutation = useMutation({
@@ -277,26 +269,6 @@ export default function RolePermissionManagement() {
     };
     setFormData(newFormData);
     setSelectedUser(null);
-  }; const handleCreateUser = () => {
-    // Validate required fields
-    if (!formData.username || !formData.email || !formData.password || !formData.role) {
-      showSmartToast({ message: 'Username, email, password, and role are required' }, 'Validation Error');
-      return;
-    }
-
-    // Ensure permissions structure is properly formatted
-    const userData = {
-      ...formData,
-      companyId: formData.companyId || null, // Include company assignment (optional))
-      permissions: {
-        role: formData.role.toLowerCase().replace(' ', '_'),
-        unit: formData.unit || '',
-        canAccessAllUnits: formData.permissions.canAccessAllUnits,
-        modules: formData.permissions.modules || []
-      }
-    };
-
-    createUserMutation.mutate(userData);
   };
 
   const handleUpdateUser = () => {
@@ -325,6 +297,7 @@ export default function RolePermissionManagement() {
       password: '',
       fullName: user.fullName || '',
       role: user.role,
+      customRoleId: user.customRoleId || null, // feature 34: null = not on a custom role
       unit: user.unit || '',
       companyId: typeof (user.companyId?._id) === 'string' ? user.companyId._id : '', // Ensure string, include company assignment
       isActive: user.isActive,
@@ -423,7 +396,7 @@ export default function RolePermissionManagement() {
   // Helper function to get features from actual permissions or fallback to MODULES
   const getModuleFeatures = (moduleName) => {
     const permissionModule = formData.permissions?.modules?.find(m => m.name === moduleName);
-    const moduleConfig = modulesForRole(formData.role).find(m => m.name === moduleName) || MODULES.find(m => m.name === moduleName);
+    const moduleConfig = roleModulesNow().find(m => m.name === moduleName) || MODULES.find(m => m.name === moduleName);
 
     if (permissionModule && permissionModule.features && permissionModule.features.length > 0) {
       // Enrich permission features with labels from MODULES configuration
@@ -446,17 +419,18 @@ export default function RolePermissionManagement() {
   const updateModulePermission = (moduleName, enabled) => {
     if (enabled) {
       // When enabling a module, add it with all features enabled
-      const moduleConfig = modulesForRole(formData.role).find(m => m.name === moduleName) || MODULES.find(m => m.name === moduleName);
+      const moduleConfig = roleModulesNow().find(m => m.name === moduleName) || MODULES.find(m => m.name === moduleName);
       const newModule = {
         name: moduleName,
         dashboard: true,
+        // Only the actions the page allows (26 Nov 2026: Store's R&D views; a custom role's list).
         features: moduleConfig?.features.map(f => ({
           key: f.key,
           label: f.label,
-          view: true,
-          add: true,
-          edit: true,
-          delete: true
+          view: !f.allow || !!f.allow.view,
+          add: !f.allow || !!f.allow.add,
+          edit: !f.allow || !!f.allow.edit,
+          delete: !f.allow || !!f.allow.delete
         })) || []
       };
 
@@ -530,10 +504,10 @@ export default function RolePermissionManagement() {
         dashboard: true,
         features: module.features.map(feature => ({
           key: feature.key,
-          view: true,
-          add: true,
-          edit: true,
-          delete: true
+          view: !feature.allow || !!feature.allow.view,
+          add: !feature.allow || !!feature.allow.add,
+          edit: !feature.allow || !!feature.allow.edit,
+          delete: !feature.allow || !!feature.allow.delete
         }))
       }));
 
@@ -541,7 +515,7 @@ export default function RolePermissionManagement() {
         ...formData,
         permissions: {
           ...formData.permissions,
-          canAccessAllUnits: true,
+          canAccessAllUnits: false, // feature 30: never "all units" from here
           modules: allModulesWithFullPermissions
         }
       });
@@ -560,16 +534,16 @@ export default function RolePermissionManagement() {
 
   const giveAllPermissions = () => {
     // Only enable the modules that are actually relevant to the selected role
-    const allModulesWithFullPermissions = modulesForRole(formData.role)
+    const allModulesWithFullPermissions = roleModulesNow()
       .map(module => ({
         name: module.name,
         dashboard: true,
         features: module.features.map(feature => ({
           key: feature.key,
-          view: true,
-          add: true,
-          edit: true,
-          delete: true
+          view: !feature.allow || !!feature.allow.view,
+          add: !feature.allow || !!feature.allow.add,
+          edit: !feature.allow || !!feature.allow.edit,
+          delete: !feature.allow || !!feature.allow.delete
         }))
       }));
 
@@ -577,7 +551,7 @@ export default function RolePermissionManagement() {
       ...formData,
       permissions: {
         ...formData.permissions,
-        canAccessAllUnits: true,
+        canAccessAllUnits: false, // feature 30: never "all units" from here
         modules: allModulesWithFullPermissions
       }
     });
@@ -607,264 +581,16 @@ export default function RolePermissionManagement() {
             Manage user roles and permissions. Total users: {totalUsers}
           </p>
         </div>
-        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-          {canAddEmployee && (
-            <DialogTrigger asChild>
-              <Button onClick={() => { resetForm(); setIsCreateDialogOpen(true); }} className="w-full sm:w-auto">
-                <UserPlus className="h-4 w-4 mr-2" />
-                Create New User
-              </Button>
-            </DialogTrigger>
-          )}
-          <DialogContent className="w-[95vw] max-w-4xl max-h-[90vh] overflow-y-auto mx-2 sm:mx-4">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl">
-                <UserPlus className="h-4 w-4 sm:h-5 sm:w-5" />
-                Create New User
-              </DialogTitle>
-              <DialogDescription className="text-sm">
-                Configure user details and module-level permissions
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-6">
-              {/* Basic Information */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div>
-                  <Label htmlFor="username">Username *</Label>
-                  <Input
-                    id="username"
-                    value={formData.username}
-                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                    placeholder="test"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="email">Email *</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    placeholder="test@gmail.com"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="fullName">Full Name *</Label>
-                  <Input
-                    id="fullName"
-                    value={formData.fullName}
-                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    placeholder="test"
-                  />
-                </div>
-                {/* Company/Location field removed from Super Admin interface */}
-                {/* Super Admins use the company dropdown below to assign companies to users */}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="password">Password *</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="role">Role *</Label>
-                  <Select
-                    value={formData.role}
-                    onValueChange={(value) => {
-                      setFormData({ ...formData, role: value });
-                      setRoleDefaultPermissions(value);
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a role" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {filteredRoles.map((role) => (
-                        <SelectItem key={role.value} value={role.value}>
-                          {role.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Company/Location Selection - Optional */}
-              <div className="space-y-2">
-                <Label htmlFor="company">Company Assignment</Label>
-                <Select
-                  disabled={!isSuperAdmin}
-                  value={formData.companyId}
-                  onValueChange={(value) => setFormData({ ...formData, companyId: value })}
-                >
-                  <SelectTrigger id="company">
-                    <SelectValue placeholder="Select Company" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {companies.map((company) => (
-                      <SelectItem key={company.value} value={company.value}>
-                        {company.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {isCompanyAdmin && (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Restricted to your assigned company
-                  </p>
-                )}
-              </div>
-
-
-
-              {/* Module Permissions */}
-              <div>
-                <div className="flex items-center justify-between">
-                  <Label className="text-lg font-semibold">Module Permissions</Label>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={giveAllPermissions}
-                    className="bg-green-50 hover:bg-green-100 text-green-700 border-green-300"
-                  >
-                    <Shield className="h-4 w-4 mr-2" />
-                    Give All Permissions
-                  </Button>
-                </div>
-                <div className="space-y-4 mt-4">
-                  {(ROLE_MODULE_MAP[formData.role] || []).length === 0 && (
-                    <p className="text-sm text-muted-foreground italic">
-                      Select a role above to see the module permissions relevant to it.
-                    </p>
-                  )}
-                  {modulesForRole(formData.role)
-                    .map((module) => {
-                      const moduleEnabled = isModuleEnabled(module.name);
-                      return (
-                        <Card key={module.name} className={moduleEnabled ? 'border-blue-200' : 'border-gray-200'}>
-                          <CardHeader className="pb-3">
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center space-x-2">
-                                <Switch
-                                  checked={moduleEnabled}
-                                  onCheckedChange={(checked) => updateModulePermission(module.name, checked)}
-                                />
-                                <Label className="text-base font-medium capitalize">{module.label}</Label>
-                              </div>
-                            </div>
-                          </CardHeader>
-
-                          {moduleEnabled && (
-                            <CardContent className="pt-0">
-                              <div className="space-y-3">
-                                {getModuleFeatures(module.name).length > 0 && (
-                                  <>
-                                    <div className="hidden lg:grid grid-cols-5 gap-4 text-sm font-medium text-center border-b pb-2">
-                                      <div>Feature</div>
-                                      <div className="flex flex-col items-center">
-                                        <Eye className="h-4 w-4 mb-1" />
-                                        <span>View</span>
-                                      </div>
-                                      <div className="flex flex-col items-center">
-                                        <Plus className="h-4 w-4 mb-1" />
-                                        <span>Add</span>
-                                      </div>
-                                      <div className="flex flex-col items-center">
-                                        <Edit className="h-4 w-4 mb-1" />
-                                        <span>Edit</span>
-                                      </div>
-                                      <div className="flex flex-col items-center">
-                                        <Trash2 className="h-4 w-4 mb-1" />
-                                        <span>Delete</span>
-                                      </div>
-                                    </div>
-
-                                    {/* Mobile Header */}
-                                    <div className="lg:hidden text-sm font-medium text-center border-b pb-2">
-                                      Module Permissions
-                                    </div>
-                                  </>
-                                )}
-
-                                {getModuleFeatures(module.name).length === 0 && (
-                                  <div className="text-center py-4 text-gray-500">
-                                    <p className="text-sm">Dashboard access only</p>
-                                    <p className="text-xs text-gray-400">No additional features configured</p>
-                                  </div>
-                                )}
-
-                                {getModuleFeatures(module.name).map((feature) => (
-                                  <div key={feature.key}>
-                                    {/* Desktop Layout */}
-                                    <div className="hidden lg:grid grid-cols-5 gap-4 items-center py-2">
-                                      <div className="text-sm font-medium">{feature.label}</div>
-                                      {PERMISSION_ACTIONS.map((action) => (
-                                        <div key={action} className="flex justify-center">
-                                          <Switch
-                                            checked={getFeaturePermission(module.name, feature.key, action)}
-                                            onCheckedChange={(checked) =>
-                                              updateFeaturePermission(module.name, feature.key, action, checked)
-                                            }
-                                            size="sm"
-                                          />
-                                        </div>
-                                      ))}
-                                    </div>
-
-                                    {/* Mobile Layout */}
-                                    <div className="lg:hidden border border-gray-200 rounded-lg p-3 mb-3">
-                                      <div className="font-medium text-sm mb-2">{feature.label}</div>
-                                      <div className="grid grid-cols-2 gap-3">
-                                        {PERMISSION_ACTIONS.map((action) => (
-                                          <div key={action} className="flex items-center justify-between">
-                                            <span className="text-sm capitalize">{action}</span>
-                                            <Switch
-                                              checked={getFeaturePermission(module.name, feature.key, action)}
-                                              onCheckedChange={(checked) =>
-                                                updateFeaturePermission(module.name, feature.key, action, checked)
-                                              }
-                                              size="sm"
-                                            />
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </CardContent>
-                          )}
-                        </Card>
-                      );
-                    })}
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row justify-end gap-2 sm:space-x-2 pt-4 border-t">
-                <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)} className="w-full sm:w-auto">
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleCreateUser}
-                  disabled={createUserMutation.isPending || !formData.username || !formData.email || !formData.password || !formData.role}
-                  className="w-full sm:w-auto"
-                >
-                  {createUserMutation.isPending ? 'Creating...' : 'Create User'}
-                </Button>
-              </div>
-
-
-            </div>
-          </DialogContent>
-        </Dialog>
+        {canAddEmployee && (
+          <Button onClick={openAddUser} className="w-full sm:w-auto">
+            <UserPlus className="h-4 w-4 mr-2" />
+            Create New User
+          </Button>
+        )}
       </div>
+
+      {/* Feature 31: Head roles from HR waiting for the Company Admin (only shown when there are any) */}
+      {(isCompanyAdmin || isSuperAdmin) && <HeadApprovals />}
 
       {/* Search and Filters */}
       <Card>
@@ -1020,7 +746,7 @@ export default function RolePermissionManagement() {
                   }
                 </p>
                 {canAddEmployee && (
-                  <Button onClick={() => { resetForm(); setIsCreateDialogOpen(true); }}>
+                  <Button onClick={openAddUser}>
                     <UserPlus className="h-4 w-4 mr-2" />
                     Create User
                   </Button>
@@ -1060,8 +786,11 @@ export default function RolePermissionManagement() {
                         </td>
                         <td className="py-3 sm:py-4 px-2 sm:px-4">
                           <Badge variant={getRoleBadgeVariant(user.role)} className="text-xs">
-                            {user.role}
+                            {roleName(user)}
                           </Badge>
+                          {user.headApproval?.status === 'pending' && (
+                            <Badge variant="outline" className="text-xs border-amber-400 text-amber-700 ml-1">{user.headApproval.customRoleName || user.headApproval.role} waiting</Badge>
+                          )}
                         </td>
                         <td className="py-3 sm:py-4 px-2 sm:px-4">
                           <div className="text-xs break-words">
@@ -1203,8 +932,11 @@ export default function RolePermissionManagement() {
                       {/* Role and Status */}
                       <div className="flex gap-1 sm:gap-2 flex-wrap">
                         <Badge variant={getRoleBadgeVariant(user.role)} className="text-xs">
-                          {user.role}
+                          {roleName(user)}
                         </Badge>
+                        {user.headApproval?.status === 'pending' && (
+                          <Badge variant="outline" className="text-xs border-amber-400 text-amber-700">{user.headApproval.customRoleName || user.headApproval.role} waiting</Badge>
+                        )}
                         <Badge variant={user.isActive ? "default" : "secondary"} className="text-xs">
                           {user.isActive ? 'Active' : 'Inactive'}
                         </Badge>
@@ -1352,9 +1084,21 @@ export default function RolePermissionManagement() {
               <div>
                 <Label htmlFor="edit-role">Role</Label>
                 <Select
-                  value={formData.role}
+                  value={formData.customRoleId ? `custom:${formData.customRoleId}` : formData.role}
                   disabled={isEditingSelf}
                   onValueChange={(value) => {
+                    // Feature 34: a custom role = its base role + customRoleId, starting from everything it allows.
+                    if (value.startsWith('custom:')) {
+                      const cr = customRoles.find((r) => `custom:${r._id}` === value);
+                      if (!cr) return;
+                      setFormData({
+                        ...formData,
+                        role: cr.baseRole,
+                        customRoleId: cr._id,
+                        permissions: { ...formData.permissions, modules: customRoleDefaults(cr) }
+                      });
+                      return;
+                    }
                     // Drop any module permissions that aren't relevant to the newly
                     // selected role, so a role change can't leave stale/unrelated
                     // access behind (e.g. a demoted Sales Head silently keeping 'sales').
@@ -1362,6 +1106,7 @@ export default function RolePermissionManagement() {
                     setFormData({
                       ...formData,
                       role: value,
+                      customRoleId: null,
                       permissions: {
                         ...formData.permissions,
                         modules: formData.permissions.modules.filter(m => allowedModuleNames.includes(m.name))
@@ -1382,8 +1127,18 @@ export default function RolePermissionManagement() {
                         {role.label}
                       </SelectItem>
                     ))}
+                    {customRoles.map((r) => (
+                      <SelectItem key={`custom:${r._id}`} value={`custom:${r._id}`}>
+                        {r.name} (custom, based on {r.baseRole})
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
+                {selectedCustom && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Based on {selectedCustom.baseRole}: only the pages it allows can be switched on.
+                  </p>
+                )}
                 {isEditingSelf && (
                   <p className="text-xs text-muted-foreground mt-1">
                     You cannot change your own role
@@ -1455,7 +1210,7 @@ export default function RolePermissionManagement() {
                     Select a role above to see the module permissions relevant to it.
                   </p>
                 )}
-                {modulesForRole(formData.role)
+                {roleModulesNow()
                   .map((module) => {
                     const moduleEnabled = isModuleEnabled(module.name);
                     return (
@@ -1505,12 +1260,16 @@ export default function RolePermissionManagement() {
                                 <div key={feature.key}>
                                   {/* Desktop Layout */}
                                   <div className="hidden lg:grid grid-cols-5 gap-4 items-center py-2">
-                                    <div className="text-sm font-medium">{feature.label}</div>
+                                    {/* The note sits inside the label's cell; as its own cell it pushed every switch one column right (26 Nov). */}
+                                    <div className="text-sm font-medium">
+                                      {feature.label}
+                                      {feature.key === 'taskManagement' && <div className="text-[11px] font-normal text-amber-700">Off for a Head: their department gets no KRA tasks from them.</div>}
+                                    </div>
                                     {PERMISSION_ACTIONS.map((action) => (
                                       <div key={action} className="flex justify-center">
                                         <Switch
                                           checked={getFeaturePermission(module.name, feature.key, action)}
-                                          disabled={isEditingSelf}
+                                          disabled={isEditingSelf || (!!feature.allow && !feature.allow[action])}
                                           onCheckedChange={(checked) =>
                                             updateFeaturePermission(module.name, feature.key, action, checked)
                                           }
@@ -1523,13 +1282,14 @@ export default function RolePermissionManagement() {
                                   {/* Mobile Layout */}
                                   <div className="lg:hidden border border-gray-200 rounded-lg p-3 mb-3">
                                     <div className="font-medium text-sm mb-2">{feature.label}</div>
+                                    {feature.key === 'taskManagement' && <div className="text-[11px] text-amber-700 -mt-1 mb-2">Off for a Head: their department gets no KRA tasks from them.</div>}
                                     <div className="grid grid-cols-2 gap-3">
                                       {PERMISSION_ACTIONS.map((action) => (
                                         <div key={action} className="flex items-center justify-between">
                                           <span className="text-sm capitalize">{action}</span>
                                           <Switch
                                             checked={getFeaturePermission(module.name, feature.key, action)}
-                                            disabled={isEditingSelf}
+                                            disabled={isEditingSelf || (!!feature.allow && !feature.allow[action])}
                                             onCheckedChange={(checked) =>
                                               updateFeaturePermission(module.name, feature.key, action, checked)
                                             }

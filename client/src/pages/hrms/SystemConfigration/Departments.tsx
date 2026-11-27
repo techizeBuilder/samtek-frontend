@@ -7,7 +7,7 @@ import DepartmentModal from "./DepartmentModal";
 import DepartmentsFromRolesModal, { RoleDepartment } from "./DepartmentsFromRolesModal";
 import Loader from "../Loader";
 import { toast } from "../../Alert/Toast";
-import { usePermissions } from "@/hooks/usePermissions";
+import { useAuth } from "@/hooks/useAuth";
 const API_BASE = import.meta.env.VITE_API_URL;
 
 export interface Department {
@@ -22,10 +22,14 @@ export interface Department {
 
 export default function DepartmentPage() {
   const token = localStorage.getItem("token");
-  const { hasFeatureAccess } = usePermissions();
-  const canAdd = hasFeatureAccess("hrms", "departments", "add");
-  const canEdit = hasFeatureAccess("hrms", "departments", "edit");
-  const canDelete = hasFeatureAccess("hrms", "departments", "delete");
+  // Feature 29 (24 Nov 2026): departments are set by the Company Admin (or a Super Admin); everyone
+  // else (HR) sees the list only. The server refuses other writes too.
+  const { user } = useAuth() as any;
+  const role = user?.role || "";
+  const canWrite = ["Company Admin", "Super Admin", "Superadmin"].includes(role);
+  const canAdd = canWrite;
+  const canEdit = canWrite;
+  const canDelete = canWrite;
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [openModal, setOpenModal] = useState(false);
@@ -157,6 +161,12 @@ export default function DepartmentPage() {
           )}
         </div>
       </div>
+
+      {!canWrite && (
+        <p className="mb-3 rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          Departments are set by your Company Admin. You can see the list here.
+        </p>
+      )}
 
       <div className="bg-white rounded shadow">
         <table className="w-full text-sm text-center">

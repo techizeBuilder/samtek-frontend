@@ -12,10 +12,18 @@ const API_BASE = import.meta.env.VITE_API_URL;
 
 export default function Designation() {
   const token = localStorage.getItem("token");
-  const { hasFeatureAccess } = usePermissions();
-  const canAdd = hasFeatureAccess("hrms", "designations", "add");
-  const canEdit = hasFeatureAccess("hrms", "designations", "edit");
-  const canDelete = hasFeatureAccess("hrms", "designations", "delete");
+  usePermissions();
+  // Feature 29 (24 Nov 2026): HR sets designations; a Company Admin only while the company has no
+  // HR-Admin. The server decides (and refuses other writes), the page shows its answer.
+  const [rights, setRights] = useState<{ canManage: boolean; reason: string | null }>({ canManage: false, reason: null });
+  useEffect(() => {
+    axios.get(`${API_BASE}/designations/manage-rights`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => setRights({ canManage: !!r.data?.canManage, reason: r.data?.reason || null }))
+      .catch(() => setRights({ canManage: false, reason: null }));
+  }, []);
+  const canAdd = rights.canManage;
+  const canEdit = rights.canManage;
+  const canDelete = rights.canManage;
 
   const [data, setData] = useState<any[]>([]);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -135,6 +143,12 @@ export default function Designation() {
           )}
         </div>
       </div>
+
+      {rights.reason && (
+        <p className={`mb-3 rounded-md border px-3 py-2 text-sm ${rights.canManage ? "border-amber-200 bg-amber-50 text-amber-800" : "border-blue-100 bg-blue-50 text-blue-800"}`}>
+          {rights.reason}
+        </p>
+      )}
 
       <div className="bg-white rounded shadow">
         <table className="w-full text-sm text-center">

@@ -9,6 +9,9 @@ const WHY = {
   qc: 'no QC result on their steps yet',
   plan: 'no planned hours on their steps',
   none: 'no attendance recorded in this period (not on the device yet, or never marked)',
+  // Feature 25 (KRA tasks):
+  tasks: 'fewer than 3 KRA tasks in this period',
+  kra: 'nothing in their KRA measured this period (steps count only when Step work is in the KRA)',
 };
 
 function detail(p) {
@@ -18,6 +21,11 @@ function detail(p) {
     if (p.key === 'punctuality') return 'not measured: no days from the attendance device';
     if (p.key === 'attendance') return 'not measured: no working days yet';
     return 'not measured';
+  }
+  // Feature 25: a work part made from the KRA items (weight: result).
+  if (p.fromKra && (p.items || []).length) {
+    const val = (x) => (p.key === 'quality' ? num(x.share * 100, 0) : `${num(x.share * 100, 0)}%`);
+    return `from the KRA: ${p.items.map((x) => `${x.name} ${x.weight}%: ${val(x)}`).join(' · ')}`;
   }
   switch (p.key) {
     case 'attendance': return `${num(p.present)} of ${num(p.eligible)} working days present`;

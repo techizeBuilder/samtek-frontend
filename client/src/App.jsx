@@ -119,6 +119,9 @@ import HRMSAttendanceDevice from "@/pages/hrms/AttendanceDevice";
 import EmployeePerformanceSettings from "@/pages/hrms/CompanyAdmin/EmployeePerformanceSettings";
 import DeliveryEstimateSettings from "@/pages/hrms/CompanyAdmin/DeliveryEstimateSettings";
 import StandardHours from "@/pages/hrms/CompanyAdmin/StandardHours"; // feature 19
+import StepMediaAdmin from "@/pages/hrms/CompanyAdmin/StepMedia"; // feature 23
+import CompanySettings from "@/pages/hrms/CompanyAdmin/CompanySettings"; // feature 28
+import KraPage from "@/pages/hrms/Kra/KraPage"; // feature 25
 import HRMSSalaryStructure from "@/pages/hrms/Payroll/SalaryStructure";
 import HRMSPayrollRun from "@/pages/hrms/Payroll/PayrollRun";
 import HRMSManpowerScore from "@/pages/hrms/ManpowerScore/ManpowerScore";
@@ -168,8 +171,10 @@ import EmployeeTravelRequests from "@/pages/hrms/Employee/Request/TravelRequests
 import EmployeeResignRequest from "@/pages/hrms/Employee/Request/ResignRequest";
 import EmployeeOverTimeRequests from "@/pages/hrms/Employee/Request/OverTimeRequests";
 import EmployeeProfileUpdateRequest from "@/pages/hrms/Employee/Request/ProfileUpdateRequest";
-import HRMSTaskManagement from "@/pages/hrms/TaskManagement/TaskManagement";
-import EmployeeTasks from "@/pages/hrms/TaskManagement/EmployeeTasks";
+// Feature 25 slice 2 (23 Nov 2026): the new Task Management on KRAs replaces the old pages on
+// every department's "Task Management" and "My Task" route (old pages kept in the code, unused).
+import HRMSTaskManagement from "@/components/kraTasks/TaskBoard";
+import EmployeeTasks from "@/components/kraTasks/MyTasks";
 
 // complaints and services imports
 import SupportDashboard from "@/pages/complaintsAndServices/SupportDashboard";
@@ -386,6 +391,11 @@ function Router() {
       <Route exact path="/hrms/SuperAdmin/manpower-score">
         <ProtectedRoute requiredRole="HR-Admin">
           <HRMSManpowerScore />
+        </ProtectedRoute>
+      </Route>
+      <Route exact path="/hrms/SuperAdmin/kra">
+        <ProtectedRoute requiredRole="HR-Admin">
+          <KraPage />
         </ProtectedRoute>
       </Route>
       <Route exact path="/hrms/SuperAdmin/payroll/payslips">
@@ -635,12 +645,18 @@ function Router() {
             <Route exact path="/hrms/CompanyAdmin/departments" component={HRMSDepartments} />
             <Route exact path="/hrms/CompanyAdmin/designations" component={HRMSDesignation} />
             <Route exact path="/hrms/CompanyAdmin/user-management" component={RolePermissionManagement} />
+            {/* Feature 30 (24 Nov 2026): the Company Admin adds users with HR's form */}
+            <Route exact path="/hrms/CompanyAdmin/add-user">{() => <HRMSAddUser forCompanyAdmin />}</Route>
             <Route exact path="/hrms/CompanyAdmin/task-management" component={HRMSTaskManagement} />
+            <Route exact path="/hrms/CompanyAdmin/my-task" component={EmployeeTasks} />
             <Route exact path="/hrms/CompanyAdmin/attendance-device" component={HRMSAttendanceDevice} />
             <Route exact path="/hrms/CompanyAdmin/employee-performance" component={HRMSManpowerScore} />
             <Route exact path="/hrms/CompanyAdmin/employee-performance-settings" component={EmployeePerformanceSettings} />
             <Route exact path="/hrms/CompanyAdmin/delivery-settings" component={DeliveryEstimateSettings} />
             <Route exact path="/hrms/CompanyAdmin/standard-hours" component={StandardHours} />
+            <Route exact path="/hrms/CompanyAdmin/step-media" component={StepMediaAdmin} />
+            <Route exact path="/hrms/CompanyAdmin/kra" component={KraPage} />
+            <Route exact path="/hrms/CompanyAdmin/company-settings" component={CompanySettings} /> {/* feature 28 */}
             <Route exact path="/hrms/CompanyAdmin/lead-settings" component={LeadSettingRequests} />
             <Route exact path="/hrms/CompanyAdmin/purchase-approvals" component={PurchaseVendorApprovals} />
             <Route component={NotFound} />
@@ -950,11 +966,8 @@ function Router() {
           <Companies />
         </ProtectedRoute>
       </Route>
-      <Route path="/role-permission-management">
-        <ProtectedRoute>
-          <RolePermissionManagement />
-        </ProtectedRoute>
-      </Route>
+      {/* Feature 27 (24 Nov 2026): Role & Permissions removed from the Super Admin; the Company
+          Admin's own page (/hrms/CompanyAdmin/user-management) stays. */}
       <Route path="/super-admin-dashboard">
         <ProtectedRoute requiredRole="Super Admin">
           <SuperAdminDashboard />
@@ -1473,6 +1486,12 @@ function Router() {
       <Route path="/hrms/SuperAdmin/task-management">
         <ProtectedRoute requiredRole="HR-Admin">
           <HRMSTaskManagement />
+        </ProtectedRoute>
+      </Route>
+      {/* 26 Nov 2026: HR's own tasks (My Task), like every other role */}
+      <Route path="/hrms/SuperAdmin/my-task">
+        <ProtectedRoute requiredRole="HR-Admin">
+          <EmployeeTasks />
         </ProtectedRoute>
       </Route>
 

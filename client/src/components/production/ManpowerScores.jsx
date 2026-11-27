@@ -286,7 +286,7 @@ export default function ManpowerScores({ canRequest }) {
         ) : null}
       />
       <IncentiveDialog mode={asking ? 'request' : null} personName={asking?.name} onSubmit={sendRequest} onClose={() => setAsking(null)} />
-      <ConductNoteDialog person={noting} url={NOTES} deductions={data?.settings?.deductions}
+      <ConductNoteDialog person={noting} url={NOTES} warningsUrl={`${NOTES}/warnings`} deductions={data?.settings?.deductions}
         onClose={() => setNoting(null)} onDone={() => { setNoting(null); setRefreshKey((k) => k + 1); }} />
     </div>
   );

@@ -286,7 +286,7 @@ export default function Profile() {
               <p className="text-gray-600">{profile?.email || user?.email}</p>
               <div className="flex items-center gap-2 mt-2">
                 <Badge className={getRoleColor(profile?.role || user?.role)}>
-                  {profile?.role || user?.role}
+                  {profile?.customRoleName || user?.customRoleName || profile?.role || user?.role}
                 </Badge>
                 {(profile?.unit || user?.unit) && (
                   <Badge variant="outline">
@@ -313,6 +313,7 @@ export default function Profile() {
                     setProfileData({
                       fullName: profile?.fullName || user?.fullName || '',
                       email: profile?.email || user?.email || '',
+                      mobile: profile?.mobile || user?.mobile || '',
                     });
                   }
                 }}
@@ -342,6 +343,18 @@ export default function Profile() {
                   disabled={!isEditingProfile}
                 />
               </div>
+              {/* Feature 27 (24 Nov 2026): the phone, kept up to date by the person (e.g. a new Company Admin). */}
+              <div>
+                <Label htmlFor="mobile">Phone</Label>
+                <Input
+                  id="mobile"
+                  type="tel"
+                  value={isEditingProfile ? (profileData.mobile || '') : (profile?.mobile || user?.mobile || 'Not set')}
+                  onChange={(e) => setProfileData({ ...profileData, mobile: e.target.value })}
+                  disabled={!isEditingProfile}
+                  placeholder="+91-9876543210"
+                />
+              </div>
               <div>
                 <Label htmlFor="username">Username</Label>
                 <Input
@@ -354,7 +367,7 @@ export default function Profile() {
                 <Label htmlFor="role">Role</Label>
                 <Input
                   id="role"
-                  value={profile?.role || user?.role || 'Not set'}
+                  value={profile?.customRoleName || user?.customRoleName || profile?.role || user?.role || 'Not set'}
                   disabled
                 />
               </div>

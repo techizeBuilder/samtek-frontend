@@ -410,7 +410,7 @@ export default function PersonalInformation() {
                 <p className="text-xs font-bold text-gray-500 uppercase">Current Status</p>
                 <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${user.employmentStatus === 'CONFIRMED' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
                   }`}>
-                  {user.employmentStatus}
+                  {user.employmentStatus || "PROBATION"}
                 </span>
               </div>
 

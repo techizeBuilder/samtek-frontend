@@ -220,7 +220,16 @@ export const getNavigationUrl = (notification, userRole = '') => {
   if (type === 'leave') return `/hrms/SuperAdmin/leave-requests`;
   if (type === 'attendance') return `/hrms/SuperAdmin/attendance-requests`;
   if (type === 'payroll') return `/hrms/SuperAdmin/payroll/payslips`;
-  if (type === 'hrms') return `/hrms/SuperAdmin/employees`;
+  // Feature 31 (25 Nov 2026): a Head role from HR waiting for approval. The Company Admin decides on
+  // Roles & Permissions (its "Waiting for your approval" box); HR's decision bell opens the person
+  // (approved) or Employee Management (rejected: a new user is removed).
+  if (type === 'hrms' && data?.headApproval) {
+    if (userRole === 'Company Admin') return '/hrms/CompanyAdmin/user-management';
+    if (data.approved && data.userId) return `/hrms/SuperAdmin/employees/profile/${data.userId}`;
+    return '/hrms/SuperAdmin/employees';
+  }
+  // The Company Admin can't open HR's pages: their own Employee Management instead.
+  if (type === 'hrms') return userRole === 'Company Admin' ? '/hrms/CompanyAdmin/employees' : `/hrms/SuperAdmin/employees`;
   if (data?.customerId) return `/customers`;
   if (data?.itemId) return `/store/inventory`;
   return '/notifications';

@@ -1,469 +1,124 @@
-import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+// Super Admin → Orders (feature 26, 24 Nov 2026): per company, all 8 statuses, paged on the server.
+import React, { useEffect, useState } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { Receipt, Search } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  ShoppingCart,
-  Eye,
-  Search,
-  Filter,
-  Calendar,
-  User,
-  Package,
-  IndianRupee,
-  Loader2
-} from 'lucide-react';
-import { showSmartToast } from '@/lib/toast-utils';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SaHeader, useSaCompany, rupees, dateText, StatusChip, STATUS, Tile, Pager, VALUE_NOTE } from '@/components/superAdmin/saUi';
 
 export default function SuperAdminOrders() {
-  const [filters, setFilters] = useState({
-    page: 1,
-    limit: 20,
-    search: '',
-    status: 'all',
-    startDate: '',
-    endDate: '',
-    sortBy: 'createdAt',
-    sortOrder: 'desc'
+  const [company, setCompany] = useSaCompany();
+  const [status, setStatus] = useState('all');
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState(null);
+  useEffect(() => { const t = setTimeout(() => { setQ(search.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [search]);
+  useEffect(() => { setPage(1); }, [company, status, from, to]);
+  const params = new URLSearchParams({ page, limit: 20, ...(company && { company }), ...(status !== 'all' && { status }), ...(q && { search: q }), ...(from && { from }), ...(to && { to }) });
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['sa-orders', params.toString()],
+    queryFn: () => apiRequest('GET', `/api/super-admin/orders?${params}`).then((r) => r?.data),
+    placeholderData: keepPreviousData,
   });
-  
-  const [selectedOrder, setSelectedOrder] = useState(null);
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-
-  // Query for orders list
-  const { data: ordersData, isLoading, error, refetch } = useQuery({
-    queryKey: ['super-admin-orders', filters],
-    queryFn: () => {
-      const params = new URLSearchParams();
-      Object.entries(filters).forEach(([key, value]) => {
-        if (value && value !== 'all') {
-          params.append(key, value.toString());
-        }
-      });
-      return apiRequest('GET', `/api/super-admin/orders?${params.toString()}`);
-    },
-    retry: 1,
-    onError: (error) => {
-      showSmartToast('error', `Failed to fetch orders: ${error?.message || 'Unknown error'}`);
-    }
-  });
-
-  // Query for order details
-  const { data: orderDetailData, isLoading: isDetailLoading } = useQuery({
-    queryKey: ['super-admin-order-detail', selectedOrder],
-    queryFn: () => apiRequest('GET', `/api/super-admin/orders/${selectedOrder}`),
-    enabled: !!selectedOrder,
-    retry: 1
-  });
-
-  const orders = ordersData?.data?.orders || [];
-  const pagination = ordersData?.data?.pagination || {};
-  const summary = ordersData?.data?.summary || {};
-  const orderDetail = orderDetailData?.data || null;
-
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0
-    }).format(amount || 0);
-  };
-
-  const formatDate = (date) => {
-    return new Date(date).toLocaleDateString('en-IN', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
-
-  const getStatusBadge = (status) => {
-    const statusMap = {
-      'pending': 'bg-yellow-100 text-yellow-800',
-      'approved': 'bg-green-100 text-green-800',
-      'rejected': 'bg-red-100 text-red-800'
-    };
-    return statusMap[status] || 'bg-gray-100 text-gray-800';
-  };
-
-  const handleFilterChange = (key, value) => {
-    setFilters(prev => ({
-      ...prev,
-      [key]: value,
-      page: key !== 'page' ? 1 : value // Reset to page 1 when other filters change
-    }));
-  };
-
-  const handleViewOrder = (orderId) => {
-    setSelectedOrder(orderId);
-    setIsDetailModalOpen(true);
-  };
-
-  const handlePageChange = (newPage) => {
-    handleFilterChange('page', newPage);
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin" />
-        <span className="ml-2">Loading orders...</span>
-      </div>
-    );
-  }
-
+  const s = data?.summary || {};
   return (
-    <div className="space-y-6 p-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Super Admin - Orders Management</h1>
-          <p className="text-muted-foreground">Manage and monitor all orders across the system</p>
+    <div className="min-h-screen space-y-5 bg-slate-50 p-4 md:p-6">
+      <SaHeader icon={Receipt} title="Orders" subtitle="Customer orders, per company or all together." company={company} setCompany={setCompany} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Tile label="Orders (this filter)" value={s.orders ?? 0} />
+        <Tile label="Order value" value={rupees(s.orderValue)} note="approved and later" />
+        <Tile label="Open orders" value={s.openOrders ?? 0} note="pending to in production" />
+      </div>
+      <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 rounded-md border border-slate-200 px-2 text-sm">
+            <option value="all">All statuses</option>
+            {(data?.statuses || Object.keys(STATUS)).map((k) => <option key={k} value={k}>{STATUS[k]?.[0] || k}</option>)}
+          </select>
+          <label className="flex items-center gap-1 text-xs text-slate-500">From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 rounded-md border border-slate-200 px-2 text-sm" /></label>
+          <label className="flex items-center gap-1 text-xs text-slate-500">To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 rounded-md border border-slate-200 px-2 text-sm" /></label>
+          <div className="relative ml-auto"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Order code or customer" className="h-9 w-60 rounded-md border border-slate-200 pl-8 pr-2 text-sm" /></div>
         </div>
+        <p className="px-4 pt-2 text-[11px] text-slate-400">{VALUE_NOTE}</p>
+        {error && <p className="px-4 py-3 text-sm text-red-600">{error.message}</p>}
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs uppercase text-slate-500">
+              <th className="px-4 py-2">Order</th><th className="px-3 py-2">Company</th><th className="px-3 py-2">Customer</th><th className="px-3 py-2">Sales person</th>
+              <th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2">Status</th><th className="px-4 py-2">Date</th>
+            </tr></thead>
+            <tbody>
+              {isLoading && <tr><td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-400">Loading…</td></tr>}
+              {!isLoading && (data?.orders || []).length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-400">No orders match.</td></tr>}
+              {(data?.orders || []).map((o) => (
+                <tr key={o._id} className="cursor-pointer border-t border-slate-100 hover:bg-purple-50/40" onClick={() => setOpenId(o._id)}>
+                  <td className="px-4 py-2.5 font-medium text-slate-800">{o.orderCode || o.orderNumber || `ORD-${String(o._id).slice(-6)}`}</td>
+                  <td className="px-3 py-2.5 text-xs">{o.companyId?.name || o.companyId?.unitName || '–'}</td>
+                  <td className="px-3 py-2.5"><p>{o.customer?.name || '–'}</p><p className="text-xs text-slate-400">{o.customer?.contactPerson || ''}</p></td>
+                  <td className="px-3 py-2.5 text-xs">{o.salesPerson?.fullName || o.salesPerson?.username || '–'}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{rupees(o.totalAmount)}</td>
+                  <td className="px-3 py-2.5"><StatusChip status={o.status} /></td>
+                  <td className="px-4 py-2.5 whitespace-nowrap text-xs text-slate-500">{dateText(o.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pager page={data?.page || page} total={data?.total} limit={data?.limit} onPage={setPage} />
       </div>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-blue-100 rounded-lg">
-                <ShoppingCart className="h-6 w-6 text-blue-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{summary.totalOrders || 0}</p>
-                <p className="text-sm text-muted-foreground">Total Orders</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-green-100 rounded-lg">
-                <IndianRupee className="h-6 w-6 text-green-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{formatCurrency(summary.totalAmount)}</p>
-                <p className="text-sm text-muted-foreground">Total Revenue</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-purple-100 rounded-lg">
-                <Package className="h-6 w-6 text-purple-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{formatCurrency(summary.avgOrderValue)}</p>
-                <p className="text-sm text-muted-foreground">Avg Order Value</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-orange-100 rounded-lg">
-                <User className="h-6 w-6 text-orange-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{Object.keys(summary.statusCounts || {}).length}</p>
-                <p className="text-sm text-muted-foreground">Status Types</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Filters */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center">
-            <Filter className="h-5 w-5 mr-2" />
-            Filters
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Search</label>
-              <div className="relative">
-                <Search className="h-4 w-4 absolute left-3 top-3 text-gray-400" />
-                <Input
-                  placeholder="Order code, customer..."
-                  value={filters.search}
-                  onChange={(e) => handleFilterChange('search', e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Status</label>
-              <Select value={filters.status} onValueChange={(value) => handleFilterChange('status', value)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="rejected">Rejected</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Start Date</label>
-              <Input
-                type="date"
-                value={filters.startDate}
-                onChange={(e) => handleFilterChange('startDate', e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">End Date</label>
-              <Input
-                type="date"
-                value={filters.endDate}
-                onChange={(e) => handleFilterChange('endDate', e.target.value)}
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Orders Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Orders List ({pagination.total || 0} total)</CardTitle>
-          <CardDescription>
-            Page {pagination.page || 1} of {pagination.pages || 1}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Order Code</TableHead>
-                  <TableHead>Company</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="text-center">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {orders.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center text-gray-500 py-8">
-                      No orders found
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  orders.map((order) => (
-                    <TableRow key={order._id} className="hover:bg-muted/50">
-                      <TableCell className="font-medium">
-                        {order.orderCode || order.orderNumber || 'N/A'}
-                      </TableCell>
-                      <TableCell>
-                        <div>
-                          <p className="font-medium">
-                            {order.companyId?.name || order.companyId?.unitName || 'N/A'}
-                          </p>
-                        </div>
-                      </TableCell>
-                      <TableCell>{formatDate(order.createdAt)}</TableCell>
-                      <TableCell>
-                        <Badge className={getStatusBadge(order.status)}>
-                          {order.status?.replace('_', ' ').toUpperCase()}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-semibold">
-                        {formatCurrency(order.totalAmount)}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleViewOrder(order._id)}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-
-          {/* Pagination */}
-          {pagination.pages > 1 && (
-            <div className="flex items-center justify-center space-x-2 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handlePageChange(pagination.page - 1)}
-                disabled={pagination.page <= 1}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {pagination.page} of {pagination.pages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handlePageChange(pagination.page + 1)}
-                disabled={pagination.page >= pagination.pages}
-              >
-                Next
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Order Detail Modal */}
-      <Dialog open={isDetailModalOpen} onOpenChange={setIsDetailModalOpen}>
-        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Order Details</DialogTitle>
-            <DialogDescription>
-              Complete information about the selected order
-            </DialogDescription>
-          </DialogHeader>
-
-          {isDetailLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin mr-2" />
-              Loading order details...
-            </div>
-          ) : orderDetail ? (
-            <div className="space-y-6">
-              {/* Order Info */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <h3 className="font-semibold">Order Information</h3>
-                  <div className="space-y-1 text-sm">
-                    <p><strong>Order Code:</strong> {orderDetail.orderCode || 'N/A'}</p>
-                    <p><strong>Order Number:</strong> {orderDetail.orderNumber || 'N/A'}</p>
-                    <p><strong>Date:</strong> {formatDate(orderDetail.createdAt)}</p>
-                    <p><strong>Status:</strong> 
-                      <Badge className={`ml-2 ${getStatusBadge(orderDetail.status)}`}>
-                        {orderDetail.status?.replace('_', ' ').toUpperCase()}
-                      </Badge>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <h3 className="font-semibold">Customer Information</h3>
-                  <div className="space-y-1 text-sm">
-                    <p><strong>Name:</strong> {orderDetail.customer?.name || 'N/A'}</p>
-                    <p><strong>Contact Person:</strong> {orderDetail.customer?.contactPerson || 'N/A'}</p>
-                    <p><strong>Email:</strong> {orderDetail.customer?.email || 'N/A'}</p>
-                    <p><strong>Mobile:</strong> {orderDetail.customer?.mobile || 'N/A'}</p>
-                    <p><strong>City:</strong> {orderDetail.customer?.city || 'N/A'}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Products */}
-              {orderDetail.products && orderDetail.products.length > 0 && (
-                <div className="space-y-4">
-                  <h3 className="font-semibold">Order Items</h3>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Product</TableHead>
-                        <TableHead>Code</TableHead>
-                        <TableHead className="text-center">Quantity</TableHead>
-                        <TableHead className="text-right">Price</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {orderDetail.products.map((item, index) => (
-                        <TableRow key={index}>
-                          <TableCell>
-                            <div>
-                              <p className="font-medium">{item.product?.name || 'N/A'}</p>
-                              <p className="text-sm text-muted-foreground">{item.product?.category}</p>
-                            </div>
-                          </TableCell>
-                          <TableCell>{item.product?.code || 'N/A'}</TableCell>
-                          <TableCell className="text-center">{item.quantity}</TableCell>
-                          <TableCell className="text-right">{formatCurrency(item.price)}</TableCell>
-                          <TableCell className="text-right font-semibold">
-                            {formatCurrency(item.quantity * item.price)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                  
-                  <div className="border-t pt-4">
-                    <div className="flex justify-end">
-                      <div className="text-right">
-                        <p className="text-lg font-bold">
-                          Total Amount: {formatCurrency(orderDetail.totalAmount)}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Additional Details */}
-              {orderDetail.notes && (
-                <div className="space-y-2">
-                  <h3 className="font-semibold">Notes</h3>
-                  <p className="text-sm bg-gray-50 p-3 rounded">{orderDetail.notes}</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="text-center py-8 text-muted-foreground">
-              Failed to load order details
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {openId && <OrderDialog id={openId} onClose={() => setOpenId(null)} />}
     </div>
+  );
+}
+
+function OrderDialog({ id, onClose }) {
+  const { data: o, isLoading } = useQuery({ queryKey: ['sa-order', id], queryFn: () => apiRequest('GET', `/api/super-admin/orders/${id}`).then((r) => r?.data) });
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+        <DialogHeader><DialogTitle>{o ? (o.orderCode || o.orderNumber || 'Order') : 'Order'}</DialogTitle></DialogHeader>
+        {isLoading && <p className="text-sm text-slate-400">Loading…</p>}
+        {o && (
+          <div className="space-y-4 text-sm">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-1">
+                <p className="font-semibold text-slate-700">Order</p>
+                <p><span className="text-slate-500">Company:</span> {o.companyId?.name || o.companyId?.unitName || '–'}</p>
+                <p><span className="text-slate-500">Date:</span> {dateText(o.createdAt)}</p>
+                <p className="flex items-center gap-2"><span className="text-slate-500">Status:</span> <StatusChip status={o.status} /></p>
+                <p><span className="text-slate-500">Sales person:</span> {o.salesPerson?.fullName || o.salesPerson?.username || '–'}</p>
+              </div>
+              <div className="space-y-1">
+                <p className="font-semibold text-slate-700">Customer</p>
+                <p>{o.customer?.name || '–'}</p>
+                <p className="text-slate-500">{[o.customer?.contactPerson, o.customer?.mobile, o.customer?.email].filter(Boolean).join(' · ')}</p>
+                <p className="text-slate-500">{[o.customer?.address, o.customer?.city].filter(Boolean).join(', ')}</p>
+              </div>
+            </div>
+            {(o.products || []).length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr className="text-left text-xs uppercase text-slate-500"><th className="py-1.5">Product</th><th className="py-1.5">Code</th><th className="py-1.5 text-right">Qty</th><th className="py-1.5 text-right">Price</th><th className="py-1.5 text-right">Total</th></tr></thead>
+                  <tbody>
+                    {o.products.map((it, i) => (
+                      <tr key={i} className="border-t border-slate-100">
+                        <td className="py-1.5">{it.product?.name || it.name || '–'}</td><td className="py-1.5 text-xs">{it.product?.code || it.code || '–'}</td>
+                        <td className="py-1.5 text-right tabular-nums">{it.quantity}</td><td className="py-1.5 text-right tabular-nums">{rupees(it.price)}</td>
+                        <td className="py-1.5 text-right font-semibold tabular-nums">{rupees((it.quantity || 0) * (it.price || 0))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="text-right text-base font-bold">Total {rupees(o.totalAmount)}</p>
+            {o.notes && <p className="rounded bg-slate-50 p-2 text-slate-600">{o.notes}</p>}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

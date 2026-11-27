@@ -31,7 +31,7 @@ export default function GiveLoginModal({ isOpen, userId, name, currentEmail, onC
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("");
-  const [customRoles, setCustomRoles] = useState<{ _id: string; name: string; isBuiltIn: boolean }[]>([]);
+  const [customRoles, setCustomRoles] = useState<{ _id: string; name: string; isBuiltIn: boolean; baseRole?: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -57,19 +57,28 @@ export default function GiveLoginModal({ isOpen, userId, name, currentEmail, onC
     try {
       setSaving(true);
       setError("");
-      await axios.post(
+      // Feature 34: a custom role is sent as its base role + customRoleId; the server gives it the
+      // pages the role allows.
+      const custom = customRoles.find((r) => r.name === role && r.baseRole);
+      const res = await axios.post(
         `${API}/users/${userId}/give-login`,
         {
           email: email.trim(),
           password,
-          role,
-          ...(usesModulePermissionsGrid(role)
+          role: custom ? custom.baseRole : role,
+          ...(custom ? { customRoleId: custom._id } : {}),
+          ...(!custom && usesModulePermissionsGrid(role)
             ? { permissions: { role, canAccessAllUnits: false, modules: getDefaultModulesForRole(role) } }
             : {}),
         },
         { headers: { Authorization: `Bearer ${token}` } },
       );
-      toast({ type: "success", title: "Login Given", message: `${name} can now sign in with this email.` });
+      // Feature 31: a Head login from HR waits for the Company Admin.
+      if (res.data?.pendingApproval) {
+        toast({ type: "success", title: "Sent for approval", message: `${name} gets the login once the Company Admin approves the ${role} role.` });
+      } else {
+        toast({ type: "success", title: "Login Given", message: `${name} can now sign in with this email.` });
+      }
       onDone();
     } catch (err: any) {
       setError(err?.response?.data?.message || "Could not give this person a login.");
@@ -124,7 +133,9 @@ export default function GiveLoginModal({ isOpen, userId, name, currentEmail, onC
               {customRoles.length > 0 && (
                 <optgroup label="Custom Roles">
                   {customRoles.map((r) => (
-                    <option key={r._id} value={r.name}>{r.name}</option>
+                    <option key={r._id} value={r.name} disabled={!r.baseRole}>
+                      {r.name}{r.baseRole ? ` (${r.baseRole})` : " (the Company Admin must pick what it's based on)"}
+                    </option>
                   ))}
                 </optgroup>
               )}

@@ -27,10 +27,15 @@ import {
 
 export default function Dashboard() {
   const { user } = useAuth();
+  // Security fix (26 Nov 2026): someone with no pages (e.g. a custom role with nothing ticked)
+  // gets a plain welcome, not company numbers. The server refuses them the same way.
+  const isSuperAdmin = user?.role === "Super Admin" || user?.role === "Superadmin";
+  const holdsAPage = isSuperAdmin || user?.role === "Company Admin"
+    || (user?.permissions?.modules || []).some((m) => (m.features || []).some((f) => f?.view === true));
 
   const { data: metricsData, isLoading } = useQuery({
     queryKey: ["/api/dashboard/metrics"],
-    enabled: true,
+    enabled: holdsAPage,
   });
 
   const metrics = metricsData?.metrics || {};
@@ -44,6 +49,23 @@ export default function Dashboard() {
     return () => clearInterval(clockInterval);
   }, []);
 
+  if (!holdsAPage) {
+    return (
+      <div className="px-4 md:px-0">
+        <Card className="max-w-2xl">
+          <CardHeader>
+            <CardTitle className="text-2xl">Welcome, {user?.fullName || user?.username}</CardTitle>
+            <CardDescription>{user?.customRoleName || user?.role}</CardDescription>
+          </CardHeader>
+          <CardContent className="text-sm text-slate-600">
+            No pages are switched on for you yet. Ask HR or the Company Admin to give you your pages.
+            Your profile is in the menu.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 px-4 md:px-0">
       {/* Welcome Section - Full Width */}
@@ -56,7 +78,7 @@ export default function Dashboard() {
                 Welcome back, {user?.fullName || user?.username}!
               </CardTitle>
               <CardDescription className="text-blue-100 text-lg">
-                {user?.role} • {user?.unit || "System Access"}
+                {user?.customRoleName || user?.role} • {user?.unit || "System Access"}
               </CardDescription>
             </CardHeader>
             <CardContent>

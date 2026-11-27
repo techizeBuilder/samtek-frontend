@@ -14,6 +14,7 @@ import SeverityPicker from './SeverityPicker';
 import RejectionEvidence from './RejectionEvidence';
 import SerialPicker, { emptyPick } from '@/components/serials/SerialPicker';
 import { useConfirmWarnings } from '@/components/serials/useConfirmWarnings';
+import QcStepMedia from '@/components/stepMedia/QcStepMedia'; // feature 23
 
 // QC's review of a Sub Child Part order's own whole-batch QC steps (QC
 // multi-checkpoint redesign, slice 2, 2026-09-26) — direct sibling of
@@ -27,7 +28,7 @@ import { useConfirmWarnings } from '@/components/serials/useConfirmWarnings';
 // separately-recorded value and only lets QC add a second qcStatus verdict
 // on top; there's no such first layer here, QC fills status/actualValue/
 // remarks directly, one single fill — see QCFilledRowSchema).
-export default function SubChildPartBatchQCReview({ jobId, batchSteps, canEdit, onRefetch, inspector = '' }) {
+export default function SubChildPartBatchQCReview({ jobId, batchSteps, canEdit, onRefetch, inspector = '', orderRef = '' }) {
   const [reviewStep, setReviewStep] = useState(null);
   const [historyStep, setHistoryStep] = useState(null);
   if (!batchSteps?.length) return null;
@@ -90,6 +91,7 @@ export default function SubChildPartBatchQCReview({ jobId, batchSteps, canEdit, 
       {reviewStep && (
         <ReviewDialog
           jobId={jobId}
+          orderRef={orderRef}
           stepEntry={reviewStep}
           onOpenChange={(v) => !v && setReviewStep(null)}
           onDecided={() => { setReviewStep(null); onRefetch(); }}
@@ -97,7 +99,7 @@ export default function SubChildPartBatchQCReview({ jobId, batchSteps, canEdit, 
       )}
 
       {historyStep && (
-        <BatchStepHistoryDialog stepEntry={historyStep} onOpenChange={(v) => !v && setHistoryStep(null)} />
+        <BatchStepHistoryDialog stepEntry={historyStep} orderRef={orderRef} onOpenChange={(v) => !v && setHistoryStep(null)} />
       )}
     </Card>
   );
@@ -107,7 +109,7 @@ export default function SubChildPartBatchQCReview({ jobId, batchSteps, canEdit, 
 // see what was checked (and decided) in a prior round, not just the current
 // one. Purely additive: no mutation, no editing, nothing here changes what
 // ReviewDialog above does.
-function BatchStepHistoryDialog({ stepEntry, onOpenChange }) {
+function BatchStepHistoryDialog({ stepEntry, onOpenChange, orderRef = '' }) {
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
@@ -122,6 +124,7 @@ function BatchStepHistoryDialog({ stepEntry, onOpenChange }) {
                 {attempt.submittedBy && ` by ${attempt.submittedBy}`}
                 {attempt.submittedAt && `, ${new Date(attempt.submittedAt).toLocaleString()}`}
               </p>
+              <QcStepMedia orderRef={orderRef} unitNumber={1} category={stepEntry.category} stepName={stepEntry.stepName} attempt={attempt.attemptNumber} showEarlier={false} />
               {attempt.rows.length === 0 ? (
                 <p className="text-xs text-slate-400">No checks configured for this step.</p>
               ) : (
@@ -149,7 +152,7 @@ function BatchStepHistoryDialog({ stepEntry, onOpenChange }) {
   );
 }
 
-function ReviewDialog({ jobId, stepEntry, onOpenChange, onDecided }) {
+function ReviewDialog({ jobId, stepEntry, onOpenChange, onDecided, orderRef = '' }) {
   const attempt = stepEntry.attempts[stepEntry.attempts.length - 1];
   const [rows, setRows] = useState(attempt.rows.map(r => ({ ...r })));
   const [split, setSplit] = useState({ passedQty: String(attempt.qtySubmitted), reworkQty: '0', scrapQty: '0' });
@@ -205,6 +208,11 @@ function ReviewDialog({ jobId, stepEntry, onOpenChange, onDecided }) {
         <DialogHeader>
           <DialogTitle>Review — {stepEntry.category} › {stepEntry.stepName} ({attempt.qtySubmitted} submitted)</DialogTitle>
         </DialogHeader>
+
+        {/* Feature 23: what Production attached to this submission, and earlier steps' photos. */}
+        <div className="rounded-md border border-slate-100 p-2">
+          <QcStepMedia orderRef={orderRef} unitNumber={1} category={stepEntry.category} stepName={stepEntry.stepName} attempt={attempt.attemptNumber} />
+        </div>
 
         <div className="py-2 space-y-2">
           {rows.length === 0 ? (

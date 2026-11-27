@@ -43,7 +43,9 @@ export const MODULES = [
       { key: 'damages', label: 'Damages' },
       // Feature 12 (2026-11-14): the order tracker, view-only for Sales Head by default.
       { key: 'orderTracking', label: 'Order Tracking' },
-      { key: 'lms', label: 'LMS' }
+      { key: 'lms', label: 'LMS' },
+      // Feature 33 (2026-11-25): the switch for the Task Management page (feature 25).
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' },
     ]
   },
   {
@@ -59,7 +61,9 @@ export const MODULES = [
       { key: 'dispatchHistory', label: 'History' },
       { key: 'vendorPickups', label: 'Vendor Pickups' },
       { key: 'expenses', label: 'Expenses' },
-      { key: 'lms', label: 'LMS' }
+      { key: 'lms', label: 'LMS' },
+      // Feature 33 (2026-11-25): the switch for the Task Management page (feature 25).
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' },
     ]
   },
   {
@@ -72,7 +76,9 @@ export const MODULES = [
       { key: 'processQc', label: 'Process & QC' },
       { key: 'manpower', label: 'Manpower' },
       { key: 'expenses', label: 'Expenses' },
-      { key: 'lms', label: 'LMS' }
+      { key: 'lms', label: 'LMS' },
+      // Feature 33 (2026-11-25): the switch for the Task Management page (feature 25).
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' },
     ]
   },
   {
@@ -83,7 +89,9 @@ export const MODULES = [
       { key: 'packingSheet', label: 'Packing Sheet' },
       { key: 'packingHistory', label: 'History' },
       { key: 'expenses', label: 'Expenses' },
-      { key: 'lms', label: 'LMS' }
+      { key: 'lms', label: 'LMS' },
+      // Feature 33 (2026-11-25): the switch for the Task Management page (feature 25).
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' },
     ]
   },
   {
@@ -104,7 +112,9 @@ export const MODULES = [
       { key: 'interUnit', label: 'Inter-Unit' },
       { key: 'reports', label: 'Reports' },
       { key: 'settings', label: 'Settings' },
-      { key: 'lms', label: 'LMS' }
+      { key: 'lms', label: 'LMS' },
+      // Feature 33 (2026-11-25): the switch for the Task Management page (feature 25).
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' },
     ]
   },
   // Purchase separated from Accounts (2026-11-16, docs/purchase-separation/01-logic.md):
@@ -136,7 +146,7 @@ export const MODULES = [
       { key: 'departments', label: 'Departments' },
       { key: 'designations', label: 'Designations' },
       { key: 'rolePermissions', label: 'Roles & Permissions' },
-      { key: 'taskManagement', label: 'Task Management' }
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' }
     ]
   },
   {
@@ -167,7 +177,9 @@ export const MODULES = [
       { key: 'qcSubChildPart', label: 'Sub Child Part QC' },
       { key: 'documentation', label: 'Documentation' },
       { key: 'expenses', label: 'Expenses' },
-      { key: 'lms', label: 'LMS' }
+      { key: 'lms', label: 'LMS' },
+      // Feature 33 (2026-11-25): the switch for the Task Management page (feature 25).
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' },
     ]
   },
   {
@@ -208,7 +220,9 @@ export const MODULES = [
       { key: 'materialTransfers', label: 'Material Transfers' },
       { key: 'outsourceReceive', label: 'Outsource Receive' },
       { key: 'defectiveInventory', label: 'Defective Inventory' },
-      { key: 'lms', label: 'LMS' }
+      { key: 'lms', label: 'LMS' },
+      // Feature 33 (2026-11-25): the switch for the Task Management page (feature 25).
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' },
     ]
   },
   {
@@ -249,7 +263,9 @@ export const MODULES = [
       { key: 'qcJobs', label: 'QC Jobs' },
       { key: 'qcInspection', label: 'QC Inspection' },
       { key: 'qcInward', label: 'QC Inward' },
-      { key: 'lms', label: 'LMS' }
+      { key: 'lms', label: 'LMS' },
+      // Feature 33 (2026-11-25): the switch for the Task Management page (feature 25).
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' },
     ]
   }
 ];
@@ -316,6 +332,12 @@ export const HRMS_ROLE_FEATURES = {
     { key: 'trainingModules', label: 'Training Modules' },
     { key: 'questionBank', label: 'Question Bank' },
     { key: 'manpowerScore', label: 'Employee Performance' },
+    { key: 'kra', label: 'KRA' }, // feature 25 (2026-11-23)
+    // Security re-check M5 (27 Nov 2026): these pages had no switch. Same list on the server
+    // (services/hrPermissionBackfill.js HR_ADMIN_FEATURES); existing HR got them fully on, once.
+    { key: 'holidays', label: 'Holidays' },
+    { key: 'hrPolicy', label: 'HR Policy (and attendance policy)' },
+    { key: 'hrExpenses', label: 'HR Expenses' },
   ],
   Manager: [
     { key: 'teamMembers', label: 'Team Members' },
@@ -327,26 +349,93 @@ export const HRMS_ROLE_FEATURES = {
     { key: 'travelRequests', label: 'Travel Requests' },
     { key: 'profileRequests', label: 'Profile Update Requests' },
     { key: 'interviewFeedback', label: 'Interview Feedback' },
+    { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' }, // feature 33
   ],
 };
 
 // A Manager runs a team, not the company, so they don't get the shared HR list.
 const ROLES_WITHOUT_SHARED_HRMS = ['Manager'];
 
+const TASK_MANAGEMENT_LABEL = 'Task Management (give and review KRA tasks)';
+
+// ── Feature 34 (26 Nov 2026): custom roles ───────────────────────────────────────────────
+// A custom role is a cut-down version of one built-in role (its base role): the person's real role
+// is the base role; their switches never go beyond the custom role's `allowed` list (the server
+// trims too: server/services/access/customRoles.js, which has the same base-role list).
+export const CUSTOM_BASE_ROLES = [
+  'Sales Head', 'Production Head', 'Dispatch Head', 'Accounts Head', 'Research & Development Head',
+  'Complaint Management Head', 'Store Head', 'QC Head', 'Marketing Head',
+  'Sales Employee', 'Production Employee', 'Dispatch Employee', 'Account Employee', 'Research Development Employee',
+  'Complaint Management Employee', 'Store Employee', 'QC Employee', 'Marketing Employee',
+  'Manager', 'Employee',
+];
+export const isHeadBaseRole = (role) => /Head$/.test(role || '');
+/** The role a person shows as: their custom role's name, else their role. */
+export const roleName = (u) => (u && (u.customRoleName || u.role)) || '';
+
+// Who uses the Task Management page (giving and reviewing tasks); the same roles the
+// Sidebar shows it to. Everyone else only has My tasks, which needs no switch (26 Nov 2026).
+export const givesTasks = (role) =>
+  /Head/.test(role || '') || ['Manager', 'HR-Admin', 'Company Admin', 'Superadmin'].includes(role);
+
+// 26 Nov 2026: what a role may hold of ANOTHER department's module. Store reads R&D's machines (Product
+// Master) and sub child parts (BOM Management), view only; the R&D routes check only the switch, so
+// anything more would be real R&D powers. The server holds the same list (services/access/roleLimits.js).
+export const ROLE_LIMITS = {
+  'Store Head': { rnd: { productMaster: ['view'], bomManagement: ['view'] } },
+  'Store Employee': { rnd: { productMaster: ['view'], bomManagement: ['view'] } },
+};
+
 // The modules, and each module's features, that can be granted to this role.
+// An employee role doesn't list the Task Management switch: it would do nothing for them.
+// A limited module (ROLE_LIMITS) lists only its pages, each with `allow` (the actions that may be ticked).
 export const modulesForRole = (role) => MODULES
   .filter((m) => (ROLE_MODULE_MAP[role] || []).includes(m.name))
   .map((m) => {
     if (m.name !== 'hrms' || !HRMS_ROLE_FEATURES[role]) return m;
     const shared = ROLES_WITHOUT_SHARED_HRMS.includes(role) ? [] : m.features;
     return { ...m, features: [...shared, ...HRMS_ROLE_FEATURES[role]] };
+  })
+  .map((m) => (givesTasks(role) ? m : { ...m, features: m.features.filter((f) => f.key !== 'taskManagement') }))
+  .map((m) => {
+    const limit = ROLE_LIMITS[role]?.[m.name];
+    if (!limit) return m;
+    return {
+      ...m,
+      features: m.features.filter((f) => limit[f.key])
+        .map((f) => ({ ...f, allow: Object.fromEntries(PERMISSION_ACTIONS.map((a) => [a, limit[f.key].includes(a)])) })),
+    };
   });
+
+/**
+ * Feature 34: the grid for someone on a custom role: its base role's modules and pages, only those the
+ * custom role allows, each feature carrying `allow` (which of view / add / edit / delete may be ticked).
+ */
+export const modulesForCustomRole = (customRole) => {
+  if (!customRole?.baseRole) return [];
+  const allow = new Map((customRole.allowed || []).map((m) => [m.name, new Map((m.features || []).map((f) => [f.key, f]))]));
+  return modulesForRole(customRole.baseRole)
+    .map((m) => ({
+      ...m,
+      features: m.features.filter((f) => allow.get(m.name)?.has(f.key)).map((f) => {
+        const a = allow.get(m.name).get(f.key);
+        // Within the base role's own limit too (e.g. Store's R&D views).
+        return { ...f, allow: Object.fromEntries(PERMISSION_ACTIONS.map((x) => [x, !!a[x] && (!f.allow || !!f.allow[x])])) };
+      }),
+    }))
+    .filter((m) => m.features.length);
+};
+/** Feature 34: a new person on the custom role starts with everything it allows. */
+export const customRoleDefaults = (customRole) => modulesForCustomRole(customRole).map((m) => ({
+  name: m.name, dashboard: true,
+  features: m.features.map((f) => ({ key: f.key, label: f.label, view: !!f.allow.view, add: !!f.allow.add, edit: !!f.allow.edit, delete: !!f.allow.delete })),
+}));
 
 /**
  * Sensible default (view/add/edit/delete) permission set for a role, seeded
  * as soon as that role is selected in a create/edit form.
  */
-export const getDefaultModulesForRole = (role) => {
+const roleDefaultModules = (role) => {
   // Helper function to create feature with permissions and label
   const createFeaturePermissions = (moduleName, featureKey, permissions) => ({
     key: featureKey,
@@ -706,4 +795,22 @@ export const getDefaultModulesForRole = (role) => {
     default:
       return [];
   }
+};
+
+/**
+ * The role's defaults, with the Task Management switch settled (26 Nov 2026, feature 33):
+ * - a role that gives tasks gets it with all four ticks on its main module, also where the
+ *   list above is hand-written without it (Production, Sales, Packing, QC, Store Heads)
+ * - an employee role never gets it: the page is only for those who give tasks
+ */
+export const getDefaultModulesForRole = (role) => {
+  const modules = roleDefaultModules(role);
+  if (!givesTasks(role)) {
+    return modules.map((m) => ({ ...m, features: (m.features || []).filter((f) => f.key !== 'taskManagement') }));
+  }
+  const main = modules.find((m) => MODULES.find((x) => x.name === m.name)?.features.some((f) => f.key === 'taskManagement'));
+  if (main && !main.features.some((f) => f.key === 'taskManagement')) {
+    main.features = [...main.features, { key: 'taskManagement', label: TASK_MANAGEMENT_LABEL, view: true, add: true, edit: true, delete: true }];
+  }
+  return modules;
 };

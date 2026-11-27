@@ -26,13 +26,14 @@ const superAdminMenuItems = [
   // { label: 'Inventory', path: '/super-admin/inventory', icon: Package, module: 'inventory' },
   { label: 'Customers', path: '/super-admin/customers', icon: Users, module: 'customers' },
   { label: 'Companies', path: '/super-admin/companies', icon: Building2, module: 'companies' },
-  { label: 'Role & Permissions', path: '/role-permission-management', icon: Shield, module: 'permissions' },
+  // Feature 27 (24 Nov 2026): Role & Permissions removed from the Super Admin (the client's ask);
+  // each company's Company Admin sets their people's permissions on their own page.
   { label: 'Settings', path: '/admin/settings', icon: Settings, module: 'settings' },
 ];
 
 const productionMenuItems = [
   { label: 'Dashboard', path: '/production/dashboard', icon: Factory, module: 'production' },
-  { label: 'Task Management', path: '/production/task-management', icon: CheckSquare, module: 'production' },
+  { label: 'Task Management', path: '/production/task-management', icon: CheckSquare, module: 'production', feature: 'taskManagement' },
   { label: 'My Task', path: '/production/my-task', icon: CheckSquare, module: 'production' },
   { label: 'Orders', path: '/production/orders', icon: ClipboardList, module: 'production', feature: 'orders' },
   { label: 'Repair Production', path: '/production/repair', icon: ShieldAlert, module: 'production', feature: 'repairProduction' },
@@ -60,7 +61,7 @@ const productionMenuItems = [
 
 const packingMenuItems = [
   { label: 'Dashboard', path: '/packing-dashboard', icon: LayoutDashboard, module: 'packing', feature: 'dashboard' },
-  { label: 'Task Management', path: '/packing/task-management', icon: CheckSquare, module: 'packing' },
+  { label: 'Task Management', path: '/packing/task-management', icon: CheckSquare, module: 'packing', feature: 'taskManagement' },
   { label: 'My Task', path: '/packing/my-task', icon: CheckSquare, module: 'packing' },
   { label: 'Packing Sheet', path: '/packing/packing-sheet', icon: FileText, module: 'packing', feature: 'packingSheet' },
   { label: 'Packing History', path: '/packing/history', icon: BarChart, module: 'packing', feature: 'packingHistory' },
@@ -87,7 +88,7 @@ const packingMenuItems = [
 // role above.
 const packagingDispatchMenuItems = [
   { label: 'Dashboard', path: '/packaging-dispatch/dashboard', icon: LayoutDashboard, module: 'dispatches' },
-  { label: 'Task Management', path: '/dispatch/task-management', icon: CheckSquare, module: 'dispatches' },
+  { label: 'Task Management', path: '/dispatch/task-management', icon: CheckSquare, module: 'dispatches', feature: 'taskManagement' },
   { label: 'My Task', path: '/dispatch/my-task', icon: CheckSquare, module: 'dispatches' },
   { label: 'Packaging Queue', path: '/packaging/queue', icon: Package, module: 'dispatches', feature: 'packagingQueue' },
   { label: 'Packaging Jobs', path: '/packaging/jobs', icon: ClipboardList, module: 'dispatches', feature: 'packagingJobs' },
@@ -130,7 +131,7 @@ const salesMenuItems = [
   { label: 'Damages', path: '/sales/damages', icon: AlertTriangle, module: 'sales', feature: 'damages' },
   { label: 'Customers', path: '/customers', icon: Users, module: 'customers' },
   { label: 'Marketing Content', path: '/sales/marketing-content', icon: Megaphone, module: 'marketing' },
-  { label: 'Task Management', path: '/sales/task-management', icon: CheckSquare, module: 'sales' },
+  { label: 'Task Management', path: '/sales/task-management', icon: CheckSquare, module: 'sales', feature: 'taskManagement' },
   { label: 'My Task', path: '/sales/my-task', icon: CheckSquare, module: 'sales' },
   {
     label: 'Training Management',
@@ -152,7 +153,7 @@ const accountsMenuItems = [
   { label: 'Dashboard', path: '/accounts-dashboard', icon: LayoutDashboard, module: 'accounts', feature: 'dashboard' },
   // feature 'sales' (2026-11-16): a purchaser-only user (Purchase separated from Accounts) doesn't see it.
   { label: 'Payment Verifications', path: '/accounts/payment-verifications', icon: CheckCircle, module: 'accounts', feature: 'sales' },
-  { label: 'Task Management', path: '/accounts/task-management', icon: CheckSquare, module: 'accounts' },
+  { label: 'Task Management', path: '/accounts/task-management', icon: CheckSquare, module: 'accounts', feature: 'taskManagement' },
   { label: 'My Task', path: '/accounts/my-task', icon: CheckSquare, module: 'accounts' },
   {
     label: 'Sales',
@@ -283,6 +284,8 @@ const hrAdminMenuItems = [
   },
   // Feature 10 (2026-11-13): every department's performance scores + incentives.
   { label: 'Employee Performance', path: '/hrms/SuperAdmin/manpower-score', icon: Award, module: 'hrms', feature: 'manpowerScore' },
+  // Feature 25 (2026-11-23): each role's Key Result Areas; every task falls under them.
+  { label: 'KRA', path: '/hrms/SuperAdmin/kra', icon: Target, module: 'hrms', feature: 'kra' },
   {
     label: 'Recruitment',
     path: '/hrms/SuperAdmin/recruitment',
@@ -294,10 +297,12 @@ const hrAdminMenuItems = [
       { label: 'Interview Pipeline', path: '/hrms/SuperAdmin/recruitment/pipeline', feature: 'interviewPipeline' }
     ]
   },
-  { label: 'Holidays', path: '/hrms/SuperAdmin/holidays', icon: Calendar, module: 'hrms' },
-  { label: 'HR Policy', path: '/hrms/SuperAdmin/hr-policy', icon: Shield, module: 'hrms' },
-  { label: 'Expenses', path: '/hrms/SuperAdmin/expenses', icon: Receipt, module: 'hrms' },
-  { label: 'Task Management', path: '/hrms/SuperAdmin/task-management', icon: CheckSquare, module: 'hrms' },
+  { label: 'Holidays', path: '/hrms/SuperAdmin/holidays', icon: Calendar, module: 'hrms', feature: 'holidays' }, // security re-check M5 (27 Nov 2026)
+  { label: 'HR Policy', path: '/hrms/SuperAdmin/hr-policy', icon: Shield, module: 'hrms', feature: 'hrPolicy' },
+  { label: 'Expenses', path: '/hrms/SuperAdmin/expenses', icon: Receipt, module: 'hrms', feature: 'hrExpenses' },
+  { label: 'Task Management', path: '/hrms/SuperAdmin/task-management', icon: CheckSquare, module: 'hrms', feature: 'taskManagement' },
+  // 26 Nov 2026: HR's own tasks, Today and My KRA (no switch, like every role's My Task).
+  { label: 'My Task', path: '/hrms/SuperAdmin/my-task', icon: CheckSquare, module: 'hrms' },
   {
     label: 'Training Management',
     path: '/lms',
@@ -314,7 +319,7 @@ const hrAdminMenuItems = [
 
 const managerMenuItems = [
   { label: 'Dashboard', path: '/hrms/Manager/dashboard', icon: LayoutDashboard, module: 'hrms' },
-  { label: 'Task Management', path: '/hrms/Manager/task-management', icon: CheckSquare, module: 'hrms' },
+  { label: 'Task Management', path: '/hrms/Manager/task-management', icon: CheckSquare, module: 'hrms', feature: 'taskManagement' },
   { label: 'My Task', path: '/hrms/Manager/my-task', icon: CheckSquare, module: 'hrms' },
   {
     label: 'Team',
@@ -446,6 +451,8 @@ const companyAdminMenuItems = [
   { label: 'Designations', path: '/hrms/CompanyAdmin/designations', icon: Briefcase, module: 'hrms', feature: 'designations' },
   { label: 'Roles & Permissions', path: '/hrms/CompanyAdmin/user-management', icon: Shield, module: 'hrms', feature: 'rolePermissions' },
   { label: 'Task Management', path: '/hrms/CompanyAdmin/task-management', icon: CheckSquare, module: 'hrms', feature: 'taskManagement' },
+  // 26 Nov 2026: the Company Admin's own tasks, Today and My KRA (no switch).
+  { label: 'My Task', path: '/hrms/CompanyAdmin/my-task', icon: CheckSquare, module: 'hrms' },
   // No `feature` key on purpose — a freshly-created Company Admin's seeded
   // permissions (companyController.js createCompany) only grant the bare
   // 'hrms' module with an empty features list, so any feature-gated item
@@ -463,6 +470,9 @@ const companyAdminMenuItems = [
   // Delivery estimate (2026-11-18): the buffer, packing/dispatch and travel days for Sales' estimate.
   { label: 'Delivery Settings', path: '/hrms/CompanyAdmin/delivery-settings', icon: Truck, module: 'hrms' },
   { label: 'Standard Hours', path: '/hrms/CompanyAdmin/standard-hours', icon: Timer, module: 'hrms' }, // feature 19
+  { label: 'Photos & Videos', path: '/hrms/CompanyAdmin/step-media', icon: Image, module: 'hrms' }, // feature 23
+  { label: 'KRA', path: '/hrms/CompanyAdmin/kra', icon: Target, module: 'hrms' }, // feature 25
+  { label: 'Company Settings', path: '/hrms/CompanyAdmin/company-settings', icon: Settings, module: 'hrms' }, // feature 28: packing checklist, employee documents, custom roles
   { label: 'Lead & Quotation Settings', path: '/hrms/CompanyAdmin/lead-settings', icon: ClipboardList, module: 'hrms' },
   // procurement-v2 (2026-10-08): every Purchase/Vendor approval the client's
   // blueprint gives to Purchase Head / Manager / Management is the Company
@@ -519,7 +529,7 @@ const rdMenuItems = [
       { label: 'Question Bank', path: '/lms/question-bank', feature: 'questionBank' },
     ]
   },
-  { label: 'Task Management', path: '/r&d/task-management', icon: CheckSquare, module: 'rnd' },
+  { label: 'Task Management', path: '/r&d/task-management', icon: CheckSquare, module: 'rnd', feature: 'taskManagement' },
   { label: 'My Task', path: '/r&d/my-task', icon: CheckSquare, module: 'rnd' },
   { label: 'Training', path: '/lms/training', icon: Pen, module: 'rnd', feature: 'traineeDashboard' },
   { label: 'Sales Item Request', path: '/r&d/sales-item-requests', icon: PackagePlus, module: 'rnd' },
@@ -580,7 +590,7 @@ const storeMenuItems = [
   { label: 'Reservations', path: '/store/reservations', icon: Lock, module: 'Store', feature: 'inventory' },
   { label: 'Label carriers', path: '/store/label-carriers', icon: Tag, module: 'Store', feature: 'inventory' },
   { label: 'Defective Inventory', path: '/store/defective-inventory', icon: AlertTriangle, module: 'Store', feature: 'defectiveInventory' },
-  { label: 'Task Management', path: '/store/task-management', icon: CheckSquare, module: 'store' },
+  { label: 'Task Management', path: '/store/task-management', icon: CheckSquare, module: 'store', feature: 'taskManagement' },
   { label: 'My Task', path: '/store/my-task', icon: CheckSquare, module: 'store' },
   {
     label: 'Training Management',
@@ -603,7 +613,7 @@ const qcMenuItems = [
   { label: 'All QC Jobs', path: '/qc/jobs', icon: ShieldAlert, module: 'quality-control', feature: 'qcJobs' },
   { label: 'Pending Inspection', path: '/qc/jobs?status=Pending', icon: Clock, module: 'quality-control', feature: 'qcJobs' },
   { label: 'In Progress', path: '/qc/jobs?status=In Progress', icon: AlertTriangle, module: 'quality-control', feature: 'qcJobs' },
-  { label: 'Task Management', path: '/qc/task-management', icon: CheckSquare, module: 'quality-control' },
+  { label: 'Task Management', path: '/qc/task-management', icon: CheckSquare, module: 'quality-control', feature: 'taskManagement' },
   { label: 'My Task', path: '/qc/my-task', icon: CheckSquare, module: 'quality-control' },
   {
     label: 'Training Management',

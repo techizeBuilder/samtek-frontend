@@ -1,10 +1,21 @@
 import { useAuth } from './useAuth';
 
+// Feature 27 (24 Nov 2026): the Company Admin's own admin pages, theirs by role (same list as the
+// server's services/access/companyAccess.js CA_HRMS_FEATURES).
+export const CA_HRMS_FEATURES = ['dashboard', 'employeeManagement', 'myCompany', 'pricingValue', 'operatingUnits', 'departments', 'designations', 'rolePermissions', 'taskManagement'];
+// Feature 29 (24 Nov 2026): Designations are HR's; the Company Admin sees the list only (the page
+// asks the server whether the no-HR-Admin fallback applies).
+const CA_VIEW_ONLY = ['designations'];
+const isCompanyAdminPage = (user, moduleName, featureKey, action = 'view') => user?.role === 'Company Admin'
+  && String(moduleName || '').toLowerCase() === 'hrms' && CA_HRMS_FEATURES.includes(featureKey)
+  && (!CA_VIEW_ONLY.includes(featureKey) || action === 'view');
+
 export const usePermissions = () => {
   const { user } = useAuth();
 
   // Check if user has access to a specific module
   const hasModuleAccess = (moduleName) => {
+    if (user?.role === 'Company Admin' && String(moduleName || '').toLowerCase() === 'hrms') return true; // feature 27
     if (!user || !user.permissions) return false;
     
     // Super Admin has access to everything (both variants)
@@ -62,8 +73,11 @@ export const usePermissions = () => {
     return false;
   };  // Check if user has specific feature access with action
   const directFeatureAccess = (moduleName, featureKey, action = 'view') => {
-    if (!user || !user.permissions) return false;
-    
+    if (!user) return false;
+    // Feature 27 (24 Nov 2026): a Company Admin's own admin pages work by role (the server agrees).
+    if (isCompanyAdminPage(user, moduleName, featureKey, action)) return true;
+    if (!user.permissions) return false;
+
     // Super Admin has access to everything (both variants)
     if (user.role === 'Superadmin' || user.role === 'Super Admin') return true;
     

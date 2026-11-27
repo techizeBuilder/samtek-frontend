@@ -11,6 +11,7 @@ import ListPager from '@/components/ListPager';
 import { ScoreValue, num, hoursText, dateText, timingTone, monthName, shortMonth, resultPeriod, IncentiveStatus, rupees, gradeTone, NoteStatus, noteTitle } from './ScoreParts';
 import ScoreBreakdown from './ScoreBreakdown';
 import { openNoteFile } from './ConductNoteDialog';
+import KraScoreBox from '@/components/kraTasks/KraScoreBox'; // feature 25: KRA tasks in the work parts
 
 export default function PersonScoreDialog({ url, notesBase = null, onClose, actions = null, refreshKey = 0 }) {
   const [data, setData] = useState(null);
@@ -64,6 +65,8 @@ export default function PersonScoreDialog({ url, notesBase = null, onClose, acti
             </div>
 
             <ScoreBreakdown parts={data.parts} groups={data.groups} />
+
+            <KraScoreBox kra={data.kra} />
 
             {(data.unfinished || []).length > 0 && (
               <div className="rounded-lg border border-amber-100 bg-amber-50/50 p-2 text-xs">

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useSettings } from '@/hooks/useSettings';
+import { useQuery } from '@tanstack/react-query';
+import { apiRequest } from '@/lib/queryClient';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -27,8 +29,18 @@ import {
 
 export default function NavBar({ onSidebarToggle }) {
   const { user, logout } = useAuth();
-  const { companyLogo, companyName } = useSettings();
   const [location] = useLocation();
+  // Feature 28 fix (26 Nov 2026): the Super Admin sees Platform Branding's name; everyone else
+  // their own company's name (My Company). The company query is the Sidebar's, so it's shared.
+  const isSuperAdmin = user?.role === 'Super Admin' || user?.role === 'Superadmin';
+  const { companyName: platformName } = useSettings();
+  const { data: myCompany } = useQuery({
+    queryKey: ['sidebar-my-company', user?.companyId],
+    queryFn: () => apiRequest('GET', `/api/super-admin/companies/${user.companyId}`),
+    enabled: !isSuperAdmin && !!user?.companyId,
+    staleTime: 1000 * 60 * 10,
+  });
+  const barName = isSuperAdmin ? platformName : (myCompany?.company?.name || 'Samtek Machinery');
 
   const getProfileImageUrl = (profilePicture) => {
     if (!profilePicture) return null;
@@ -50,35 +62,10 @@ export default function NavBar({ onSidebarToggle }) {
             <Menu className="h-5 w-5" />
           </Button>
           
+          {/* Feature 28 fix (26 Nov 2026): the name only; the one logo is the Sidebar's, top left. */}
           <div className="hidden md:flex items-center gap-3">
-            {companyLogo ? (
-              <div className="w-8 h-8 rounded-lg overflow-hidden border border-slate-200">
-                <img 
-                  src={companyLogo} 
-                  alt="Company Logo" 
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    console.log('Logo load error:', e);
-                    e.target.style.display = 'none';
-                    e.target.parentElement.innerHTML = `
-                      <div class="w-full h-full bg-blue-100 rounded-lg flex items-center justify-center">
-                        <svg class="w-4 h-4 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M12 2L2 7L12 12L22 7L12 2Z"></path>
-                          <path d="M2 17L12 22L22 17"></path>
-                          <path d="M2 12L12 17L22 12"></path>
-                        </svg>
-                      </div>
-                    `;
-                  }}
-                />
-              </div>
-            ) : (
-              <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                <Building className="w-4 h-4 text-blue-600" />
-              </div>
-            )}
             <h1 className="text-lg font-medium text-slate-900">
-              Samtek Machinery
+              {barName}
             </h1>
           </div>
         </div>

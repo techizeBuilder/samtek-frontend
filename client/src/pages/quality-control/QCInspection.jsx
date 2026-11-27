@@ -537,12 +537,12 @@ export default function QCInspection() {
           Approval directly unlocks that unit's own Painting step in
           Production. unitStepsDynamic (Stage C, 2026-09-28 — was Child-
           Part-only childPartDynamic) covers a dynamic Machine order too now. */}
-      <ChildPartUnitQCReview jobId={id} unitChecks={job.unitChecks} canEdit={canEdit} onRefetch={refetch} singleStage={job.source !== 'ChildPartProduction'} stepped={!!job.unitStepsDynamic} inspector={job.inspector} />
+      <ChildPartUnitQCReview jobId={id} unitChecks={job.unitChecks} canEdit={canEdit} onRefetch={refetch} singleStage={job.source !== 'ChildPartProduction'} stepped={!!job.unitStepsDynamic} inspector={job.inspector} orderRef={job.sourceRefId} />
 
       {/* Sub Child Part's own whole-batch QC steps (slice 2, 2026-09-26) —
           renders nothing otherwise, see SubChildPartBatchQCReview's own
           comment. */}
-      <SubChildPartBatchQCReview jobId={id} batchSteps={job.batchSteps} canEdit={canEdit} onRefetch={refetch} inspector={job.inspector} />
+      <SubChildPartBatchQCReview jobId={id} batchSteps={job.batchSteps} canEdit={canEdit} onRefetch={refetch} inspector={job.inspector} orderRef={job.sourceRefId} />
 
       {/* One-checklist jobs (2026-10-30): one step row like the production
           steps — status, who / when, Review, History. Meaningless for a

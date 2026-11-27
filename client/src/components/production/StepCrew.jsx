@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Users, X, Search, Clock, UserPlus, AlertTriangle, Flag } from 'lucide-react';
 import WhenPicker, { nowWhen, whenToIso, whenProblem } from './WhenPicker';
 import StandardExplain from '@/components/standards/StandardExplain';
+import StepMediaLine from '@/components/stepMedia/StepMediaLine'; // feature 23
 
 const base = (orderId, stepIndex) => `/api/production-mfg/orders/${orderId}/processes/${stepIndex}`;
 const fmtH = (h) => (h == null ? '–' : `${Math.round(h * 10) / 10} h`);
@@ -43,8 +44,23 @@ const chipTitle = (c, step) => [
  * who was put on (when, by whom), plan changes, the start, people joining and taken off,
  * the finish with each person's hours.
  */
-export function stepEvents({ step, crew = [], history = [], planChanges = [], hours }) {
+export function stepEvents({ step, crew = [], history = [], planChanges = [], hours, media }) {
   const ev = [];
+  // Feature 23: photos / video attached (grouped by who and the minute), and the Company Admin's removals.
+  const groups = new Map();
+  for (const m of media?.items || []) {
+    const add = (key, at, base) => {
+      const g = groups.get(key) || { ...base, at, photos: 0, videos: 0 };
+      g[m.kind === 'video' ? 'videos' : 'photos'] += 1;
+      groups.set(key, g);
+    };
+    add(`a|${m.uploadedByName}|${String(m.uploadedAt).slice(0, 16)}`, m.uploadedAt, { what: 'attached', by: m.uploadedByName, attempt: m.attempt });
+    if (m.deletedAt) add(`r|${m.deletedByName}|${String(m.deletedAt).slice(0, 10)}`, m.deletedAt, { what: 'removed', by: m.deletedByName });
+  }
+  for (const g of groups.values()) {
+    const what = [g.photos && `${g.photos} photo${g.photos === 1 ? '' : 's'}`, g.videos && `${g.videos} video${g.videos === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
+    ev.push({ at: g.at, rank: 4.5, text: `${what} ${g.what}${g.by ? ` by ${g.by}` : ''}`, tags: g.what === 'removed' ? ['to save space'] : g.attempt ? [`QC submission ${g.attempt}`] : [] });
+  }
   const started = step.startedAt ? new Date(step.startedAt) : null;
   const finishedAt = step.completedAt && ['QC Pending', 'Completed'].includes(step.status) ? new Date(step.completedAt) : null;
   const all = [...crew, ...history];
@@ -324,6 +340,7 @@ export function StepCrewPanel({ orderId, stepIndex, unit, canEdit, teams = [], o
         </p>
       )}
       <FlagLine flag={flag} />
+      {step.type === 'In-House' && <StepMediaLine orderId={orderId} stepIndex={stepIndex} unit={unit} stepName={step.name} media={data.media} canEdit={canEdit} />}
       {histOpen && <StepHistoryDialog data={data} unit={unit} onClose={() => setHistOpen(false)} />}
       {flagOpen && (
         <FlagDialog orderId={orderId} stepIndex={stepIndex} unit={unit} stepName={step.name}

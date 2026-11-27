@@ -246,8 +246,10 @@ export function ProductionProvider({ children }) {
   const startProcess = useCallback((orderId, stepName, unitNumber = 1, startedAt = null) =>
     startProcessMutation.mutate({ orderId, stepIndex: stepIndex(orderId, stepName), unitNumber, startedAt }), [orders]);
 
+  // Resolves with the server's reply, or null when it failed (the mutation's own toast shows
+  // why) — feature 23 uploads the finish's photos only after a success.
   const markProcessComplete = useCallback((orderId, stepName, unitNumber = 1, cost = null) =>
-    markProcessCompleteMutation.mutate({ orderId, stepIndex: stepIndex(orderId, stepName), unitNumber, cost }), [orders]);
+    markProcessCompleteMutation.mutateAsync({ orderId, stepIndex: stepIndex(orderId, stepName), unitNumber, cost }).catch(() => null), [orders]);
 
   // Stage 6 (2026-11-12): only the expense — the cost is labour, worked out.
   const approveQC = useCallback((orderId, stepName, qcBy, unitNumber = 1, productionExpense) =>

@@ -10,12 +10,15 @@ import { useToast } from "@/hooks/use-toast";
 import { toast } from "../Alert/Toast";
 import { Eye, EyeOff, Upload, Download, X, FileText, AlertCircle, CheckCircle2, Camera, User, Shield, Wrench } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { modulesForRole, PERMISSION_ACTIONS, getDefaultModulesForRole } from "@/lib/roleModulesConfig";
-import { HRMS_ROLES, DEPARTMENT_HEAD_ROLES, roleValue, roleLabel, usesModulePermissionsGrid } from "./loginRoles";
+import { modulesForRole, PERMISSION_ACTIONS, getDefaultModulesForRole, modulesForCustomRole, customRoleDefaults, isHeadBaseRole } from "@/lib/roleModulesConfig";
+import BulkImportDialog from "@/components/inventory/BulkImportDialog";
+import { HRMS_ROLES, DEPARTMENT_HEAD_ROLES, COMPANY_ADMIN_ROLES, MANAGER_OPTIONAL_ROLES, roleValue, roleLabel, usesModulePermissionsGrid } from "./loginRoles";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
-export default function AddUser() {
+// Feature 30 (24 Nov 2026): the Company Admin adds users with this same form (forCompanyAdmin):
+// always with a login, admin and Head roles only, no Bulk Import, back to Roles & Permissions.
+export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?: boolean } = {}) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const token = localStorage.getItem("token");
@@ -27,7 +30,7 @@ export default function AddUser() {
   // No login (2026-11-06): the same details, no password or role, email optional,
   // and Aadhaar required, because they can't upload it themselves. Nothing is picked
   // at first: a login is real access, so it must be chosen, never fallen into.
-  const [hasLogin, setHasLogin] = useState<boolean | null>(null);
+  const [hasLogin, setHasLogin] = useState<boolean | null>(forCompanyAdmin ? true : null);
   const [docFiles, setDocFiles] = useState<Record<string, File>>({});
   const [docTypes, setDocTypes] = useState<{ key: string; label: string }[]>([{ key: "AADHAAR", label: "Aadhaar Card" }]);
   useEffect(() => {
@@ -88,7 +91,7 @@ export default function AddUser() {
   const [managers, setManagers] = useState<any[]>([]);
   // Custom roles added via Admin Settings > HRMS Setting > Role Setting —
   // labels only, shown alongside the built-in roles below.
-  const [customRoles, setCustomRoles] = useState<{ _id: string; name: string; isBuiltIn: boolean }[]>([]);
+  const [customRoles, setCustomRoles] = useState<{ _id: string; name: string; isBuiltIn: boolean; baseRole?: string; allowed?: any[]; needsApproval?: boolean }[]>([]);
   const [employeeIdPreview, setEmployeeIdPreview] = useState<string>("");
 
   const [errors, setErrors] = useState<any>({});
@@ -182,23 +185,53 @@ export default function AddUser() {
     setFormData(prev => ({ ...prev, designationId: "" }));
   }, [formData.departmentId]);
 
+  // Feature 30: on the Company Admin's form an HR Admin gets the grid too (HR's pages ticked).
+  // A Company Admin never does: their pages come with the role, and the server gives them.
+  const showsGrid = (role: string) =>
+    usesModulePermissionsGrid(role) || (forCompanyAdmin && role === "HR-Admin");
+  // Feature 34 (26 Nov 2026): a custom role is a cut-down version of one built-in role. The Role box
+  // keeps its name; the rules (IVR, technician, manager) follow its base role, and the grid shows
+  // only what it allows. Saved as the base role + customRoleId.
+  const selectedCustom = customRoles.find((r) => r.name === formData.role && r.baseRole) || null;
+  const rr = selectedCustom?.baseRole || formData.role;
+  const gridShown = !!selectedCustom || showsGrid(formData.role);
+  const managerOptional = forCompanyAdmin
+    ? MANAGER_OPTIONAL_ROLES.includes(rr)
+    : rr === "Manager";
+
+  // The Company Admin adds people to their own company only: pick it for them.
+  useEffect(() => {
+    if (forCompanyAdmin && companies.length === 1 && !formData.companyId) {
+      setFormData((prev) => ({ ...prev, companyId: companies[0]._id }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forCompanyAdmin, companies]);
+
   // Any role with a real ERP/HRMS module (Head or Employee tier) seeds
   // sensible default Module Permissions as soon as it's picked, same as
   // Company Admin's "Roles & Permissions" page does.
+  // Feature 34: a custom role starts with everything it allows.
   useEffect(() => {
-    if (usesModulePermissionsGrid(formData.role)) {
+    if (selectedCustom) {
+      setHeadPermissionModules(customRoleDefaults(selectedCustom));
+    } else if (showsGrid(formData.role)) {
       setHeadPermissionModules(getDefaultModulesForRole(formData.role));
     } else {
       setHeadPermissionModules([]);
     }
-  }, [formData.role]);
+  }, [formData.role, customRoles]);
 
   const toggleHeadFeaturePermission = (moduleName: string, featureKey: string, action: string, value: boolean) => {
     setHeadPermissionModules(prev => prev.map(m => {
       if (m.name !== moduleName) return m;
+      // A row the role's default list doesn't hold yet is added when first ticked (26 Nov:
+      // before, its boxes ignored clicks, e.g. a Sales Head's Task Management, Returns, Damages).
+      const features = m.features.some((f: any) => f.key === featureKey)
+        ? m.features
+        : [...m.features, { key: featureKey, view: false, add: false, edit: false, delete: false }];
       return {
         ...m,
-        features: m.features.map((f: any) => f.key === featureKey ? { ...f, [action]: value } : f)
+        features: features.map((f: any) => f.key === featureKey ? { ...f, [action]: value } : f)
       };
     }));
   };
@@ -249,7 +282,7 @@ export default function AddUser() {
     }
 
     // IVR Extension — required for Sales Employee, digits only if provided
-    if (formData.role === "Sales Employee") {
+    if (rr === "Sales Employee") {
       if (!formData.ivrNumber.trim()) {
         e.ivrNumber = "IVR Extension is required for Sales Employee";
       } else if (!/^\d+$/.test(formData.ivrNumber.trim())) {
@@ -265,8 +298,9 @@ export default function AddUser() {
     // Joining Date — required
     if (!formData.joiningDate) e.joiningDate = "Required";
 
-    // Reporting Manager — required for all roles except Manager
-    if (formData.role !== "Manager" && !job.managerId) {
+    // Reporting Manager — required for all roles except Manager (and, on the Company Admin's
+    // form, HR Admin and Company Admin, who often report to no one in the system)
+    if (!managerOptional && !job.managerId) {
       e.managerId = "Required";
     }
 
@@ -307,7 +341,8 @@ export default function AddUser() {
       data.append("joiningDate", formData.joiningDate);
       if (hasLogin) {
         data.append("password", formData.password);
-        data.append("role", formData.role);
+        data.append("role", rr);
+        if (selectedCustom) data.append("customRoleId", selectedCustom._id); // feature 34: saved as its base role
         data.append("isTrainee", String(formData.isTrainee));
       } else {
         Object.entries(docFiles).forEach(([key, file]) => {
@@ -326,15 +361,15 @@ export default function AddUser() {
       if (job.employmentType) data.append("employmentType", job.employmentType);
 
       // TECHNICIAN BLOCK
-      if (formData.role === 'Complaint Management Employee') {
+      if (rr === 'Complaint Management Employee') {
         data.append("serviceZone", formData.serviceZone);
         data.append("technicianSkills", JSON.stringify(formData.technicianSkills));
       }
 
       // PERMISSIONS
-      if (usesModulePermissionsGrid(formData.role)) {
+      if (gridShown) {
         const permissions = {
-          role: formData.role,
+          role: rr,
           canAccessAllUnits: false,
           modules: headPermissionModules,
         };
@@ -358,12 +393,13 @@ export default function AddUser() {
       );
 
       toast({
-        title: "User Created",
+        // Feature 31: a Head added by HR waits for the Company Admin.
+        title: res.data?.pendingApproval ? "Sent for approval" : "User Created",
         description: res.data?.message || "User has been created successfully.",
       });
 
       // ✅ RESET FORM
-      setHasLogin(null);
+      setHasLogin(forCompanyAdmin ? true : null);
       setDocFiles({});
       setFormData({
         deviceCode: "",
@@ -396,7 +432,7 @@ export default function AddUser() {
       setErrors({});
 
       setTimeout(() => {
-        navigate("/hrms/SuperAdmin/employees");
+        navigate(forCompanyAdmin ? "/hrms/CompanyAdmin/user-management" : "/hrms/SuperAdmin/employees");
       }, 1500);
     } catch (error: any) {
       toast({
@@ -415,14 +451,15 @@ export default function AddUser() {
     <div className="p-6 space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-semibold">Add User</h1>
-        <Button
+        {/* Bulk Import stays HR's (feature 30) */}
+        {!forCompanyAdmin && <Button
           variant="outline"
           className="flex items-center gap-2 border-[#49A7F5] text-[#49A7F5] hover:bg-[#49A7F5]/5 transition-all shadow-sm active:scale-95"
           onClick={() => setShowBulkModal(true)}
         >
           <Upload size={18} />
           Bulk Import
-        </Button>
+        </Button>}
       </div>
 
       {/* ================= BASIC INFORMATION ================= */}
@@ -431,7 +468,8 @@ export default function AddUser() {
           <CardTitle className="text-lg font-medium">Basic Information</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="pb-4 border-b">
+          {/* The Company Admin always adds someone with a login (feature 30); no-login people are HR's. */}
+          {!forCompanyAdmin && <div className="pb-4 border-b">
             <Label>Gets a login <span className="text-red-500">*</span></Label>
             <div className="flex gap-3 mt-2">
               {[
@@ -472,7 +510,7 @@ export default function AddUser() {
                 For labour and staff who only do the work. They can't sign in, and their role is Manpower. Department says where they work, and HR uploads their documents. They can be given a login later from their profile.
               </p>
             )}
-          </div>
+          </div>}
 
           <div className="flex flex-col items-center gap-3 pb-4 border-b">
             <div
@@ -571,7 +609,7 @@ export default function AddUser() {
             {hasLogin && <div>
               <Label className="flex items-center gap-1">
                 Acefone IVR Extension
-                {formData.role === "Sales Employee"
+                {rr === "Sales Employee"
                   ? <span className="text-red-500"> *</span>
                   : <span className="text-[10px] text-gray-400 font-normal">(optional)</span>
                 }
@@ -786,8 +824,9 @@ export default function AddUser() {
               className={`w-full h-10 border rounded-md px-3 ${errors.role ? "border-red-500" : ""}`}
             >
               <option value="">Select Role</option>
-              <optgroup label="Employee Roles">
-                {HRMS_ROLES.map((role) => (
+              {/* Feature 30: the Company Admin gives admin and Head roles; employee roles are HR's. */}
+              <optgroup label={forCompanyAdmin ? "Admins" : "Employee Roles"}>
+                {(forCompanyAdmin ? COMPANY_ADMIN_ROLES : HRMS_ROLES).map((role) => (
                   <option key={roleValue(role)} value={roleValue(role)}>{roleLabel(role)}</option>
                 ))}
               </optgroup>
@@ -796,22 +835,31 @@ export default function AddUser() {
                   <option key={roleValue(role)} value={roleValue(role)}>{roleLabel(role)}</option>
                 ))}
               </optgroup>
+              {/* Feature 34: HR and the Company Admin both give custom roles (decision M). */}
               {customRoles.length > 0 && (
                 <optgroup label="Custom Roles">
                   {customRoles.map((role) => (
-                    <option key={role._id} value={role.name}>{role.name}</option>
+                    <option key={role._id} value={role.name} disabled={!role.baseRole}>
+                      {role.name}{role.baseRole ? ` (${role.baseRole})` : " (the Company Admin must pick what it's based on)"}
+                    </option>
                   ))}
                 </optgroup>
               )}
             </select>
+            {selectedCustom && (
+              <p className="text-xs text-gray-500 mt-1">
+                Based on {selectedCustom.baseRole}: only the pages it allows can be ticked below.
+                {!forCompanyAdmin && (selectedCustom.needsApproval || isHeadBaseRole(selectedCustom.baseRole)) && " It waits for the Company Admin's approval."}
+              </p>
+            )}
             {errors.role && <p className="text-sm text-red-500">{errors.role}</p>}
           </div>}
 
           <div>
             <Label>
               Reporting Manager
-              {formData.role !== "Manager" && <span className="text-red-500"> *</span>}
-              {formData.role === "Manager" && <span className="text-gray-400 text-xs font-normal"> (Optional)</span>}
+              {!managerOptional && <span className="text-red-500"> *</span>}
+              {managerOptional && <span className="text-gray-400 text-xs font-normal"> (Optional)</span>}
             </Label>
             <select
               value={job.managerId}
@@ -819,7 +867,7 @@ export default function AddUser() {
               className={`w-full h-10 border rounded-md px-3 ${errors.managerId ? "border-red-500" : ""}`}
             >
               <option value="">
-                {formData.role === "Manager" ? "Select Manager (Optional)" : "Select Manager"}
+                {managerOptional ? "Select Manager (Optional)" : "Select Manager"}
               </option>
               {managers?.map((m) => (
                 <option key={m._id} value={m._id}>{m.fullName || m.name}</option>
@@ -857,7 +905,7 @@ export default function AddUser() {
       </Card>
 
       {/* ================= IVR / CALLING SETTINGS (SALES EMPLOYEE ONLY) ================= */}
-      {(formData.role === 'Sales Employee' || formData.role === 'Sales Head' || formData.role === 'Sales') && (
+      {(rr === 'Sales Employee' || rr === 'Sales Head' || rr === 'Sales') && (
         <Card className="max-w-4xl border border-emerald-200 bg-emerald-50/10">
           <CardHeader className="pb-3 border-b border-emerald-100">
             <CardTitle className="text-lg font-medium text-emerald-900 flex items-center gap-2">
@@ -914,7 +962,7 @@ export default function AddUser() {
       )}
 
       {/* ================= TECHNICIAN SETTINGS (CONDITIONAL) ================= */}
-      {formData.role === 'Complaint Management Employee' && (
+      {rr === 'Complaint Management Employee' && (
         <Card className="max-w-4xl border border-indigo-200 bg-indigo-50/10">
           <CardHeader className="pb-3 border-b border-indigo-100">
             <CardTitle className="text-lg font-medium text-indigo-900 flex items-center gap-2">
@@ -967,8 +1015,18 @@ export default function AddUser() {
         </Card>
       )}
 
+      {/* A Company Admin's pages come with the role (feature 27); nothing to tick here (feature 30). */}
+      {forCompanyAdmin && formData.role === "Company Admin" && (
+        <Card className="max-w-4xl border border-[#49A7F5]/30">
+          <CardContent className="p-4 text-sm text-gray-600 flex items-center gap-2">
+            <Shield size={16} className="text-[#49A7F5]" />
+            A Company Admin's pages come with the role.
+          </CardContent>
+        </Card>
+      )}
+
       {/* ================= MODULE PERMISSIONS (CONDITIONAL) ================= */}
-      {usesModulePermissionsGrid(formData.role) && (
+      {gridShown && (
         <Card className="max-w-4xl border border-[#49A7F5]/30">
           <CardHeader className="bg-[#49A7F5]/5 border-b border-[#49A7F5]/10 rounded-t-xl">
             <CardTitle className="text-lg font-medium text-[#49A7F5] flex items-center gap-2">
@@ -978,7 +1036,7 @@ export default function AddUser() {
           </CardHeader>
           <CardContent className="p-6 space-y-6">
             {(() => {
-              const activeModulesForRole = modulesForRole(formData.role);
+              const activeModulesForRole: any[] = selectedCustom ? modulesForCustomRole(selectedCustom) : modulesForRole(formData.role);
               if (activeModulesForRole.length === 0) {
                 return <p className="text-sm text-gray-400 italic">No module permissions configured for this role.</p>;
               }
@@ -1013,14 +1071,15 @@ export default function AddUser() {
                             const featurePerm: any = activeModule?.features.find((f: any) => f.key === feature.key);
                             return (
                               <div key={feature.key} className="grid grid-cols-2 md:grid-cols-5 gap-2 items-center py-1.5 text-sm border-b border-gray-50 last:border-0">
-                                <span className="text-gray-700 col-span-2 md:col-span-1">{feature.label}</span>
+                                <span className="text-gray-700 col-span-2 md:col-span-1">{feature.label}{feature.key === 'taskManagement' && <span className="block text-[11px] text-amber-700">Off for a Head: their department gets no KRA tasks from them.</span>}</span>
                                 {PERMISSION_ACTIONS.map((action) => (
                                   <label key={action} className="flex items-center justify-start md:justify-center gap-1.5 cursor-pointer">
                                     <input
                                       type="checkbox"
                                       checked={!!featurePerm?.[action]}
+                                      disabled={!!feature.allow && !feature.allow[action]} // feature 34: outside the custom role's list
                                       onChange={(e) => toggleHeadFeaturePermission(module.name, feature.key, action, e.target.checked)}
-                                      className="w-4 h-4 text-[#49A7F5] rounded border-gray-300 focus:ring-[#49A7F5] cursor-pointer"
+                                      className="w-4 h-4 text-[#49A7F5] rounded border-gray-300 focus:ring-[#49A7F5] cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                                     />
                                     <span className="md:hidden text-xs text-gray-400 capitalize">{action}</span>
                                   </label>
@@ -1045,259 +1104,10 @@ export default function AddUser() {
         </Button>
       </div>
 
-      {showBulkModal && (
-        <BulkImportModal
-          onClose={() => setShowBulkModal(false)}
-          onSuccess={() => { setShowBulkModal(false); }}
-        />
+      {/* Feature 32 (25 Nov 2026): HR's people import (login and no login), the same window as R&D's imports */}
+      {showBulkModal && !forCompanyAdmin && (
+        <BulkImportDialog kind="people" onClose={() => setShowBulkModal(false)} />
       )}
-    </div>
-  );
-}
-
-/* ======================================================
-   📦 BULK IMPORT MODAL COMPONENT
-   ====================================================== */
-function BulkImportModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
-  const token = localStorage.getItem("token");
-  const [file, setFile] = useState<File | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [validationErrors, setValidationErrors] = useState<string[]>([]);
-  const [parsedData, setParsedData] = useState<any[]>([]);
-  const [step, setStep] = useState(1);
-
-  const downloadTemplate = () => {
-    const headers = [
-      "Employee ID", "Name", "Email", "Mobile", "Gender", "DOB",
-      "Joining Date", "Role", "Company", "Unit", "Department",
-      "Designation", "Cost Center", "Reporting Manager", "Employment Type"
-    ];
-    const sampleData = [
-      "EMP-TEC-0001", "John Doe", "john@example.com", "9876543210", "Male", "1990-05-15",
-      "2026-02-01", "superadmin", "Techize Builder", "Main Branch", "IT",
-      "Software Engineer", "", "", "Full-Time"
-    ];
-
-    const csvContent = [headers.join(","), sampleData.join(",")].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "Employee_Bulk_Import_Template.csv";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.[0]) {
-      setFile(e.target.files[0]);
-      setError(null);
-    }
-  };
-
-  const handleParse = async () => {
-    if (!file) return;
-    try {
-      setLoading(true);
-      setError(null);
-      setValidationErrors([]);
-
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const res = await axios.post(`${API_BASE}/bulk-upload/employees/parse`, formData, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "multipart/form-data",
-        },
-      });
-
-      setParsedData(res.data.data);
-      setStep(2);
-    } catch (err: any) {
-      if (err.response?.data?.errors) {
-        setValidationErrors(err.response.data.errors);
-      } else {
-        setError(err.response?.data?.message || "Parsing failed");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleImport = async () => {
-    try {
-      setLoading(true);
-      const res = await axios.post(`${API_BASE}/bulk-upload/employees/save`, { employees: parsedData }, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      toast({
-        type: "success",
-        title: "Import Completed",
-        message: `${res.data.results.success} users imported successfully.`,
-      });
-      onSuccess();
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Import failed");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
-        <div className="flex items-center justify-between p-6 border-b bg-gray-50/50">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">Bulk Employee Import</h2>
-            <p className="text-sm text-gray-500 mt-0.5">Upload CSV/Excel to add multiple employees</p>
-          </div>
-          <button onClick={onClose} className="p-2 hover:bg-gray-200 rounded-full transition-colors">
-            <X size={20} />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-6">
-          {step === 1 ? (
-            <>
-              <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 flex gap-3">
-                <AlertCircle className="text-blue-600 shrink-0" size={20} />
-                <div className="text-sm text-blue-800 leading-relaxed">
-                  <p className="font-semibold mb-1">How to import:</p>
-                  <ul className="list-disc list-inside space-y-1 opacity-90">
-                    <li>Download the sample template below.</li>
-                    <li>Fill in employee details exactly as per headers.</li>
-                    <li>Ensure <strong>Company, Unit, Department, Cost Center</strong> etc. match exactly.</li>
-                    <li><strong>Reporting Manager</strong> column accepts manager's email address.</li>
-                    <li>Save as CSV/Excel and upload here.</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div className="border-2 border-dashed border-gray-200 rounded-2xl p-8 hover:border-[#49A7F5] hover:bg-[#49A7F5]/5 transition-all cursor-pointer group text-center relative">
-                <input
-                  type="file"
-                  accept=".csv, .xlsx, .xls"
-                  onChange={handleFileChange}
-                  className="absolute inset-0 opacity-0 cursor-pointer"
-                />
-                <div className="flex flex-col items-center">
-                  <div className="w-12 h-12 bg-[#49A7F5]/10 rounded-full flex items-center justify-center text-[#49A7F5] mb-4 group-hover:scale-110 transition-transform">
-                    <Upload size={24} />
-                  </div>
-                  {file ? (
-                    <div className="flex items-center gap-2 text-gray-900 font-medium">
-                      <FileText size={18} className="text-[#49A7F5]" />
-                      {file.name}
-                    </div>
-                  ) : (
-                    <>
-                      <p className="text-gray-900 font-medium">Click or drag file here</p>
-                      <p className="text-sm text-gray-500 mt-1">Accepts CSV, XLSX up to 10MB</p>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {validationErrors.length > 0 && (
-                <div className="max-h-40 overflow-y-auto bg-red-50 border border-red-100 rounded-xl p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-red-700 font-semibold text-sm mb-2">
-                    <AlertCircle size={16} />
-                    Validation Failed ({validationErrors.length} errors)
-                  </div>
-                  {validationErrors.map((msg, i) => (
-                    <p key={i} className="text-xs text-red-600 flex gap-2">
-                      <span className="font-bold shrink-0">•</span> {msg}
-                    </p>
-                  ))}
-                </div>
-              )}
-
-              {error && (
-                <div className="bg-red-50 text-red-600 p-4 rounded-xl text-sm flex gap-2 items-center">
-                  <AlertCircle size={18} /> {error}
-                </div>
-              )}
-
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                <Button
-                  variant="outline"
-                  className="flex-1 gap-2 border-gray-200 hover:bg-gray-100 h-11"
-                  onClick={downloadTemplate}
-                >
-                  <Download size={18} />
-                  Download Template
-                </Button>
-                <Button
-                  className="flex-1 bg-gray-900 hover:bg-black h-11"
-                  onClick={handleParse}
-                  disabled={!file || loading}
-                >
-                  {loading ? "Validating..." : "Validate & Preview"}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="text-center py-4">
-                <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center text-green-600 mx-auto mb-4">
-                  <CheckCircle2 size={32} />
-                </div>
-                <h3 className="text-xl font-bold text-gray-900">Ready to Import</h3>
-                <p className="text-gray-500">Validated {parsedData.length} records successfully</p>
-              </div>
-
-              <div className="bg-gray-50 rounded-xl border p-4 max-h-60 overflow-y-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="text-gray-500 border-b">
-                    <tr>
-                      <th className="pb-2 font-medium">Name</th>
-                      <th className="pb-2 font-medium">Email</th>
-                      <th className="pb-2 font-medium">Emp ID</th>
-                      <th className="pb-2 font-medium">Cost Center</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {parsedData.slice(0, 10).map((row, i) => (
-                      <tr key={i}>
-                        <td className="py-2 text-gray-700 font-medium">{row.name}</td>
-                        <td className="py-2 text-gray-500">{row.email}</td>
-                        <td className="py-2 text-gray-500">{row.employeeId}</td>
-                        <td className="py-2 text-gray-500">{row.costCenterName || "—"}</td>
-                      </tr>
-                    ))}
-                    {parsedData.length > 10 && (
-                      <tr>
-                        <td colSpan={4} className="pt-2 text-center text-gray-400 italic">
-                          + {parsedData.length - 10} more records
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {error && (
-                <div className="bg-red-50 text-red-600 p-4 rounded-xl text-sm flex gap-2 items-center">
-                  <AlertCircle size={18} /> {error}
-                </div>
-              )}
-
-              <div className="flex gap-3 pt-4">
-                <Button variant="outline" className="flex-1 h-11" onClick={() => setStep(1)} disabled={loading}>
-                  Back
-                </Button>
-                <Button className="flex-1 bg-orange-600 hover:bg-orange-700 h-11" onClick={handleImport} disabled={loading}>
-                  {loading ? "Importing..." : `Final Import (${parsedData.length} users)`}
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

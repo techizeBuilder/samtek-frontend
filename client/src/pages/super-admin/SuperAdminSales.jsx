@@ -1,547 +1,114 @@
-import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+// Super Admin → Sales (feature 26, 24 Nov 2026): the real sales roles (Sales Head, Sales Employee,
+// and the older "Sales"), per company, with orders, order value, leads and Deal Won.
+import React, { useEffect, useState } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { TrendingUp, Search } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  TrendingUp,
-  Search,
-  Filter,
-  IndianRupee,
-  Receipt,
-  User,
-  Eye,
-  Loader2
-} from 'lucide-react';
-import { showSmartToast } from '@/lib/toast-utils';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SaHeader, useSaCompany, rupees, dateText, StatusChip, Tile, Pager, VALUE_NOTE } from '@/components/superAdmin/saUi';
 
 export default function SuperAdminSales() {
-  const [filters, setFilters] = useState({
-    page: 1,
-    limit: 20,
-    search: '',
-    sortBy: 'totalOrders',
-    sortOrder: 'desc'
+  const [company, setCompany] = useSaCompany();
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState('orderValue');
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState(null);
+  useEffect(() => { const t = setTimeout(() => { setQ(search.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [search]);
+  useEffect(() => { setPage(1); }, [company, sort]);
+  const params = new URLSearchParams({ page, limit: 20, sort, ...(company && { company }), ...(q && { search: q }) });
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['sa-sales', params.toString()],
+    queryFn: () => apiRequest('GET', `/api/super-admin/sales?${params}`).then((r) => r?.data),
+    placeholderData: keepPreviousData,
   });
-  
-  const [selectedSalesPerson, setSelectedSalesPerson] = useState(null);
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-
-  // Query for sales persons list
-  const { data: salesData, isLoading, error, refetch } = useQuery({
-    queryKey: ['super-admin-sales-persons', filters],
-    queryFn: () => {
-      const params = new URLSearchParams();
-      Object.entries(filters).forEach(([key, value]) => {
-        if (value && value !== 'all') {
-          params.append(key, value.toString());
-        }
-      });
-      const url = `/api/super-admin/sales?${params.toString()}`;
-      console.log('🔍 Making API call to:', url);
-      return apiRequest('GET', url);
-    },
-    retry: 1,
-    onSuccess: (data) => {
-      console.log('✅ API Success:', data);
-    },
-    onError: (error) => {
-      console.log('❌ API Error:', error);
-      showSmartToast('error', `Failed to fetch sales persons: ${error?.message || 'Unknown error'}`);
-    }
-  });
-
-  // Query for sales person details
-  const { data: salesPersonDetailData, isLoading: isDetailLoading, error: detailError } = useQuery({
-    queryKey: ['super-admin-salesperson-detail', selectedSalesPerson],
-    queryFn: () => {
-      const url = `/api/super-admin/sales-person/${selectedSalesPerson}`;
-      console.log('🔍 Fetching sales person details for ID:', selectedSalesPerson);
-      console.log('🔍 API URL:', url);
-      return apiRequest('GET', url);
-    },
-    enabled: !!selectedSalesPerson,
-    retry: 1,
-    staleTime: 0, // Always refetch
-    cacheTime: 0, // Don't cache
-    onSuccess: (data) => {
-      console.log('✅ Sales Person Details Success:', data);
-    },
-    onError: (error) => {
-      console.log('❌ Sales Person Details Error:', error);
-      showSmartToast('error', `Failed to load sales person details: ${error?.message || 'Unknown error'}`);
-    }
-  });
-
-  // Add debugging for selectedSalesPerson changes
-  console.log('🔍 Current selectedSalesPerson:', selectedSalesPerson);
-  console.log('🔍 Query enabled:', !!selectedSalesPerson);
-
-  // Monitor selectedSalesPerson changes
-  useEffect(() => {
-    console.log('🔄 useEffect triggered - selectedSalesPerson changed to:', selectedSalesPerson);
-    if (selectedSalesPerson) {
-      console.log('✅ selectedSalesPerson is truthy, query should be enabled');
-    } else {
-      console.log('❌ selectedSalesPerson is falsy, query should be disabled');
-    }
-  }, [selectedSalesPerson]);
-  console.log('🔍 isDetailLoading:', isDetailLoading);
-  console.log('🔍 isDetailModalOpen:', isDetailModalOpen);
-
-  const salesPersons = salesData?.data?.sales || [];  // Changed from salesPersons to sales
-  const pagination = salesData?.data?.pagination || {};
-  const summary = salesData?.data?.summary || {};
-
-  // Debug logging
-  console.log('🔍 Debug - salesData:', salesData);
-  console.log('🔍 Debug - salesPersons:', salesPersons);
-  console.log('🔍 Debug - summary:', summary);
-  console.log('🔍 Debug - isLoading:', isLoading);
-  console.log('🔍 Debug - error:', error);
-
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0
-    }).format(amount || 0);
-  };
-
-  const formatDate = (date) => {
-    return new Date(date).toLocaleDateString('en-IN', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
-
-  const handleFilterChange = (key, value) => {
-    setFilters(prev => ({
-      ...prev,
-      [key]: value,
-      page: key !== 'page' ? 1 : value
-    }));
-  };
-
-  const handlePageChange = (newPage) => {
-    handleFilterChange('page', newPage);
-  };
-
-  const handleViewSale = (salesPersonId) => {
-    console.log('🔍 handleViewSale called with ID:', salesPersonId);
-    console.log('🔍 Setting selectedSalesPerson to:', salesPersonId);
-    setSelectedSalesPerson(salesPersonId);
-    setIsDetailModalOpen(true);
-    console.log('✅ Modal opened, selectedSalesPerson set to:', salesPersonId);
-    
-    // Force trigger the API call manually as a test
-    console.log('🔍 Manual API test call...');
-    apiRequest('GET', `/api/super-admin/sales-person/${salesPersonId}`)
-      .then(data => {
-        console.log('✅ Manual API Success:', data);
-      })
-      .catch(error => {
-        console.log('❌ Manual API Error:', error);
-      });
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin" />
-        <span className="ml-2">Loading sales...</span>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <p className="text-red-600 text-lg mb-2">Error loading sales data</p>
-          <p className="text-gray-600 mb-4">{error?.message || 'Unknown error'}</p>
-          <Button onClick={() => refetch()} variant="outline">
-            Try Again
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
+  const s = data?.summary || {};
   return (
-    <div className="space-y-6 p-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Sales Persons List</h1>
-          <p className="text-muted-foreground">Showing {salesPersons.length} to {Math.min((pagination.page || 1) * (pagination.limit || 20), pagination.total || salesPersons.length)} of {pagination.total || salesPersons.length} sales persons</p>
+    <div className="min-h-screen space-y-5 bg-slate-50 p-4 md:p-6">
+      <SaHeader icon={TrendingUp} title="Sales" subtitle="Sales Heads and Sales Employees: their orders, order value and leads." company={company} setCompany={setCompany} />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile label="Sales people" value={s.people ?? 0} />
+        <Tile label="Orders" value={s.orders ?? 0} />
+        <Tile label="Order value" value={rupees(s.orderValue)} note="approved and later" />
+        <Tile label="Leads (Deal Won)" value={`${s.leads ?? 0} (${s.dealWon ?? 0})`} />
+      </div>
+      <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+          <label className="flex items-center gap-1 text-xs text-slate-500">Sort by
+            <select value={sort} onChange={(e) => setSort(e.target.value)} className="h-9 rounded-md border border-slate-200 px-2 text-sm">
+              <option value="orderValue">Order value</option><option value="orders">Orders</option><option value="leads">Leads</option><option value="name">Name</option>
+            </select>
+          </label>
+          <div className="relative ml-auto"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or email" className="h-9 w-56 rounded-md border border-slate-200 pl-8 pr-2 text-sm" /></div>
         </div>
+        <p className="px-4 pt-2 text-[11px] text-slate-400">{VALUE_NOTE}</p>
+        {error && <p className="px-4 py-3 text-sm text-red-600">{error.message}</p>}
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs uppercase text-slate-500">
+              <th className="px-4 py-2">Sales person</th><th className="px-3 py-2">Company</th><th className="px-3 py-2 text-right">Orders</th><th className="px-3 py-2 text-right">Order value</th>
+              <th className="px-3 py-2 text-right">Open</th><th className="px-3 py-2 text-right">Leads (won)</th><th className="px-4 py-2">Last order</th>
+            </tr></thead>
+            <tbody>
+              {isLoading && <tr><td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-400">Loading…</td></tr>}
+              {!isLoading && (data?.people || []).length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-400">No sales people found.</td></tr>}
+              {(data?.people || []).map((p) => (
+                <tr key={p._id} className="cursor-pointer border-t border-slate-100 hover:bg-purple-50/40" onClick={() => setOpen(p)}>
+                  <td className="px-4 py-2.5"><p className="font-medium text-slate-800">{p.name}{!p.isActive && <span className="ml-1 text-[11px] text-slate-400">(inactive)</span>}</p><p className="text-xs text-slate-400">{p.role}</p></td>
+                  <td className="px-3 py-2.5 text-xs">{p.company?.name || '–'}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{p.orders}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{rupees(p.orderValue)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{p.openOrders}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{p.leads} ({p.dealWon})</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap text-xs text-slate-500">{dateText(p.lastOrder)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pager page={data?.page || page} total={data?.total} limit={data?.limit} onPage={setPage} />
       </div>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-blue-100 rounded-lg">
-                <User className="h-6 w-6 text-blue-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{summary.totalSalesPersons || 0}</p>
-                <p className="text-sm text-muted-foreground">Total Sales People</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-green-100 rounded-lg">
-                <Receipt className="h-6 w-6 text-green-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{summary.totalSales || 0}</p>
-                <p className="text-sm text-muted-foreground">Total Orders</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-purple-100 rounded-lg">
-                <IndianRupee className="h-6 w-6 text-purple-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{formatCurrency(summary.totalAmount)}</p>
-                <p className="text-sm text-muted-foreground">Total Revenue</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-orange-100 rounded-lg">
-                <TrendingUp className="h-6 w-6 text-orange-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{summary.totalSalesPersons || 0}</p>
-                <p className="text-sm text-muted-foreground">Active Sales People</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Filters */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center">
-            <Filter className="h-5 w-5 mr-2" />
-            Filters
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Search Sales Person</label>
-              <div className="relative">
-                <Search className="h-4 w-4 absolute left-3 top-3 text-gray-400" />
-                <Input
-                  placeholder="Name, username, email..."
-                  value={filters.search}
-                  onChange={(e) => handleFilterChange('search', e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Sort By</label>
-              <Select value={filters.sortBy} onValueChange={(value) => handleFilterChange('sortBy', value)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="totalOrders">Total Orders</SelectItem>
-                  <SelectItem value="totalRevenue">Total Revenue</SelectItem>
-                  <SelectItem value="fullName">Name</SelectItem>
-                  <SelectItem value="createdAt">Date Joined</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Sales Person Table */}
-      <Card>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Sales Person</TableHead>
-                  <TableHead>Company</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead className="text-center">Status</TableHead>
-                  <TableHead className="text-center">Total Orders</TableHead>
-                  <TableHead className="text-right">Total Revenue</TableHead>
-                  <TableHead className="text-center">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {salesPersons.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center text-gray-500 py-8">
-                      No sales persons found
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  salesPersons.map((person) => (
-                    <TableRow key={person._id} className="hover:bg-muted/50">
-                      <TableCell className="font-medium">
-                        <div>
-                          <p className="font-medium">{person.fullName || person.username}</p>
-                          <p className="text-sm text-muted-foreground">ID: {person._id.slice(-6)}</p>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <p className="text-sm font-medium">
-                          {person.companyId?.name || person.companyId?.unitName || '—'}
-                        </p>
-                      </TableCell>
-                      <TableCell>
-                        <p className="text-sm">{person.email}</p>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <Badge variant={person.isActive ? "default" : "secondary"}>
-                          {person.isActive ? "Active" : "Inactive"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <span className="font-medium">{person.orderStats?.totalOrders || 0}</span>
-                      </TableCell>
-                      <TableCell className="text-right font-semibold">
-                        {formatCurrency(person.orderStats?.totalAmount || 0)}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleViewSale(person._id)}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-
-          {/* Pagination */}
-          {pagination.pages > 1 && (
-            <div className="flex items-center justify-center space-x-2 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handlePageChange(pagination.page - 1)}
-                disabled={pagination.page <= 1}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {pagination.page} of {pagination.pages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handlePageChange(pagination.page + 1)}
-                disabled={pagination.page >= pagination.pages}
-              >
-                Next
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Sales Person Detail Modal */}
-      <Dialog open={isDetailModalOpen} onOpenChange={setIsDetailModalOpen}>
-        <DialogContent className="max-w-6xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Sales Person Details</DialogTitle>
-            <DialogDescription>
-              Complete information about the sales person and their orders
-            </DialogDescription>
-          </DialogHeader>
-
-          {isDetailLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin mr-2" />
-              Loading sales person details...
-            </div>
-          ) : salesPersonDetailData?.data ? (
-            <div className="space-y-6">
-              {/* Sales Person Info */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <h3 className="font-semibold">Sales Person Information</h3>
-                  <div className="space-y-1 text-sm">
-                    <p><strong>Name:</strong> {salesPersonDetailData.data.salesPerson?.fullName || salesPersonDetailData.data.salesPerson?.username || 'N/A'}</p>
-                    <p><strong>Username:</strong> @{salesPersonDetailData.data.salesPerson?.username || 'N/A'}</p>
-                    <p><strong>Email:</strong> {salesPersonDetailData.data.salesPerson?.email || 'N/A'}</p>
-                    <p><strong>Status:</strong> 
-                      <Badge className={`ml-2 ${salesPersonDetailData.data.salesPerson?.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
-                        {salesPersonDetailData.data.salesPerson?.isActive ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </p>
-                    <p><strong>Joined Date:</strong> {formatDate(salesPersonDetailData.data.salesPerson?.createdAt)}</p>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <h3 className="font-semibold">Performance Statistics</h3>
-                  <div className="space-y-1 text-sm">
-                    <p><strong>Total Orders:</strong> {salesPersonDetailData.data.statistics?.totalOrders || 0}</p>
-                    <p><strong>Total Revenue:</strong> {formatCurrency(salesPersonDetailData.data.statistics?.totalAmount)}</p>
-                    <p><strong>Completed Orders:</strong> {salesPersonDetailData.data.statistics?.completedOrders || 0}</p>
-                    <p><strong>Pending Orders:</strong> {salesPersonDetailData.data.statistics?.pendingOrders || 0}</p>
-                    <p><strong>Cancelled Orders:</strong> {salesPersonDetailData.data.statistics?.cancelledOrders || 0}</p>
-                    <p><strong>Average Order Value:</strong> {formatCurrency(salesPersonDetailData.data.statistics?.avgOrderValue)}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* All Orders */}
-              {salesPersonDetailData.data.orders && salesPersonDetailData.data.orders.length > 0 ? (
-                <div className="space-y-4">
-                  <h3 className="font-semibold">All Orders ({salesPersonDetailData.data.orders.length})</h3>
-                  <div className="max-h-96 overflow-y-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Order Code</TableHead>
-                          <TableHead>Customer</TableHead>
-                          <TableHead>Contact</TableHead>
-                          <TableHead>Date</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead className="text-right">Amount</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {salesPersonDetailData.data.orders.map((order) => (
-                          <TableRow key={order._id}>
-                            <TableCell className="font-medium">
-                              {order.orderCode || order.orderNumber || `#${order._id.slice(-6)}`}
-                            </TableCell>
-                            <TableCell>
-                              <div>
-                                <p className="font-medium">{order.customer?.name || 'Unknown'}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  {order.customer?.email || ''}
-                                </p>
-                              </div>
-                            </TableCell>
-                            <TableCell>
-                              <div className="text-sm">
-                                <p>{order.customer?.contactPerson || 'N/A'}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  {order.customer?.mobile || ''}
-                                </p>
-                              </div>
-                            </TableCell>
-                            <TableCell>{formatDate(order.createdAt)}</TableCell>
-                            <TableCell>
-                              <Badge variant={
-                                order.status === 'completed' ? 'default' : 
-                                order.status === 'pending' ? 'secondary' : 
-                                order.status === 'cancelled' ? 'destructive' : 'outline'
-                              }>
-                                {order.status?.toUpperCase() || 'UNKNOWN'}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              {formatCurrency(order.totalAmount)}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center py-8 bg-gray-50 rounded">
-                  <p className="text-muted-foreground">No orders found for this sales person</p>
-                </div>
-              )}
-            </div>
-          ) : salesPersonDetailData?.success === false ? (
-            <div className="text-center py-8">
-              <p className="text-red-600 text-lg mb-2">Error loading sales person details</p>
-              <p className="text-gray-600 mb-4">{salesPersonDetailData.message || 'Unknown error'}</p>
-              <Button onClick={() => {
-                setSelectedSalesPerson(null);
-                setIsDetailModalOpen(false);
-              }} variant="outline">
-                Close
-              </Button>
-            </div>
-          ) : (
-            <div className="text-center py-8">
-              <p className="text-red-600 text-lg mb-2">Failed to load sales person details</p>
-              <p className="text-gray-600 mb-4">No data received from server</p>
-              <div className="space-x-2">
-                <Button onClick={() => {
-                  // Retry the query by clearing and resetting selectedSalesPerson
-                  const currentId = selectedSalesPerson;
-                  setSelectedSalesPerson(null);
-                  setTimeout(() => setSelectedSalesPerson(currentId), 100);
-                }} variant="outline">
-                  Retry
-                </Button>
-                <Button onClick={() => {
-                  setSelectedSalesPerson(null);
-                  setIsDetailModalOpen(false);
-                }} variant="outline">
-                  Close
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {open && <PersonDialog person={open} onClose={() => setOpen(null)} />}
     </div>
+  );
+}
+
+function PersonDialog({ person, onClose }) {
+  const [page, setPage] = useState(1);
+  const { data: d, isLoading } = useQuery({
+    queryKey: ['sa-sales-person', person._id, page],
+    queryFn: () => apiRequest('GET', `/api/super-admin/sales-person/${person._id}?page=${page}`).then((r) => r?.data),
+    placeholderData: keepPreviousData,
+  });
+  const n = d?.numbers || {};
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+        <DialogHeader><DialogTitle>{person.name}</DialogTitle></DialogHeader>
+        <p className="text-xs text-slate-500">{person.role}{person.company ? ` · ${person.company.name}` : ''}{d?.person?.email ? ` · ${d.person.email}` : ''}</p>
+        {isLoading && <p className="text-sm text-slate-400">Loading…</p>}
+        {d && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+              <Tile label="Orders" value={n.orders} /><Tile label="Order value" value={rupees(n.orderValue)} />
+              <Tile label="Open orders" value={n.openOrders} /><Tile label="Leads (won)" value={`${n.leads} (${n.dealWon})`} />
+            </div>
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-xs uppercase text-slate-500"><th className="py-1.5">Order</th><th className="py-1.5">Customer</th><th className="py-1.5 text-right">Amount</th><th className="py-1.5">Status</th><th className="py-1.5">Date</th></tr></thead>
+              <tbody>
+                {(d.orders || []).length === 0 && <tr><td colSpan={5} className="py-4 text-center text-xs text-slate-400">No orders yet.</td></tr>}
+                {(d.orders || []).map((o) => (
+                  <tr key={o._id} className="border-t border-slate-100">
+                    <td className="py-1.5 font-medium">{o.orderCode || `ORD-${String(o._id).slice(-6)}`}</td><td className="py-1.5">{o.customer?.name || '–'}</td>
+                    <td className="py-1.5 text-right tabular-nums">{rupees(o.totalAmount)}</td><td className="py-1.5"><StatusChip status={o.status} /></td><td className="py-1.5 text-xs text-slate-500">{dateText(o.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Pager page={d.page} total={d.total} limit={d.limit} onPage={setPage} />
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

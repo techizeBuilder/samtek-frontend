@@ -3,6 +3,7 @@ import { useAuth } from "@/hooks/useAuth";
 
 import TaskDashboardView from "@/components/hrmsTaskManagement/Dashboard";
 import TaskWorkspaceView from "@/components/hrmsTaskManagement/WorkShop";
+import MyKraCard from "@/components/kra/MyKraCard"; // feature 25: the person's own KRA
 
 // --- ROLE HIERARCHY ---
 type Role = string;
@@ -15,7 +16,7 @@ interface AuthUser {
 }
 
 // Only two tabs needed for Employee/Receiving view
-type TabType = "dashboard" | "my_tasks";
+type TabType = "dashboard" | "my_tasks" | "my_kra";
 
 export default function EmployeeTasks() {
     const { user, loading } = useAuth() as {
@@ -56,6 +57,12 @@ export default function EmployeeTasks() {
                     activeTab={activeTab}
                     setActiveTab={setActiveTab}
                 />
+                <TabButton
+                    label="My KRA"
+                    value="my_kra"
+                    activeTab={activeTab}
+                    setActiveTab={setActiveTab}
+                />
             </div>
 
             {/* Views */}
@@ -65,6 +72,8 @@ export default function EmployeeTasks() {
                 {activeTab === "dashboard" && <TaskDashboardView myTasksOnly={true} />}
 
                 {activeTab === "my_tasks" && <TaskWorkspaceView myTasksOnly={true} />}
+
+                {activeTab === "my_kra" && <MyKraCard />}
             </div>
 
         </div>

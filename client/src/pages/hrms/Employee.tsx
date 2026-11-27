@@ -51,7 +51,19 @@ interface Employee {
   employmentStatus?: string;
   documents?: { status: string }[];
   canLogin?: boolean;
+  // Feature 31: a Head role from HR waiting for the Company Admin.
+  headApproval?: { status?: string; role?: string; kind?: string };
 }
+
+const waitingForAdmin = (emp: { headApproval?: { status?: string } }) => emp.headApproval?.status === "pending";
+const WaitingTag = ({ emp, small = false }: { emp: Employee; small?: boolean }) => (
+  <span
+    title={`${emp.headApproval?.customRoleName || emp.headApproval?.role || "Head"} role waiting for the Company Admin's approval`}
+    className={`px-2 py-0.5 rounded-full ${small ? "text-[10px]" : "text-[11px]"} font-semibold bg-amber-100 text-amber-800 whitespace-nowrap`}
+  >
+    {emp.headApproval?.kind === "new" ? "Waiting for the Company Admin" : `${emp.headApproval?.customRoleName || emp.headApproval?.role} waiting for the Company Admin`}
+  </span>
+);
 
 export default function Employee() {
   const navigate = useNavigate();
@@ -627,7 +639,8 @@ export default function Employee() {
                       View Profile
                     </button>
 
-                    {canEditEmployee && (
+                    {/* Not while a Head role waits for the Company Admin (feature 31) */}
+                    {canEditEmployee && !waitingForAdmin(emp) && (
                       <button
                         className={`w-full text-left px-4 py-2 text-sm hover:bg-gray-100 ${emp.status === "ACTIVE" ? "text-red-600" : "text-green-600"
                           }`}
@@ -677,11 +690,14 @@ export default function Employee() {
               </div>
 
               <h3 className="text-center text-blue-500 font-semibold text-lg">{emp.name}</h3>
-              <p className="text-center text-gray-500 text-sm mt-1">{emp.role}</p>
+              <p className="text-center text-gray-500 text-sm mt-1">{emp.customRoleName || emp.role}</p>
               {emp.canLogin === false && (
                 <p className="text-center mt-1">
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">No login</span>
                 </p>
+              )}
+              {waitingForAdmin(emp) && (
+                <p className="text-center mt-1"><WaitingTag emp={emp} /></p>
               )}
             </div>
           ))}
@@ -765,6 +781,7 @@ export default function Employee() {
                               {emp.canLogin === false && (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">No login</span>
                               )}
+                              {waitingForAdmin(emp) && <WaitingTag emp={emp} small />}
                             </div>
                             <div className="text-xs text-gray-400">{emp.employeeId || "—"}</div>
                           </div>

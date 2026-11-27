@@ -1,366 +1,141 @@
+// Super Admin Dashboard (feature 26, 24 Nov 2026): all companies side by side, or one company's
+// numbers and latest orders, customers and leads. docs/client-features-2026-11/26-super-admin-logic.md
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'wouter';
+import { Activity, FileText } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Users,
-  Building2,
-  Package,
-  ShoppingCart,
-  TrendingUp,
-  UserCheck,
-  Eye,
-  MapPin,
-  Phone,
-  Mail,
-  Calendar,
-  Activity
-} from 'lucide-react';
+import { SaHeader, useSaCompany, withCompany, rupees, dateText, StatusChip, Tile, VALUE_NOTE } from '@/components/superAdmin/saUi';
 
 export default function SuperAdminDashboard() {
-  // Fetch Super Admin dashboard data
-  const { data: dashboardData, isLoading: dashboardLoading } = useQuery({
-    queryKey: ['super-admin-dashboard'],
-    queryFn: () => apiRequest('GET', '/api/super-admin/dashboard'),
-    retry: 1
+  const [company, setCompany] = useSaCompany();
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['sa-dashboard', company],
+    queryFn: () => apiRequest('GET', `/api/super-admin/dashboard${company ? `?company=${company}` : ''}`).then((r) => r?.data),
   });
-
-  const dashboard = dashboardData?.data || {};
-  const overview = dashboard.overview || {};
-  const recentOrders = dashboard.recentOrders || [];
-  const recentCustomers = dashboard.recentCustomers || [];
-  const recentSalesPersons = dashboard.recentSalesPersons || [];
-  const companies = dashboard.companies || [];
-
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR'
-    }).format(amount || 0);
-  };
-
-  const formatDate = (date) => {
-    return new Date(date).toLocaleDateString('en-IN', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
-
-  const getStatusBadge = (status) => {
-    const statusConfig = {
-      pending: { variant: 'outline', color: 'text-yellow-600 border-yellow-200' },
-      approved: { variant: 'outline', color: 'text-green-600 border-green-200' },
-      in_production: { variant: 'outline', color: 'text-blue-600 border-blue-200' },
-      completed: { variant: 'outline', color: 'text-emerald-600 border-emerald-200' },
-      cancelled: { variant: 'outline', color: 'text-red-600 border-red-200' }
-    };
-    
-    const config = statusConfig[status] || statusConfig.pending;
-    
-    return (
-      <Badge variant={config.variant} className={config.color}>
-        {status?.replace('_', ' ').toUpperCase() || 'PENDING'}
-      </Badge>
-    );
-  };
-
-  if (dashboardLoading) {
-    return (
-      <div className="p-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
-          {[...Array(5)].map((_, i) => (
-            <Card key={i} className="animate-pulse">
-              <CardContent className="p-6">
-                <div className="h-16 bg-gray-200 rounded"></div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="p-4 md:p-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <div className="flex items-center gap-3 mb-2">
-            <div className="p-2 bg-gradient-to-br from-purple-500 to-pink-600 rounded-lg">
-              <Activity className="h-6 w-6 text-white" />
-            </div>
-            <h1 className="text-3xl font-bold">Super Admin Dashboard</h1>
-          </div>
-          <p className="text-muted-foreground">System overview and recent activities</p>
+    <div className="min-h-screen space-y-5 bg-slate-50 p-4 md:p-6">
+      <SaHeader icon={Activity} title="Super Admin Dashboard" subtitle="Every company side by side; pick one to see its own numbers." company={company} setCompany={setCompany} />
+      {isLoading && <p className="py-10 text-center text-sm text-slate-400">Loading…</p>}
+      {error && <p className="text-sm text-red-600">{error.message}</p>}
+      {data?.scope === 'all' && <AllCompanies data={data} onPick={setCompany} />}
+      {data?.scope === 'company' && <OneCompany data={data} company={company} />}
+    </div>
+  );
+}
+
+function AllCompanies({ data, onPick }) {
+  const t = data.total;
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+        <Tile label="Companies" value={t.companies} />
+        <Tile label="Orders" value={t.orders} />
+        <Tile label="Order value" value={rupees(t.orderValue)} note="approved and later" />
+        <Tile label="Open orders" value={t.openOrders} />
+        <Tile label="Customers" value={t.customers} />
+        <Tile label="Leads (Deal Won)" value={`${t.leads} (${t.dealWon})`} />
+      </div>
+      <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-100 px-4 py-3">
+          <p className="font-semibold text-slate-800">Companies</p>
+          <p className="text-xs text-slate-500">Click a company to see its own dashboard. {VALUE_NOTE}</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+              <th className="px-4 py-2">Company</th><th className="px-3 py-2 text-right">Orders</th><th className="px-3 py-2 text-right">Order value</th><th className="px-3 py-2 text-right">Open</th>
+              <th className="px-3 py-2 text-right">Customers</th><th className="px-3 py-2 text-right">Leads (won)</th><th className="px-3 py-2 text-right">Users</th><th className="px-3 py-2">Last order</th><th className="px-4 py-2" />
+            </tr></thead>
+            <tbody>
+              {data.companies.map((c) => (
+                <tr key={c._id} className="cursor-pointer border-t border-slate-100 hover:bg-purple-50/40" onClick={() => onPick(String(c._id))}>
+                  <td className="px-4 py-2.5"><p className="font-medium text-slate-800">{c.name}{!c.isActive && <span className="ml-1 text-[11px] text-slate-400">(inactive)</span>}</p><p className="text-xs text-slate-400">{c.city}</p></td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{c.orders}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{rupees(c.orderValue)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{c.openOrders}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{c.customers}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{c.leads} ({c.dealWon})</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{c.users}</td>
+                  <td className="px-3 py-2.5 text-xs text-slate-500">{dateText(c.lastOrder)}</td>
+                  <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                    <Link href={`/super-admin/companies/${c._id}/report`} className="inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:underline"><FileText className="h-3.5 w-3.5" /> Full report</Link>
+                  </td>
+                </tr>
+              ))}
+              <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
+                <td className="px-4 py-2.5">Total</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{t.orders}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{rupees(t.orderValue)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{t.openOrders}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{t.customers}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{t.leads} ({t.dealWon})</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{t.users}</td>
+                <td colSpan={2} />
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
+    </>
+  );
+}
 
-      {/* System Overview Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-blue-100 rounded-lg">
-                <ShoppingCart className="h-6 w-6 text-blue-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{overview.totalOrders || 0}</p>
-                <p className="text-sm text-muted-foreground">Total Orders</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-green-100 rounded-lg">
-                <TrendingUp className="h-6 w-6 text-green-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{formatCurrency(overview.totalRevenue)}</p>
-                <p className="text-sm text-muted-foreground">Total Revenue</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-purple-100 rounded-lg">
-                <Users className="h-6 w-6 text-purple-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{overview.totalUsers || 0}</p>
-                <p className="text-sm text-muted-foreground">System Users</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-orange-100 rounded-lg">
-                <UserCheck className="h-6 w-6 text-orange-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{overview.totalCustomers || 0}</p>
-                <p className="text-sm text-muted-foreground">Total Customers</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-pink-100 rounded-lg">
-                <Building2 className="h-6 w-6 text-pink-600" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">{overview.totalCompanies || 0}</p>
-                <p className="text-sm text-muted-foreground">Companies</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+function Panel({ title, link, children, empty }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+        <p className="font-semibold text-slate-800">{title}</p>
+        {link && <Link href={link} className="text-xs font-medium text-purple-700 hover:underline">See all</Link>}
       </div>
-
-      {/* Recent Data Sections */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Orders */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ShoppingCart className="h-5 w-5" />
-              Recent Orders
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Order Code</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Date</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {recentOrders.slice(0, 5).map((order) => (
-                    <TableRow key={order._id}>
-                      <TableCell className="font-medium">
-                        {order.orderCode || `ORD-${order._id.slice(-6)}`}
-                      </TableCell>
-                      <TableCell>
-                        {order.customer?.name || 'Unknown'}
-                      </TableCell>
-                      <TableCell>
-                        {formatCurrency(order.totalAmount)}
-                      </TableCell>
-                      <TableCell>
-                        {getStatusBadge(order.status)}
-                      </TableCell>
-                      <TableCell>
-                        {formatDate(order.createdAt)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-            {recentOrders.length === 0 && (
-              <p className="text-center text-muted-foreground py-4">No recent orders</p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Recent Customers */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <UserCheck className="h-5 w-5" />
-              Recent Customers
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {recentCustomers.slice(0, 5).map((customer) => (
-                <div key={customer._id} className="flex items-center justify-between p-3 border rounded-lg">
-                  <div>
-                    <p className="font-semibold">{customer.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {customer.contactPerson || 'No contact person'}
-                    </p>
-                    <div className="flex items-center gap-4 mt-1 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1">
-                        <Mail className="h-3 w-3" />
-                        {customer.email}
-                      </span>
-                      {customer.city && (
-                        <span className="flex items-center gap-1">
-                          <MapPin className="h-3 w-3" />
-                          {customer.city}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <Badge variant={customer.active === 'Yes' ? 'outline' : 'secondary'}>
-                      {customer.active === 'Yes' ? 'Active' : 'Inactive'}
-                    </Badge>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {formatDate(customer.createdAt)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            {recentCustomers.length === 0 && (
-              <p className="text-center text-muted-foreground py-4">No recent customers</p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Recent Sales Persons & Companies */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Sales Persons */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Recent Sales Persons
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {recentSalesPersons.slice(0, 5).map((person) => (
-                <div key={person._id} className="flex items-center justify-between p-3 border rounded-lg">
-                  <div>
-                    <p className="font-semibold">{person.fullName || person.username}</p>
-                    <p className="text-sm text-muted-foreground">{person.email}</p>
-                    {person.companyId && (
-                      <p className="text-xs text-muted-foreground">
-                        {person.companyId.name} - {person.companyId.city}
-                      </p>
-                    )}
-                  </div>
-                  <div className="text-right">
-                    <Badge variant="outline">Sales</Badge>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {formatDate(person.createdAt)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            {recentSalesPersons.length === 0 && (
-              <p className="text-center text-muted-foreground py-4">No recent sales persons</p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Companies List */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Building2 className="h-5 w-5" />
-              Companies
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {companies.slice(0, 5).map((company) => (
-                <div key={company._id} className="flex items-center justify-between p-3 border rounded-lg">
-                  <div>
-                    <p className="font-semibold">{company.name}</p>
-                    <div className="flex items-center gap-4 mt-1 text-sm text-muted-foreground">
-                      <span className="flex items-center gap-1">
-                        <MapPin className="h-3 w-3" />
-                        {company.city}
-                      </span>
-                      {company.email && (
-                        <span>{company.email}</span>
-                      )}
-                    </div>
-                    {company.mobile && (
-                      <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                        <Phone className="h-3 w-3" />
-                        {company.mobile}
-                      </p>
-                    )}
-                  </div>
-                  <div className="text-right">
-                    <Badge variant="outline">Active</Badge>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {formatDate(company.createdAt)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            {companies.length === 0 && (
-              <p className="text-center text-muted-foreground py-4">No companies found</p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <div className="divide-y divide-slate-100">{children}</div>
+      {empty && <p className="px-4 py-6 text-center text-xs text-slate-400">{empty}</p>}
     </div>
+  );
+}
+
+function OneCompany({ data, company }) {
+  const n = data.numbers || {};
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-500">{VALUE_NOTE}</p>
+        <Link href={`/super-admin/companies/${company}/report`} className="inline-flex items-center gap-1 text-sm font-medium text-purple-700 hover:underline"><FileText className="h-4 w-4" /> Full company report</Link>
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+        <Tile label="Orders" value={n.orders ?? 0} />
+        <Tile label="Order value" value={rupees(n.orderValue)} note="approved and later" />
+        <Tile label="Open orders" value={n.openOrders ?? 0} />
+        <Tile label="Customers" value={n.customers ?? 0} />
+        <Tile label="Leads (Deal Won)" value={`${n.leads ?? 0} (${n.dealWon ?? 0})`} />
+        <Tile label="Users" value={n.users ?? 0} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel title="Latest orders" link={withCompany('/super-admin/orders', company)} empty={!data.recentOrders.length && 'No orders yet.'}>
+          {data.recentOrders.map((o) => (
+            <div key={o._id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
+              <div className="min-w-0"><p className="font-medium text-slate-800">{o.orderCode || `ORD-${String(o._id).slice(-6)}`}</p><p className="truncate text-xs text-slate-500">{o.customer?.name || '–'} · {dateText(o.createdAt)}</p></div>
+              <div className="text-right"><p className="font-semibold tabular-nums">{rupees(o.totalAmount)}</p><StatusChip status={o.status} /></div>
+            </div>
+          ))}
+        </Panel>
+        <Panel title="Latest customers" link={withCompany('/super-admin/customers', company)} empty={!data.recentCustomers.length && 'No customers yet.'}>
+          {data.recentCustomers.map((c) => (
+            <div key={c._id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
+              <div className="min-w-0"><p className="font-medium text-slate-800">{c.name}</p><p className="truncate text-xs text-slate-500">{c.contactPerson || '–'}{c.city ? ` · ${c.city}` : ''}</p></div>
+              <span className={`text-[11px] font-semibold ${c.active === 'Yes' ? 'text-emerald-700' : 'text-slate-400'}`}>{c.active === 'Yes' ? 'Active' : 'Inactive'}</span>
+            </div>
+          ))}
+        </Panel>
+        <Panel title="Latest leads" link={`/super-admin/companies/${company}/report`} empty={!data.recentLeads.length && 'No leads yet.'}>
+          {data.recentLeads.map((l) => (
+            <div key={l._id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
+              <div className="min-w-0"><p className="font-medium text-slate-800">{l.leadCode} · {l.companyName}</p><p className="truncate text-xs text-slate-500">{l.assignedTo?.fullName || l.assignedTo?.username || 'Not assigned'} · {dateText(l.createdAt)}</p></div>
+              <span className={`whitespace-nowrap text-[11px] font-semibold ${l.status === 'Won' || l.stage === 'Deal Won' ? 'text-emerald-700' : 'text-slate-500'}`}>{l.status === 'Won' || l.stage === 'Deal Won' ? 'Won' : l.status}</span>
+            </div>
+          ))}
+        </Panel>
+      </div>
+    </>
   );
 }

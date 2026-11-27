@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import SerialPicker, { emptyPick } from '@/components/serials/SerialPicker';
 import { useConfirmWarnings } from '@/components/serials/useConfirmWarnings';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -22,6 +22,9 @@ import { apiRequest } from '@/lib/queryClient';
 import { config } from '@/config/environment';
 import { showSmartToast } from '@/lib/toast-utils';
 import RejectionEvidence from '@/components/qc/RejectionEvidence';
+import StepMediaPicker from '@/components/stepMedia/StepMediaPicker'; // feature 23
+import { uploadStepMedia } from '@/components/stepMedia/uploadStepMedia';
+import { Progress } from '@/components/ui/progress';
 
 const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'];
 const fileExt = (url) => (url || '').split('.').pop()?.toLowerCase().split('?')[0] || '';
@@ -233,11 +236,41 @@ export default function ProcessExecution() {
         }
       }
     } catch { /* the check couldn't run: don't block */ }
-    setFinishWhen(nowWhen()); setFinishAsk({ idx, step, min, go });
+    setFinishWhen(nowWhen()); setFinishFiles([]); mediaQueue.current = null; setFinishAsk({ idx, step, min, go });
   };
+  // Feature 23 (2026-11-23): optional photos / video picked in the finish dialog. They're
+  // queued here and uploaded only after the finish itself succeeds (each finish path calls
+  // flushStepMedia), so a slow connection never holds the step up; a cancelled cost dialog
+  // drops them.
+  const [finishFiles, setFinishFiles] = useState([]);
+  const mediaQueue = useRef(null); // { orderId, unit, idx, step, files }
+  const [mediaUpload, setMediaUpload] = useState(null); // { step, progress }
+  const takeStepMedia = (idx) => {
+    const q = mediaQueue.current;
+    if (!q || q.idx !== idx) return null;
+    mediaQueue.current = null;
+    return q;
+  };
+  const dropStepMedia = () => { mediaQueue.current = null; };
+  const sendStepMedia = async (q) => {
+    if (!q?.files?.length) return;
+    setMediaUpload({ step: q.step, progress: 0 });
+    try {
+      await uploadStepMedia({ orderId: q.orderId, stepIndex: q.idx, unit: q.unit, files: q.files, onProgress: (p) => setMediaUpload({ step: q.step, progress: p }) });
+      showSmartToast({ message: `${q.files.length === 1 ? 'Photo' : 'Photos / video'} attached to ${q.step}.` }, '');
+    } catch (e) {
+      showSmartToast({ status: 400, message: `${q.step} is finished, but the photos didn't upload (${e.message}). Add them from the step: "Add photos / video".` }, 'Photos not attached');
+    } finally {
+      setMediaUpload(null);
+      qc.invalidateQueries({ queryKey: ['step-crew'] });
+      qc.invalidateQueries({ queryKey: ['step-media'] });
+    }
+  };
+  const flushStepMedia = (idx) => sendStepMedia(takeStepMedia(idx));
   const continueFinish = () => {
     const iso = whenToIso(finishWhen);
-    const { idx, go } = finishAsk;
+    const { idx, go, step } = finishAsk;
+    mediaQueue.current = finishFiles.length ? { orderId: selectedOrderKey, unit: activeUnit, idx, step, files: finishFiles } : null;
     setFinishAsk(null);
     confirmThen(selectedOrderKey, activeUnit, idx, () => go(iso), iso);
   };
@@ -312,7 +345,7 @@ export default function ProcessExecution() {
   const [lastInHouseDialog, setLastInHouseDialog] = useState(null); // { step }
   const [lihCost, setLihCost] = useState('');
   const [lihExpense, setLihExpense] = useState('');
-  const closeLih = () => { setLastInHouseDialog(null); setLihCost(''); setLihExpense(''); };
+  const closeLih = () => { setLastInHouseDialog(null); setLihCost(''); setLihExpense(''); dropStepMedia(); };
   // The unit's build cost so far (2026-10-24 — the user: show the outsourced
   // money as it builds up, marked not final). Same numbers the BOM push uses.
   const unitCostQ = useQuery({
@@ -627,6 +660,7 @@ export default function ProcessExecution() {
       });
       qc.invalidateQueries({ queryKey: ['production-mfg-orders'] });
       showSmartToast({ message: `${finalStepDialog.step} completed.` }, '');
+      flushStepMedia(finalStepDialog.stepIndex); // feature 23
       setFinalStepDialog(null); setFinalStepCost(''); setFinalStepExpense('');
     } catch (error) {
       showSmartToast(error, 'Complete Step Failed');
@@ -653,6 +687,7 @@ export default function ProcessExecution() {
       await apiRequest('PUT', `/api/production-mfg/orders/${selectedOrderKey}/processes/${stepIndex}/batch-qc-step/submit`, body);
       qc.invalidateQueries({ queryKey: ['production-mfg-orders'] });
       showSmartToast({ message: `${step} submitted to QC.` }, '');
+      flushStepMedia(stepIndex); // feature 23
       setBatchQcSubmitDialog(null); setBatchQcCost(''); setBatchQcExpense('');
     } catch (error) {
       showSmartToast(error, 'Submit to QC Failed');
@@ -680,6 +715,7 @@ export default function ProcessExecution() {
       await apiRequest('PUT', `/api/production-mfg/orders/${selectedOrderKey}/processes/${stepIndex}/unit-qc-step/submit?unit=${activeUnit}`, body);
       qc.invalidateQueries({ queryKey: ['production-mfg-orders'] });
       showSmartToast({ message: `${step} submitted to QC — Unit ${activeUnit}.` }, '');
+      flushStepMedia(stepIndex); // feature 23
       setUnitQcSubmitDialog(null); setUnitQcCost(''); setUnitQcExpense('');
     } catch (error) {
       showSmartToast(error, 'Submit to QC Failed');
@@ -1692,8 +1728,8 @@ export default function ProcessExecution() {
                             {!(isSubChildPartOrder && (proc.step === 'Painting' || proc.step === 'Assembly')) && proc.step !== 'Final Testing'
                               && !isBatchQcStep && !isBatchLastNonQc && !isUnitQcStep && !isUnitLastNonQc && (
                               <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white text-xs" onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => (idx !== activeProcesses.length - 1 && isLastInHouse(activeProcesses, idx) && !costEntered
-                                ? setLastInHouseDialog({ step: proc.step, finishedAt: fin })
-                                : markProcessComplete(selectedOrderId, proc.step, activeUnit, fin ? { finishedAt: fin } : null)))}>
+                                ? setLastInHouseDialog({ step: proc.step, finishedAt: fin, idx })
+                                : markProcessComplete(selectedOrderId, proc.step, activeUnit, fin ? { finishedAt: fin } : null).then((r) => { if (r) flushStepMedia(idx); else dropStepMedia(); })))}>
                                 <CheckCircle className="h-3.5 w-3.5 mr-1" /> Mark Complete
                               </Button>
                             )}
@@ -2065,6 +2101,10 @@ export default function ProcessExecution() {
           <div className="py-2 space-y-2">
             <p className="text-xs text-slate-500">If the work finished before now, say when: the crew's hours stop there.</p>
             <WhenPicker value={finishWhen} onChange={setFinishWhen} nowLabel="Finished now" atLabel="Finished at" min={finishAsk?.min} minWhy="the step started" />
+            {/* Feature 23: optional photos / video, uploaded once the step is finished; QC sees them. */}
+            <div className="pt-2 border-t border-slate-100">
+              <StepMediaPicker files={finishFiles} onChange={setFinishFiles} onError={(m) => showSmartToast(new Error(m), 'Not added')} />
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setFinishAsk(null)}>Cancel</Button>
@@ -2074,6 +2114,15 @@ export default function ProcessExecution() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Feature 23: the photos / video uploading after a finish. */}
+      {mediaUpload && (
+        <div className="fixed bottom-4 right-4 z-50 w-72 rounded-lg border border-slate-200 bg-white shadow-lg p-3 space-y-1.5">
+          <p className="text-xs font-semibold text-slate-700">Uploading photos for {mediaUpload.step}…</p>
+          <Progress value={mediaUpload.progress} className="h-2" />
+          <p className="text-[11px] text-slate-500">{mediaUpload.progress}% · the step is already finished</p>
+        </div>
+      )}
 
       {/* Assign Team Dialog (no longer opened: the crew panel replaced it) */}
       <Dialog open={!!assignDialog} onOpenChange={() => setAssignDialog(null)}>
@@ -2160,7 +2209,7 @@ export default function ProcessExecution() {
       {/* Complete Final Step (Stage 3b) — Child Part/Machine's true last
           step when the QC checkpoint sat earlier in the sequence, generic
           twin of the Painting dialog above. */}
-      <Dialog open={!!finalStepDialog} onOpenChange={(open) => { if (!open) { setFinalStepDialog(null); setFinalStepCost(''); setFinalStepExpense(''); } }}>
+      <Dialog open={!!finalStepDialog} onOpenChange={(open) => { if (!open) { setFinalStepDialog(null); setFinalStepCost(''); setFinalStepExpense(''); dropStepMedia(); } }}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle className="text-purple-700">Complete {finalStepDialog?.step}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
@@ -2172,7 +2221,7 @@ export default function ProcessExecution() {
               </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setFinalStepDialog(null); setFinalStepCost(''); setFinalStepExpense(''); }}>Cancel</Button>
+            <Button variant="outline" onClick={() => { setFinalStepDialog(null); setFinalStepCost(''); setFinalStepExpense(''); dropStepMedia(); }}>Cancel</Button>
             <Button
               onClick={handleCompleteFinalStep}
               disabled={finalStepBusy || finalStepExpense === '' || Number(finalStepExpense) < 0}
@@ -2200,7 +2249,12 @@ export default function ProcessExecution() {
           <DialogFooter>
             <Button variant="outline" onClick={closeLih}>Cancel</Button>
             <Button
-              onClick={() => { markProcessComplete(selectedOrderId, lastInHouseDialog.step, activeUnit, { productionExpense: Number(lihExpense), ...(lastInHouseDialog.finishedAt ? { finishedAt: lastInHouseDialog.finishedAt } : {}) }); closeLih(); }}
+              onClick={() => {
+                const media = takeStepMedia(lastInHouseDialog.idx); // taken before closeLih drops the queue
+                markProcessComplete(selectedOrderId, lastInHouseDialog.step, activeUnit, { productionExpense: Number(lihExpense), ...(lastInHouseDialog.finishedAt ? { finishedAt: lastInHouseDialog.finishedAt } : {}) })
+                  .then((r) => { if (r) sendStepMedia(media); });
+                closeLih();
+              }}
               disabled={lihExpense === '' || Number(lihExpense) < 0}
               className="bg-amber-600 hover:bg-amber-700 text-white"
             >
@@ -2213,7 +2267,7 @@ export default function ProcessExecution() {
       {/* QC multi-checkpoint redesign (slice 2, 2026-09-26) — Sub Child
           Part's own QC-step submit, only asks for cost when this step is
           the array's true last index (see handleClickSubmitBatchQcStep). */}
-      <Dialog open={!!batchQcSubmitDialog} onOpenChange={(open) => { if (!open) { setBatchQcSubmitDialog(null); setBatchQcCost(''); setBatchQcExpense(''); } }}>
+      <Dialog open={!!batchQcSubmitDialog} onOpenChange={(open) => { if (!open) { setBatchQcSubmitDialog(null); setBatchQcCost(''); setBatchQcExpense(''); dropStepMedia(); } }}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle className="text-purple-700">Submit {batchQcSubmitDialog?.step} to QC</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
@@ -2229,7 +2283,7 @@ export default function ProcessExecution() {
               </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setBatchQcSubmitDialog(null); setBatchQcCost(''); setBatchQcExpense(''); }}>Cancel</Button>
+            <Button variant="outline" onClick={() => { setBatchQcSubmitDialog(null); setBatchQcCost(''); setBatchQcExpense(''); dropStepMedia(); }}>Cancel</Button>
             <Button
               onClick={() => handleSubmitBatchQcStep(batchQcSubmitDialog.stepIndex, batchQcSubmitDialog.step, true, batchQcSubmitDialog.finishedAt)}
               disabled={batchQcBusy || (!isRedoAt(batchQcSubmitDialog?.stepIndex) && batchQcExpense === '') || Number(batchQcExpense) < 0}
@@ -2243,7 +2297,7 @@ export default function ProcessExecution() {
 
       {/* Stage B (2026-09-26) — Child Part's own per-unit QC-step submit,
           same shape as the Sub Child Part dialog above, just per unit. */}
-      <Dialog open={!!unitQcSubmitDialog} onOpenChange={(open) => { if (!open) { setUnitQcSubmitDialog(null); setUnitQcCost(''); setUnitQcExpense(''); } }}>
+      <Dialog open={!!unitQcSubmitDialog} onOpenChange={(open) => { if (!open) { setUnitQcSubmitDialog(null); setUnitQcCost(''); setUnitQcExpense(''); dropStepMedia(); } }}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle className="text-purple-700">Submit {unitQcSubmitDialog?.step} to QC — Unit {activeUnit}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
@@ -2259,7 +2313,7 @@ export default function ProcessExecution() {
               </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setUnitQcSubmitDialog(null); setUnitQcCost(''); setUnitQcExpense(''); }}>Cancel</Button>
+            <Button variant="outline" onClick={() => { setUnitQcSubmitDialog(null); setUnitQcCost(''); setUnitQcExpense(''); dropStepMedia(); }}>Cancel</Button>
             <Button
               onClick={() => handleSubmitUnitQcStep(unitQcSubmitDialog.stepIndex, unitQcSubmitDialog.step, true, unitQcSubmitDialog.finishedAt)}
               disabled={unitQcBusy || (!isRedoAt(unitQcSubmitDialog?.stepIndex) && unitQcExpense === '') || Number(unitQcExpense) < 0}

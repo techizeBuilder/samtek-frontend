@@ -618,6 +618,21 @@ class APIService {
     return data;
   }
 
+  // Feature 27 (24 Nov 2026): the logo, beside the stamp (Super Admin → Companies → Logo & stamp).
+  async uploadCompanyLogo(id, file) {
+    const formData = new FormData();
+    formData.append('logo', file);
+    const token = localStorage.getItem('token');
+    const response = await fetch(`${this.baseURL}/super-admin/companies/${id}/logo`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'Logo upload failed');
+    return data;
+  }
+
   async deleteCompany(id) {
     return this.delete(`/super-admin/companies/${id}`);
   }

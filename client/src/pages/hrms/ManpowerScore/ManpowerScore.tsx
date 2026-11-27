@@ -25,11 +25,12 @@ import ConductNoteDialog, { openNoteFile } from "@/components/score/ConductNoteD
 
 const LIMIT = 20;
 const NOTES = "/api/manpower-score/conduct-notes";
-type Tab = "scores" | "notes" | "incentives";
+type Tab = "scores" | "notes" | "incentives" | "rules";
+const RULE_TYPES = ["Behaviour", "Discipline", "Teamwork", "Ownership", "Safety"];
 const initialTab = (): Tab => {
   try {
     const t = new URLSearchParams(window.location.search).get("tab");
-    return t === "requests" ? "incentives" : t === "notes" ? "notes" : "scores";
+    return t === "requests" ? "incentives" : t === "notes" ? "notes" : t === "rules" ? "rules" : "scores";
   } catch { return "scores"; }
 };
 
@@ -71,7 +72,8 @@ export default function ManpowerScore() {
   const pages = Math.max(1, Math.ceil((data?.total || 0) / LIMIT));
 
   // ── Conduct notes ──
-  const [noteStatus, setNoteStatus] = useState("Pending");
+  // Feature 24: the Company Admin's queue is immediate action (no warning first) to approve.
+  const [noteStatus, setNoteStatus] = useState(isAdmin ? "AwaitingAdmin" : "Pending");
   const [notePage, setNotePage] = useState(1);
   const [noteSearch, setNoteSearch] = useState("");
   const [noteQ, setNoteQ] = useState("");
@@ -152,7 +154,12 @@ export default function ManpowerScore() {
       </div>
 
       <div className="flex gap-2 flex-wrap">
-        {([["scores", "Scores"], ["notes", `Conduct notes${notes?.waiting ? ` (${notes.waiting} waiting)` : ""}`], ["incentives", `Incentives${waiting ? ` (${waiting} waiting)` : ""}`]] as [Tab, string][]).map(([k, label]) => (
+        {([
+          ["scores", "Scores"],
+          ["notes", `Conduct notes${notes?.waiting ? ` (${notes.waiting} waiting)` : ""}${isAdmin && notes?.awaitingAdmin ? ` · ${notes.awaitingAdmin} immediate action for you` : ""}`],
+          ["incentives", `Incentives${waiting ? ` (${waiting} waiting)` : ""}`],
+          ["rules", "Warning rules"], // feature 24
+        ] as [Tab, string][]).map(([k, label]) => (
           <button key={k} type="button" onClick={() => setTab(k)}
             className={`px-4 py-1.5 rounded-lg text-sm font-semibold border ${tab === k ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-600 border-slate-200 hover:border-blue-300"}`}>{label}</button>
         ))}
@@ -242,6 +249,7 @@ export default function ManpowerScore() {
               </div>
               <select value={noteStatus} onChange={(e) => { setNoteStatus(e.target.value); setNotePage(1); }} className="h-9 rounded-md border border-slate-200 px-2 text-sm">
                 <option value="Pending">Waiting to verify</option>
+                <option value="AwaitingAdmin">Immediate action, waiting for the Company Admin</option>
                 <option value="Verified">Verified (counting)</option>
                 <option value="Rejected">Rejected</option>
                 <option value="Cancelled">Cancelled</option>
@@ -249,7 +257,7 @@ export default function ManpowerScore() {
               </select>
             </div>
           </div>
-          <p className="text-xs text-slate-500">A verified concern takes points off that part in the month of its date. You can't verify a note you wrote yourself. A verified note can be cancelled later with a reason; nothing is deleted.</p>
+          <p className="text-xs text-slate-500">A verified concern takes points off that part in the month of its date; a warning never does. A concern is possible only after the type's warnings (Warning rules tab), except immediate action, which the Company Admin approves. You can't verify a note you wrote yourself. A verified note can be cancelled later with a reason; nothing is deleted.</p>
           {noteError && <p className="text-sm text-red-600">{noteError}</p>}
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -277,8 +285,9 @@ export default function ManpowerScore() {
                     <td className="px-3 py-2 text-xs font-semibold">{noteTitle(n)}</td>
                     <td className="px-3 py-2 text-xs whitespace-nowrap">{dateText(n.date)}</td>
                     <td className="px-3 py-2 text-xs max-w-sm">
+                      {n.immediate && <div className="text-red-700 font-medium">No warning first: {n.immediateReason}</div>}
                       {n.reason}
-                      {n.attachment && <div><button type="button" className="text-blue-600 underline" onClick={() => openNoteFile(`${NOTES}/${n._id}/file`).catch((e) => setNoteError(e.message))}>{n.attachment.name || "file"}</button></div>}
+                      {n.attachment &&<div><button type="button" className="text-blue-600 underline" onClick={() => openNoteFile(`${NOTES}/${n._id}/file`).catch((e) => setNoteError(e.message))}>{n.attachment.name || "file"}</button></div>}
                       {n.status === "Rejected" && n.decisionReason && <div className="text-red-600">Rejected: {n.decisionReason}</div>}
                       {n.status === "Cancelled" && n.cancelReason && <div className="text-slate-500">Cancelled: {n.cancelReason}</div>}
                     </td>
@@ -288,7 +297,11 @@ export default function ManpowerScore() {
                       {canDecide && n.status === "Pending" && String(n.recordedBy) === me && (
                         <span className="text-xs text-slate-400" title="You can't verify a note you wrote yourself.">Someone else verifies</span>
                       )}
-                      {canDecide && n.status === "Pending" && String(n.recordedBy) !== me && (
+                      {/* Feature 24: immediate action (no warning first) — only the Company Admin approves it. */}
+                      {canDecide && n.status === "Pending" && n.immediate && !isAdmin && String(n.recordedBy) !== me && (
+                        <span className="text-xs text-slate-400">The Company Admin approves</span>
+                      )}
+                      {canDecide && n.status === "Pending" && String(n.recordedBy) !== me && (!n.immediate || isAdmin) && (
                         <>
                           <Button size="sm" className="h-7 text-xs mr-1" onClick={() => verify(n)}>Verify</Button>
                           <Button size="sm" variant="outline" className="h-7 text-xs text-red-600" onClick={() => setNoteAction({ mode: "reject", note: n })}>Reject</Button>
@@ -312,6 +325,8 @@ export default function ManpowerScore() {
           )}
         </div>
       )}
+
+      {tab === "rules" && <WarningRules canEdit={canDecide} />}
 
       {tab === "incentives" && (
         <div className="bg-white rounded-xl shadow-sm p-4 space-y-3">
@@ -403,7 +418,7 @@ export default function ManpowerScore() {
           </>
         ) : null}
       />
-      <ConductNoteDialog byVerifier person={noting} url={NOTES} deductions={data?.settings?.deductions}
+      <ConductNoteDialog byVerifier canImmediate person={noting} url={NOTES} warningsUrl={`${NOTES}/warnings`} deductions={data?.settings?.deductions}
         onClose={() => setNoting(null)} onDone={() => { setNoting(null); done(); }} />
       <ReasonDialog
         open={!!noteAction}
@@ -484,5 +499,71 @@ function ReasonDialog({ open, title, hint, onSubmit, onClose }: { open: boolean;
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// Feature 24 (client, 23 Nov 2026): HR's warning rules — for each type, how many warnings
+// before a concern can be recorded (1–5: a warning always comes first), and whether a warning
+// counts at once or after HR approves. Changes apply to new notes.
+function WarningRules({ canEdit }: { canEdit: boolean }) {
+  const [data, setData] = useState<any>(null);
+  const [rules, setRules] = useState<any>({});
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = () => apiRequest("GET", "/api/manpower-score/warning-rules")
+    .then((r) => { setData(r?.data); setRules(r?.data?.rules || {}); })
+    .catch((e) => setError(e?.message || "Could not load the rules"));
+  useEffect(() => { load(); }, []);
+  const set = (t: string, patch: any) => { setSaved(""); setRules((x: any) => ({ ...x, [t]: { ...x[t], ...patch } })); };
+  const save = async () => {
+    setBusy(true); setError(""); setSaved("");
+    try { const r = await apiRequest("PUT", "/api/manpower-score/warning-rules", { rules }); setData(r?.data); setRules(r?.data?.rules || {}); setSaved("Saved. The rules apply to new notes."); }
+    catch (e: any) { setError(e?.message || "Could not save"); } finally { setBusy(false); }
+  };
+  return (
+    <div className="bg-white rounded-xl shadow-sm p-4 space-y-3">
+      <div>
+        <p className="font-semibold text-slate-800">Warning rules</p>
+        <p className="text-xs text-slate-500 mt-0.5">
+          A warning always comes first: a concern (which takes points off) can be recorded only after a person has had this many warnings
+          for that type in the last {data?.months || 3} months. A warning takes nothing off. For something that can't wait, HR can record
+          immediate action, which the Company Admin approves. Changes apply to new notes; warnings already given stay as they are.
+        </p>
+      </div>
+      {!data ? <p className="text-xs text-slate-400">{error || "Loading…"}</p> : (
+        <table className="w-full text-sm max-w-2xl">
+          <thead>
+            <tr className="bg-slate-50 border-b border-slate-100 text-xs text-slate-500 uppercase">
+              <th className="text-left px-3 py-2">Type</th>
+              <th className="text-left px-3 py-2">Warnings before a concern</th>
+              <th className="text-left px-3 py-2">A warning counts</th>
+            </tr>
+          </thead>
+          <tbody>
+            {RULE_TYPES.map((t) => (
+              <tr key={t} className="border-b border-slate-50">
+                <td className="px-3 py-2 font-medium text-slate-700">{t === "Safety" ? "Safety & rules" : t}</td>
+                <td className="px-3 py-2">
+                  <select disabled={!canEdit} value={rules[t]?.allowed ?? 1} onChange={(e) => set(t, { allowed: Number(e.target.value) })} className="h-8 rounded-md border border-slate-200 px-2 text-sm">
+                    {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </td>
+                <td className="px-3 py-2">
+                  <select disabled={!canEdit} value={rules[t]?.countsAt || "approval"} onChange={(e) => set(t, { countsAt: e.target.value })} className="h-8 rounded-md border border-slate-200 px-2 text-sm">
+                    <option value="approval">After HR approves</option>
+                    <option value="once">At once</option>
+                  </select>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {data?.savedByName && <p className="text-[11px] text-slate-400">Last saved by {data.savedByName}{data.updatedAt ? `, ${new Date(data.updatedAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}</p>}
+      {error && data && <p className="text-xs text-red-600">{error}</p>}
+      {saved && <p className="text-xs text-emerald-700">{saved}</p>}
+      {canEdit && data && <Button onClick={save} disabled={busy}>{busy ? "Saving..." : "Save rules"}</Button>}
+    </div>
   );
 }

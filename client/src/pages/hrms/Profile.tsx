@@ -27,6 +27,7 @@ import GiveLoginModal from "./GiveLoginModal";
 import { openUserDocument } from "./openUserDocument";
 import Loader from "@/pages/hrms/Loader";
 import { Camera } from "lucide-react";
+import { toast } from "@/pages/Alert/Toast";
 
 const API = import.meta.env.VITE_API_URL;
 const BASE_URL = API?.replace("/api", "") || "";
@@ -286,8 +287,11 @@ export default function Profile() {
         headers: { Authorization: `Bearer ${token}` },
       });
       fetchUser();
-    } catch (err) {
+      toast({ type: "success", title: "Saved", message: "The changes are saved." });
+    } catch (err: any) {
+      // 25 Nov 2026: say why it didn't save (before, a refused save looked like nothing happened).
       console.error("Failed to update user", err);
+      toast({ type: "error", title: "Not saved", message: err?.response?.data?.message || "Could not save the changes." });
     }
   };
 
@@ -476,7 +480,7 @@ export default function Profile() {
                 : "bg-orange-100 text-orange-700"
                 }`}
             >
-              {user.employmentStatus}
+              {user.employmentStatus || "PROBATION"}
             </span>
 
             <div className="mt-4 text-xs text-gray-500">
@@ -610,26 +614,7 @@ export default function Profile() {
             <Info label="Device Code" value={user.deviceCode} />
           </Section>
 
-          {/* ================= MODULE PERMISSIONS ================= */}
-          {ROLE_MODULES_CONFIG[user.role] && (
-            <Section title={`Module Permissions (${ROLE_MODULES_CONFIG[user.role].moduleName})`} onEdit={() => setOpenPermissions(true)}>
-              <div className="col-span-1 md:col-span-2 flex flex-wrap gap-2">
-                {ROLE_MODULES_CONFIG[user.role].features.map(f => {
-                  if (selectedFeatures[f.key]) {
-                    return (
-                      <span key={f.key} className="px-3 py-1 bg-[#49A7F5]/10 text-[#49A7F5] border border-[#49A7F5]/20 rounded-full text-xs font-semibold">
-                        {f.label}
-                      </span>
-                    );
-                  }
-                  return null;
-                })}
-                {Object.keys(selectedFeatures).filter(k => selectedFeatures[k]).length === 0 && (
-                  <span className="text-gray-400 text-xs italic">No permissions assigned</span>
-                )}
-              </div>
-            </Section>
-          )}
+          {/* Module Permissions box removed 26 Nov 2026: HR doesn't edit modules (see the note further down). */}
 
 
           {/* ================= PROBATION CONFIRMATION SECTION ================= */}
@@ -907,60 +892,9 @@ export default function Profile() {
         </Modal>
       )}
 
-      {/* ================= PERMISSIONS MODAL ================= */}
-      {openPermissions && ROLE_MODULES_CONFIG[user.role] && (
-        <Modal
-          title="Edit Module Permissions"
-          onClose={() => setOpenPermissions(false)}
-        >
-          <div className="space-y-3">
-            {ROLE_MODULES_CONFIG[user.role].features.map((feature) => (
-              <label key={feature.key} className="flex items-center space-x-3 p-3 rounded-lg border border-gray-100 hover:border-[#49A7F5]/30 hover:bg-[#49A7F5]/5 transition-colors cursor-pointer">
-                <input 
-                  type="checkbox"
-                  checked={selectedFeatures[feature.key] || false}
-                  onChange={(e) => setSelectedFeatures(prev => ({ ...prev, [feature.key]: e.target.checked }))}
-                  className="w-4 h-4 rounded border-gray-300 text-[#49A7F5] focus:ring-[#49A7F5]"
-                />
-                <span className="text-sm font-medium text-gray-700">{feature.label}</span>
-              </label>
-            ))}
-          </div>
-
-          <ModalActions
-            onSave={() => {
-              const config = ROLE_MODULES_CONFIG[user.role];
-              const hasDashboard = selectedFeatures["dashboard"] || false;
-              const featuresArray = config.features
-                .filter(f => f.key !== "dashboard" && selectedFeatures[f.key])
-                .map(f => ({
-                  key: f.key,
-                  view: true,
-                  add: true,
-                  edit: true,
-                  delete: false,
-                  alter: false
-                }));
-
-              const newPermissions = {
-                role: user.role,
-                canAccessAllUnits: false,
-                modules: [
-                  {
-                    name: config.moduleName,
-                    dashboard: hasDashboard,
-                    features: featuresArray
-                  }
-                ]
-              };
-
-              updateUser({ permissions: newPermissions });
-              setOpenPermissions(false);
-            }}
-            onCancel={() => setOpenPermissions(false)}
-          />
-        </Modal>
-      )}
+      {/* The old "Edit Module Permissions" box was removed on 26 Nov 2026 (the user's call): HR doesn't
+          edit modules. Permissions are set on Add User / Give Login and, after that, by the Company
+          Admin on Roles & Permissions. The box replaced all of a person's permissions with one module. */}
       {openDeviceCode && (
         <Modal title="Edit Device Code" onClose={() => setOpenDeviceCode(false)}>
           <Input

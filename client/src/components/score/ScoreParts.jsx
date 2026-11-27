@@ -139,11 +139,11 @@ export const GROUPS = [
 export const PARAMS = [
   { key: 'attendance', group: 'A', label: 'Attendance', en: 'present days ÷ eligible days (approved leave, holidays and weekly offs left out; a half day = ½)', hi: 'haazir din ÷ kaam ke din (manzoor chhutti, holiday aur weekly off nahi gine jaate; half day = ½)' },
   { key: 'punctuality', group: 'A', label: 'Punctuality', en: 'on-time days ÷ days present, from the device (late up to the grace time is on time)', hi: 'samay pe aaye din ÷ haazir din, device se (grace time tak late = samay pe)' },
-  { key: 'noDelay', group: 'A', label: 'No work delay', en: 'hours on steps finished not Late (within 10% of the plan or quicker) ÷ hours on finished steps', hi: 'jo steps Late nahi hue (plan ke 10% ke andar ya jaldi) unke ghante ÷ poore hue steps ke ghante' },
-  { key: 'accuracy', group: 'B', label: 'Accuracy', en: 'how right the work was at the first QC check. A unit rejected = one mistake; a batch counts only the share of pieces sent back (2 of 12 = 1/6 of a mistake). A Minor reject counts half', hi: 'pehli QC check me kaam kitna sahi tha. Unit reject = ek galti; batch me sirf wapas bheje pieces ka hissa (12 me se 2 = 1/6 galti). Minor reject aadha ginta hai' },
-  { key: 'quality', group: 'B', label: 'Work quality', en: 'the QC pass rate: a unit pass 100 / reject 0, a batch pieces passed ÷ checked', hi: 'QC pass rate: unit pass 100 / reject 0, batch me pass pieces ÷ check hue pieces' },
+  { key: 'noDelay', group: 'A', label: 'No work delay', en: 'steps: hours on steps finished not Late (within 10% of the plan or quicker) ÷ hours on finished steps. KRA tasks: finished on time (first submitted by the due date + grace) ÷ finished', hi: 'steps: jo steps Late nahi hue (plan ke 10% ke andar ya jaldi) unke ghante ÷ poore hue steps ke ghante. KRA tasks: time pe poore (due date + grace tak pehli baar submit) ÷ poore' },
+  { key: 'accuracy', group: 'B', label: 'Accuracy', en: 'how right the work was at the first QC check. A unit rejected = one mistake; a batch counts only the share of pieces sent back (2 of 12 = 1/6 of a mistake). A Minor reject counts half. KRA tasks: right at the first review (a Minor rework = half a mistake, a Major = one)', hi: 'pehli QC check me kaam kitna sahi tha. Unit reject = ek galti; batch me sirf wapas bheje pieces ka hissa (12 me se 2 = 1/6 galti). Minor reject aadha ginta hai. KRA tasks: pehle review me sahi (Minor rework = aadhi galti, Major = poori)' },
+  { key: 'quality', group: 'B', label: 'Work quality', en: 'steps: the QC pass rate (a unit pass 100 / reject 0, a batch pieces passed ÷ checked). KRA tasks: the review rating, Excellent 100 · Good 80 · Average 60 · Poor 30', hi: 'steps: QC pass rate (unit pass 100 / reject 0, batch me pass pieces ÷ check hue pieces). KRA tasks: review rating, Excellent 100 · Good 80 · Average 60 · Poor 30' },
   { key: 'productivity', group: 'B', label: 'Productivity', en: 'planned hours ÷ hours taken (each step at most 110), averaged; full points at 100', hi: 'planned ghante ÷ lage ghante (har step max 110), average; 100 pe poore points' },
-  { key: 'taskCompletion', group: 'B', label: 'Task completion', en: 'finished steps ÷ (finished + steps still open past their planned hours); work not started never counts against anyone', hi: 'poore steps ÷ (poore + plan se zyada ghante lag chuke khule steps); shuru na hua kaam kabhi khilaaf nahi ginta' },
+  { key: 'taskCompletion', group: 'B', label: 'Task completion', en: 'finished steps ÷ (finished + steps still open past their planned hours); work not started never counts against anyone. KRA tasks: finished ÷ (finished + still open past their due date; a missed routine item counts open)', hi: 'poore steps ÷ (poore + plan se zyada ghante lag chuke khule steps); shuru na hua kaam kabhi khilaaf nahi ginta. KRA tasks: poore ÷ (poore + due date ke baad bhi khule; chhoota routine item khula ginta hai)' },
   { key: 'behaviour', group: 'C', label: 'Behaviour', conduct: true },
   { key: 'discipline', group: 'C', label: 'Discipline', conduct: true },
   { key: 'teamwork', group: 'C', label: 'Teamwork', conduct: true },
@@ -161,6 +161,7 @@ const TEXT = {
     intro: 'A score out of 100 for the month (or the dates picked), from 13 parts. Each part = its points × the share achieved. Conduct and learning keep their own points. When a part can\'t be measured for someone (e.g. Store has no production steps yet), the other measured parts fill its points, never the conduct points. With nothing measured, there\'s no score.',
     conduct: (d) => `Behaviour, Discipline, Teamwork, Ownership and Safety start full. Only a verified conduct note takes points off (verified by HR or the Company Admin, never by the person who wrote it): Minor ${d.minor}%, Major ${d.major}%, Serious ${d.serious}% of that part (never below 0). A manager can't give marks directly.`,
     steps: 'Each step counts by its planned size, split by each person\'s share of the crew. It never counts more just because it took longer. One QC check judges every in-house step since the previous check; a redo is judged by its own result, only for the people who did it. The step parts need 3 finished steps in the period.',
+    kra: 'With a KRA (HR → KRA), No delay, Accuracy, Work quality and Task completion = the KRA weights × each item\x27s result: Step work from the steps, every other item from its tasks and routine items in the period (each counted by its planned hours; routine items 0.5 h). An item with nothing in the period is left out, not zero. Tasks count from 3 in the period; waiting for review and cancelled ones never count. Productivity comes from steps only, and steps count only when Step work is in the KRA. Someone with no KRA is scored from steps alone, as before.',
     grades: 'Grades: A+ 90+, A 80+, B 70+, C 60+, D 50+, E below 50. A score shows from 5 working days in the period. Someone with no attendance record at all (not on the device yet, or never marked) has Attendance left out, marked "No attendance recorded".',
     points: 'Points this month',
     settings: (s) => (s?.defaults ? 'The client\'s defaults (the Company Admin can change them from a month on).' : `Set by the Company Admin, from ${monthName(s?.effectiveFrom)}.`),
@@ -170,6 +171,7 @@ const TEXT = {
     intro: 'Mahine (ya chuni dates) ka score 100 me se, 13 hisson se. Har hissa = uske points × jitna hasil hua. Conduct aur learning ke apne points rehte hain. Jo hissa kisi ke liye naapa nahi ja sakta (jaise Store ke production steps nahi hote), uske points baaki naape gaye hisse bharte hain, conduct ke points nahi. Kuch bhi naapa na gaya ho to score nahi banta.',
     conduct: (d) => `Behaviour, Discipline, Teamwork, Ownership aur Safety poore points se shuru hote hain. Sirf verify hua conduct note points kaatta hai (HR ya Company Admin verify karta hai, likhne wala khud nahi): Minor ${d.minor}%, Major ${d.major}%, Serious ${d.serious}% us hisse ka (0 se neeche nahi). Manager seedhe number nahi de sakta.`,
     steps: 'Har step apne planned size se ginta hai, crew me har aadmi ke hisse ke hisaab se. Der lagne se step zyada nahi ginta. Ek QC check pichhle check ke baad ke saare in-house steps ko judge karta hai; redo apne result se, sirf redo karne walon ke liye. Step wale hisse period me 3 poore steps se ginte hain.',
+    kra: 'KRA ho to (HR → KRA) No delay, Accuracy, Work quality aur Task completion = KRA weight × har item ka result: Step work steps se, baaki har item period ke apne tasks aur routine items se (har ek apne planned ghanton se; routine item 0.5 h). Jis item me period me kuch nahi, wo chhoda jaata hai, zero nahi. Period me 3 tasks se ginti shuru; review ka intezaar aur cancel hue kabhi nahi gine jaate. Productivity sirf steps se, aur steps tabhi jab Step work KRA me ho. Jiska KRA nahi, uska pehle jaisa sirf steps se.',
     grades: 'Grade: A+ 90+, A 80+, B 70+, C 60+, D 50+, E 50 se kam. 5 kaam ke din se score dikhta hai. Jiska koi attendance record hi nahi (device se abhi nahi juda, ya kabhi mark nahi kiya) uska Attendance nahi gina jaata, "No attendance recorded" dikhta hai.',
     points: 'Is mahine ke points',
     settings: (s) => (s?.defaults ? 'Client ke default (Company Admin kisi mahine se badal sakta hai).' : `Company Admin ne set kiye, ${monthName(s?.effectiveFrom)} se.`),
@@ -219,6 +221,7 @@ export function ScoreExplain({ settings = null }) {
           </div>
           <p>{t.conduct(ded)}</p>
           <p>{t.steps}</p>
+          <p>{t.kra}</p>
           <p>{t.grades}</p>
           {settings && <p className="text-slate-500">{t.points}: {t.settings(settings)}</p>}
         </div>
@@ -240,8 +243,12 @@ export const rupees = (n) => (n == null ? '' : `₹${Math.round(n).toLocaleStrin
 const NOTE_TONE = { Pending: 'bg-amber-50 text-amber-700', Verified: 'bg-emerald-50 text-emerald-700', Rejected: 'bg-slate-100 text-slate-600', Cancelled: 'bg-slate-100 text-slate-500 line-through' };
 // "Waiting to verify" by default: a note HR writes waits for another HR person or the
 // Company Admin. Production's own list passes "Waiting for HR" (its notes always go to HR).
+// Feature 24: immediate action waits for the Company Admin; a warning HR's rule counts at once shows "Counted".
 export function NoteStatus({ n, pending = 'Waiting to verify' }) {
-  return <span className={`text-[11px] px-1.5 py-0.5 rounded font-semibold ${NOTE_TONE[n.status] || 'bg-slate-50 text-slate-600'}`}>{n.status === 'Pending' ? pending : n.status}</span>;
+  const label = n.status === 'Pending' ? (n.immediate ? 'Waiting for the Company Admin' : pending) : n.autoCounted && n.status === 'Verified' ? 'Counted' : n.status;
+  return <span className={`text-[11px] px-1.5 py-0.5 rounded font-semibold ${NOTE_TONE[n.status] || 'bg-slate-50 text-slate-600'}`}>{label}</span>;
 }
-/** "Major discipline concern" / "Appreciation: teamwork". */
-export const noteTitle = (n) => (n.kind === 'Appreciation' ? `Appreciation · ${n.type}` : `${n.severity} ${n.type.toLowerCase()} concern`);
+/** "Major discipline concern" / "Appreciation · Teamwork" / "Warning 1 of 2 · Discipline" / "Immediate action · Serious safety concern". */
+export const noteTitle = (n) => (n.kind === 'Appreciation' ? `Appreciation · ${n.type}`
+  : n.kind === 'Warning' ? `Warning${n.warningNumber ? ` ${n.warningNumber} of ${n.warningsAllowed}` : ''} · ${n.type}`
+    : `${n.immediate ? 'Immediate action · ' : ''}${n.severity} ${n.type.toLowerCase()} concern`);

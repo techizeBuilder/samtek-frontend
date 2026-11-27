@@ -8,6 +8,49 @@ import { Button } from '@/components/ui/button';
 import { apiRequest } from '@/lib/queryClient';
 import { config } from '@/config/environment';
 import { Download, Upload, CheckCircle2, AlertTriangle, FileSpreadsheet } from 'lucide-react';
+// Feature 32: HR's people import sends each role's default permissions (the same ticks the form picks).
+import { getDefaultModulesForRole } from '@/lib/roleModulesConfig';
+import { HRMS_ROLES, DEPARTMENT_HEAD_ROLES, roleValue, usesModulePermissionsGrid } from '@/pages/hrms/loginRoles';
+
+const roleDefaults = () => Object.fromEntries([...HRMS_ROLES, ...DEPARTMENT_HEAD_ROLES].map(roleValue)
+  .filter((r) => usesModulePermissionsGrid(r)).map((r) => [r, getDefaultModulesForRole(r)]));
+
+// Feature 35 (27 Nov 2026): after an import, every code it saved (made or typed), with Copy as a table
+// that pastes into Excel (Row, Name, Code, Made). The clipboard can be refused in some app views: then
+// the text is selected for the person to copy.
+function ImportedCodes({ codes }) {
+  const [note, setNote] = useState('');
+  const madeCount = codes.filter((c) => c.made).length;
+  const table = ['Row\tName\tCode\tMade', ...codes.map((c) => [c.row, c.name, c.code, c.made ? 'made' : 'typed'].join('\t'))].join('\n');
+  const copy = async (e) => {
+    const box = e.currentTarget.closest('[data-codes]')?.querySelector('textarea');
+    try { await navigator.clipboard.writeText(table); setNote('Copied: paste it into Excel.'); }
+    catch { if (box) { box.hidden = false; box.select(); } setNote('Copying isn\'t allowed here: the table is selected, press Ctrl+C.'); }
+  };
+  return (
+    <div data-codes className="rounded-md border border-slate-200 p-3 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-slate-700">Codes ({codes.length}{madeCount ? `, ${madeCount} made` : ''})</p>
+        <Button type="button" variant="outline" size="sm" onClick={copy}>Copy</Button>
+      </div>
+      {note && <p className="text-xs text-slate-500">{note}</p>}
+      <div className="max-h-56 overflow-auto rounded border border-slate-100">
+        <table className="w-full text-xs">
+          <thead className="bg-slate-50 text-slate-500 sticky top-0"><tr><th className="text-left px-2 py-1.5">Row</th><th className="text-left px-2 py-1.5">Name</th><th className="text-left px-2 py-1.5">Code</th><th className="text-left px-2 py-1.5"></th></tr></thead>
+          <tbody>{codes.map((c) => (
+            <tr key={`${c.row}-${c.code}`} className="border-t border-slate-100">
+              <td className="px-2 py-1 tabular-nums">{c.row}</td>
+              <td className="px-2 py-1">{c.name}</td>
+              <td className="px-2 py-1 font-mono">{c.code}</td>
+              <td className="px-2 py-1 text-slate-400">{c.made ? 'made' : 'typed'}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <textarea readOnly hidden value={table} className="w-full h-24 text-xs font-mono border rounded p-1" aria-label="Codes to copy" />
+    </div>
+  );
+}
 
 const KINDS = {
   inventory: {
@@ -17,7 +60,7 @@ const KINDS = {
     file: 'rd-inventory-import-template.xlsx',
     steps: [
       'Download the template. Its "Lists" sheet has your company\'s own dropdown values. A value not in a list yet is added to it on import (the check shows it first); units must already exist.',
-      'Fill one row per item on the "Items" sheet.',
+      'Fill one row per item on the "Items" sheet. A normal item\'s code left blank is made on import (from its name: Bearing 6205 → BEA-001).',
       'For a fabrication item, add (or import) its Fabrication Master entry first, then give its code. The columns marked "(not for fabrication)" come from the master: leave them blank.',
     ],
   },
@@ -28,7 +71,7 @@ const KINDS = {
     file: 'fabrication-master-import-template.xlsx',
     steps: [
       'Download the template ("Categories" shows which size fields each shape needs).',
-      'Fill one row per size on the "Sizes" sheet; the rows of one entry share its code (or its name).',
+      'Fill one row per size on the "Sizes" sheet; the rows of one entry share its code (or its name). A code left blank is made on import (Angle → ANG-013).',
       'Weights are worked out on upload, the same as on the page.',
     ],
   },
@@ -41,7 +84,8 @@ const KINDS = {
     steps: [
       'Download the template. "Tree" and "Templates" show what Manage Classifications has today.',
       'Fill one row per product on "Products": its Category, Sub Category, Product Name, Variant and Source Type are its place in the tree. A value the tree doesn\'t have yet is added under that path (the check shows it first).',
-      'Specifications and custom field values go on their own sheets, one row each, with the product\'s code. A group or field the template doesn\'t have yet is added to it.',
+      'A Product Code left blank is made on import, like the Generate button (Name initials + Metrology + Variant digits).',
+      'Specifications and custom field values go on their own sheets, one row each, with the product\'s Product Ref or code. A product whose code is left blank needs a Product Ref (P1, P2 …; not saved). A group or field the template doesn\'t have yet is added to it.',
     ],
   },
   // Feature 22 (22 Nov 2026): Motor Master and Plant Master.
@@ -52,8 +96,21 @@ const KINDS = {
     file: 'motor-master-import-template.xlsx',
     steps: [
       'Download the template. Its "Lists" sheet has your Motor Types; a new one is added on import (the check shows it first).',
-      'Fill one row per motor on the "Motors" sheet. KWH left blank is worked out from HP; Sourcing left blank means Purchasable.',
+      'Fill one row per motor on the "Motors" sheet. A Motor Code left blank is made on import (the next MTR number). KWH left blank is worked out from HP; Sourcing left blank means Purchasable.',
       'The image is uploaded on each motor afterwards.',
+    ],
+  },
+  // Feature 32 (25 Nov 2026): HR's people import, with a login and without.
+  people: {
+    path: 'people',
+    title: 'Bulk import: People',
+    what: 'people',
+    file: 'people-import-template.xlsx',
+    steps: [
+      'Download the template. Its "Lists" sheet has your login roles, departments, designations and Managers.',
+      'Fill one row per person on the "People" sheet. "Gets a login": Yes (email and role needed) or No (device code needed; their role is Manpower).',
+      'Type one starting password below: every person with a login gets it. Each role gets its usual permissions; change them per person afterwards.',
+      "A Department Head waits for the Company Admin's approval. People without a login come in without their Aadhaar: upload it afterwards on Document Verification.",
     ],
   },
   plantMaster: {
@@ -62,7 +119,7 @@ const KINDS = {
     what: 'plants',
     file: 'plant-master-import-template.xlsx',
     steps: [
-      'Import the machines and motors first (Product Master, Motor Master): a plant can only list ones that already exist. The template\'s "Items" sheet lists them.',
+      'Import the machines and motors first (Product Master, Motor Master): a plant can only list ones that already exist. The template\'s "Items" sheet lists them, and those imports list the codes they made, with a Copy button.',
       'Fill one row per plant on "Plants", with your own Plant Ref (P1, P2 …). A Category / Sub Category / Plant Name / Production the tree doesn\'t have yet is added under that path (shown first).',
       'Fill "Machines & Motors": one row per part, with its Plant Ref, the item\'s code and the quantity.',
     ],
@@ -103,10 +160,15 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
   const [result, setResult] = useState(null); // the check's answer
   const [done, setDone] = useState(null); // the import's answer
   const [page, setPage] = useState(1);
+  const [password, setPassword] = useState(''); // feature 32: the people import's starting password
 
   const send = async (step) => {
     const fd = new FormData();
     fd.append('file', file);
+    if (kind === 'people') {
+      fd.append('password', password);
+      fd.append('defaults', JSON.stringify(roleDefaults()));
+    }
     return apiRequest('POST', `/api/bulk-import/${K.path}/${step}`, fd);
   };
   const runCheck = async () => {
@@ -135,7 +197,7 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
   const pages = Math.max(1, Math.ceil(problems.length / PAGE));
   const shown = useMemo(() => problems.slice((page - 1) * PAGE, page * PAGE), [problems, page]);
   const ready = result?.ok;
-  const n = { inventory: result?.counts?.items, productMaster: result?.counts?.products, motorMaster: result?.counts?.motors, plantMaster: result?.counts?.plants }[kind] ?? result?.counts?.entries;
+  const n = { inventory: result?.counts?.items, productMaster: result?.counts?.products, motorMaster: result?.counts?.motors, plantMaster: result?.counts?.plants, people: result?.counts?.people }[kind] ?? result?.counts?.entries;
   const sheets = problems.some((p) => p.sheet); // Product Master: problems from three sheets
 
   return (
@@ -167,6 +229,17 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
           </Button>
         </div>
 
+        {kind === 'people' && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label htmlFor="people-import-password" className="text-slate-700">Starting password for the logins</label>
+            <input id="people-import-password" type="password" autoComplete="new-password" value={password}
+              onChange={(e) => { setPassword(e.target.value); setResult(null); setDone(null); }}
+              placeholder="At least 6 characters"
+              className="h-8 rounded border border-slate-300 px-2 text-sm w-56" />
+            <span className="text-xs text-slate-500">Every person with a login gets it. Tell them to change it.</span>
+          </div>
+        )}
+
         {err && <p className="text-sm text-red-600">{err}</p>}
 
         {done && (
@@ -179,10 +252,23 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
               {kind === 'inventory' && done.held > 0 && ` ${done.held} wait for Store's first stock count before they reorder.`}
               {kind === 'inventory' && done.listsAdded > 0 && ` ${done.listsAdded} new value${done.listsAdded === 1 ? '' : 's'} added to the dropdown lists.`}
               {kind === 'motorMaster' && done.added?.types > 0 && ` Added ${done.added.types} Motor Type${done.added.types === 1 ? '' : 's'}.`}
+              {kind === 'people' && ` (${done.login} with a login, ${done.noLogin} without)`}
+              {kind === 'people' && done.waiting > 0 && ` ${done.waiting} Department Head${done.waiting === 1 ? '' : 's'} wait${done.waiting === 1 ? 's' : ''} for the Company Admin's approval.`}
               {kind === 'plantMaster' && done.added?.tree > 0 && ` Added ${done.added.tree} tree value${done.added.tree === 1 ? '' : 's'}.`}
               {kind === 'productMaster' && done.added && (done.added.tree + done.added.templateFields + done.added.lists) > 0
                 && ` Added ${[done.added.tree && `${done.added.tree} tree value${done.added.tree === 1 ? '' : 's'}`, done.added.templateFields && `${done.added.templateFields} template field${done.added.templateFields === 1 ? '' : 's'}`, done.added.lists && `${done.added.lists} list value${done.added.lists === 1 ? '' : 's'}`].filter(Boolean).join(', ')}.`}
             </span>
+          </div>
+        )}
+
+        {Array.isArray(done?.codes) && done.codes.length > 0 && done.codes[0]?.code && <ImportedCodes codes={done.codes} />}
+
+        {kind === 'people' && done?.aadhaarMissing?.length > 0 && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm space-y-1">
+            <p className="font-semibold text-amber-800">Aadhaar still to upload ({done.aadhaarMissing.length}), on Document Verification</p>
+            <ul className="text-xs text-slate-700 grid sm:grid-cols-2 gap-x-4 max-h-40 overflow-y-auto">
+              {done.aadhaarMissing.map((a) => <li key={a.employeeId}>{a.name} <span className="text-slate-500">· {a.employeeId}</span></li>)}
+            </ul>
           </div>
         )}
 
@@ -264,16 +350,31 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
               {kind === 'fabrication' && `, ${result.counts.sizes} sizes`}
               {kind === 'productMaster' && ` (${result.counts.tree} new tree value${result.counts.tree === 1 ? '' : 's'}, ${result.counts.templateFields} new template field${result.counts.templateFields === 1 ? '' : 's'})`}
               {kind === 'motorMaster' && result.counts.types > 0 && ` (${result.counts.types} new Motor Type${result.counts.types === 1 ? '' : 's'})`}
-              {kind === 'plantMaster' && result.counts.tree > 0 && ` (${result.counts.tree} new tree value${result.counts.tree === 1 ? '' : 's'})`}.
+              {kind === 'plantMaster' && result.counts.tree > 0 && ` (${result.counts.tree} new tree value${result.counts.tree === 1 ? '' : 's'})`}
+              {kind === 'people' && ` (${result.counts.login} with a login, ${result.counts.noLogin} without${result.counts.waiting ? `; ${result.counts.waiting} Head${result.counts.waiting === 1 ? '' : 's'} will wait for the Company Admin` : ''})`}.
             </p>
             <div className="overflow-x-auto border border-slate-200 rounded max-h-72">
-              {kind === 'motorMaster' ? (
+              {kind === 'people' ? (
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-2 py-1.5">Row</th><th className="text-left px-2 py-1.5">Name</th><th className="text-left px-2 py-1.5">Login</th><th className="text-left px-2 py-1.5">Department / Designation</th><th className="text-left px-2 py-1.5">Manager</th><th className="text-left px-2 py-1.5">Device code</th></tr></thead>
+                  <tbody>{(result.preview || []).map((p) => (
+                    <tr key={p.row} className="border-t border-slate-100">
+                      <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
+                      <td className="px-2 py-1.5">{p.name}</td>
+                      <td className="px-2 py-1.5">{p.login ? p.role : <span className="text-slate-500">No login</span>}{p.trainee && <span className="ml-1 text-[10px] text-sky-700">trainee</span>}{p.waits &&<span className="ml-1 text-[10px] text-amber-700">waits for approval</span>}</td>
+                      <td className="px-2 py-1.5">{p.department} <span className="text-slate-500">· {p.designation}</span></td>
+                      <td className="px-2 py-1.5">{p.manager || '—'}</td>
+                      <td className="px-2 py-1.5 font-mono">{p.deviceCode || '—'}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ) : kind === 'motorMaster' ? (
                 <table className="w-full text-xs">
                   <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-2 py-1.5">Row</th><th className="text-left px-2 py-1.5">Code</th><th className="text-left px-2 py-1.5">Name</th><th className="text-left px-2 py-1.5">Motor Type</th><th className="text-left px-2 py-1.5">HP / KWH / RPM</th><th className="text-left px-2 py-1.5">Sourcing</th></tr></thead>
                   <tbody>{(result.preview || []).map((p) => (
                     <tr key={p.row} className="border-t border-slate-100">
                       <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
-                      <td className="px-2 py-1.5 font-mono">{p.code}</td>
+                      <td className="px-2 py-1.5 font-mono">{p.code}{p.made && <span className="block text-[10px] text-slate-400">made</span>}</td>
                       <td className="px-2 py-1.5">{p.name}{p.discontinued && <span className="ml-1 text-[10px] text-red-600">discontinued</span>}</td>
                       <td className="px-2 py-1.5">{p.motorType || '—'}</td>
                       <td className="px-2 py-1.5 tabular-nums">{[p.hp, p.kwh, p.rpm].map((x) => (x ?? '—')).join(' / ')}</td>
@@ -301,7 +402,7 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
                   <tbody>{(result.preview || []).map((p) => (
                     <tr key={p.row} className="border-t border-slate-100">
                       <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
-                      <td className="px-2 py-1.5 font-mono">{p.code}</td>
+                      <td className="px-2 py-1.5 font-mono">{p.code}{p.made && <span className="block text-[10px] text-slate-400">made</span>}</td>
                       <td className="px-2 py-1.5">{p.path}{p.variant && <span className="text-slate-500"> ({p.variant})</span>}</td>
                       <td className="px-2 py-1.5">{p.source}</td>
                       <td className="px-2 py-1.5">{p.purchase ? 'Purchasable' : 'Internal'}</td>
@@ -316,7 +417,7 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
                   <tbody>{(result.preview || []).map((p) => (
                     <tr key={p.row} className="border-t border-slate-100">
                       <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
-                      <td className="px-2 py-1.5 font-mono">{p.code}</td>
+                      <td className="px-2 py-1.5 font-mono">{p.code}{p.made && <span className="block text-[10px] text-slate-400">made</span>}</td>
                       <td className="px-2 py-1.5">{p.name}</td>
                       <td className="px-2 py-1.5">{p.fabrication ? `Fabrication, ${p.sizes} size${p.sizes === 1 ? '' : 's'}` : p.purchase ? 'Purchase' : 'Make'}</td>
                       <td className="px-2 py-1.5">{p.unit}</td>
@@ -330,7 +431,7 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
                   <tbody>{(result.preview || []).map((p) => (
                     <tr key={p.row} className="border-t border-slate-100 align-top">
                       <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
-                      <td className="px-2 py-1.5 font-mono">{p.code}{p.generated && <span className="block text-[10px] text-slate-400">generated</span>}</td>
+                      <td className="px-2 py-1.5 font-mono">{p.code}{(p.made || p.generated) && <span className="block text-[10px] text-slate-400">made</span>}</td>
                       <td className="px-2 py-1.5">{p.name}</td>
                       <td className="px-2 py-1.5">{p.category}{p.material && <span className="block text-[10px] text-slate-400">{p.material}</span>}</td>
                       <td className="px-2 py-1.5">{p.sizes.map((s) => <span key={s.row} className="block">{fmtSize(s)}: {s.kg} kg</span>)}</td>

@@ -13,6 +13,7 @@ import QcCheckRow, { checksState } from './QcCheckRow';
 import RejectionPhotoPicker, { decisionBody } from './RejectionPhotoPicker';
 import RejectionEvidence from './RejectionEvidence';
 import SeverityPicker from './SeverityPicker';
+import QcStepMedia from '@/components/stepMedia/QcStepMedia'; // feature 23
 
 const unitStatusBadge = {
   'Awaiting Production': { label: 'Awaiting Production', cls: 'bg-slate-100 text-slate-500' },
@@ -46,7 +47,7 @@ const unitStatusBadge = {
 // at once — everything below this point in the file is unchanged, the new
 // mode is a fully separate render path (renderStepped) so Machine's
 // existing behavior (stepped always false there) is untouched.
-export default function ChildPartUnitQCReview({ jobId, unitChecks, canEdit, onRefetch, singleStage = false, stepped = false, inspector = '' }) {
+export default function ChildPartUnitQCReview({ jobId, unitChecks, canEdit, onRefetch, singleStage = false, stepped = false, inspector = '', orderRef = '' }) {
   const [reviewUnit, setReviewUnit] = useState(null);
   const [reviewStep, setReviewStep] = useState(null); // { unit, entry } — stepped mode only
   const [historyStep, setHistoryStep] = useState(null); // { unit, entry } — stepped mode only
@@ -66,6 +67,7 @@ export default function ChildPartUnitQCReview({ jobId, unitChecks, canEdit, onRe
         {reviewStep && (
           <StepReviewDialog
             jobId={jobId}
+            orderRef={orderRef}
             unit={reviewStep.unit}
             stepEntry={reviewStep.entry}
             onOpenChange={(v) => !v && setReviewStep(null)}
@@ -73,7 +75,7 @@ export default function ChildPartUnitQCReview({ jobId, unitChecks, canEdit, onRe
           />
         )}
         {historyStep && (
-          <StepHistoryDialog unit={historyStep.unit} stepEntry={historyStep.entry} onOpenChange={(v) => !v && setHistoryStep(null)} />
+          <StepHistoryDialog unit={historyStep.unit} stepEntry={historyStep.entry} orderRef={orderRef} onOpenChange={(v) => !v && setHistoryStep(null)} />
         )}
       </>
     );
@@ -282,7 +284,7 @@ function SteppedUnitsCard({ unitChecks, canEdit, onReview, onHistory, inspector 
 }
 
 // Read-only — every attempt this step has ever had, oldest first.
-function StepHistoryDialog({ unit, stepEntry, onOpenChange }) {
+function StepHistoryDialog({ unit, stepEntry, onOpenChange, orderRef = '' }) {
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
@@ -297,6 +299,7 @@ function StepHistoryDialog({ unit, stepEntry, onOpenChange }) {
                 {attempt.submittedBy && ` — submitted by ${attempt.submittedBy}`}
                 {attempt.submittedAt && `, ${new Date(attempt.submittedAt).toLocaleString()}`}
               </p>
+              <QcStepMedia orderRef={orderRef} unitNumber={unit.unitNumber} category={stepEntry.category} stepName={stepEntry.stepName} attempt={attempt.attemptNumber} showEarlier={false} />
               {attempt.rows.length === 0 ? (
                 <p className="text-xs text-slate-400">No checks configured for this step.</p>
               ) : (
@@ -325,7 +328,7 @@ function StepHistoryDialog({ unit, stepEntry, onOpenChange }) {
   );
 }
 
-function StepReviewDialog({ jobId, unit, stepEntry, onOpenChange, onDecided }) {
+function StepReviewDialog({ jobId, unit, stepEntry, onOpenChange, onDecided, orderRef = '' }) {
   const attempt = stepEntry.attempts[stepEntry.attempts.length - 1];
   const [rows, setRows] = useState(attempt.rows.map(r => ({ ...r })));
   const [rejectReason, setRejectReason] = useState('');
@@ -366,6 +369,11 @@ function StepReviewDialog({ jobId, unit, stepEntry, onOpenChange, onDecided }) {
         <DialogHeader>
           <DialogTitle>Review — Unit {unit.unitNumber} — {stepEntry.category} › {stepEntry.stepName}</DialogTitle>
         </DialogHeader>
+
+        {/* Feature 23: what Production attached to this submission, and earlier steps' photos. */}
+        <div className="rounded-md border border-slate-100 p-2">
+          <QcStepMedia orderRef={orderRef} unitNumber={unit.unitNumber} category={stepEntry.category} stepName={stepEntry.stepName} attempt={attempt.attemptNumber} />
+        </div>
 
         <div className="py-2 space-y-2">
           {rows.length === 0 ? (
