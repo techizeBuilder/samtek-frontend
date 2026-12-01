@@ -54,7 +54,7 @@ export default function ExcelImportExport({ type = 'items' }) {
       case 'customers':
         return {
           title: 'Customers',
-          importFn: api.importCustomersFromExcel.bind(api),
+          importFn: null, // the customer import was removed 30 Nov 2026 (security); export stays
           queryKey: '/api/customers'
         };
       case 'suppliers':

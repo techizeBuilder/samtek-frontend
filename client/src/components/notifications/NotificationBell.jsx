@@ -80,6 +80,31 @@ export const getNavigationUrl = (notification, userRole = '') => {
     return '/production/manpower?view=scores';
   }
 
+  // KRA tasks (feature 25; fixed 30 Nov 2026 at the slice 2 browser test: these bells are type 'hrms' and fell
+  // through to HR's Employees page). The person's bells open their department's My Task, the giver's / head's
+  // open Task Management; either way the task itself opens (?task=).
+  if (data?.kraTaskId || data?.kraTasks) {
+    const base = userRole === 'Company Admin' ? '/hrms/CompanyAdmin'
+      : userRole === 'HR-Admin' || userRole === 'Hr Admin' || userRole === 'Super Admin' || userRole === 'Superadmin' ? '/hrms/SuperAdmin'
+        : userRole === 'Manager' ? '/hrms/Manager'
+          : userRole?.includes('Production') ? '/production'
+            : userRole?.includes('Packing') ? '/packing'
+              : userRole?.includes('Dispatch') ? '/dispatch'
+                : userRole?.includes('Account') || userRole?.includes('Finance') ? '/accounts'
+                  : userRole?.includes('Sales') ? '/sales'
+                    : userRole?.includes('Research') || userRole?.includes('R&D') ? '/r&d'
+                      : userRole?.includes('Store') ? '/store'
+                        : userRole?.includes('QC') ? '/qc'
+                          : null;
+    const board = data.view === 'board' && base;
+    const page = board ? `${base}/task-management` : base ? `${base}/my-task` : '/hrms/Employee/my-task';
+    return data.kraTaskId ? `${page}?task=${data.kraTaskId}` : page;
+  }
+
+  // A notification that names its own page goes there (feature 19 browser test, 27 Nov: the standard-hours
+  // bells carried data.link but fell through to /notifications). App paths only, never a full address.
+  if (typeof data?.link === 'string' && data.link.startsWith('/') && !data.link.startsWith('//')) return data.link;
+
   if (type === 'complaint' && (
     title?.toLowerCase().includes('deal') ||
     title?.toLowerCase().includes('verification') ||

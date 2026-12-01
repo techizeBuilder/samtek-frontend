@@ -89,7 +89,8 @@ export default function PersonScoreDialog({ url, notesBase = null, onClose, acti
                       <span className="font-semibold">{noteTitle(n)}</span>
                       <span className="text-slate-500">{dateText(n.date)}</span>
                       <span className="text-slate-700">· {n.reason}</span>
-                      <span className="text-slate-400">· by {n.recordedByName}{n.decidedByName ? `, ${n.status === 'Rejected' ? 'rejected' : 'verified'} by ${n.decidedByName}` : ''}</span>
+                      {/* An auto-counted warning has no verifier (feature 24 browser test, 28 Nov: it read "verified by Counted at once"). */}
+                      <span className="text-slate-400">· by {n.recordedByName}{n.autoCounted ? ' · counted at once (warning rule)' : n.decidedByName ? `, ${n.status === 'Rejected' ? 'rejected' : 'verified'} by ${n.decidedByName}` : ''}</span>
                       {n.status === 'Rejected' && n.decisionReason && <span className="text-red-600">· {n.decisionReason}</span>}
                       {n.status === 'Cancelled' && <span className="text-slate-500">· cancelled: {n.cancelReason}</span>}
                       {n.attachment && notesBase && <button type="button" className="text-blue-600 underline" onClick={() => openFile(n)}>{n.attachment.name || 'file'}</button>}

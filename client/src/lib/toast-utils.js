@@ -145,6 +145,13 @@ export const categorizeError = (error) => {
 // Smart toast notification with error categorization and success handling
 export const showSmartToast = (errorOrSuccess, context = '') => {
   try {
+    // A page's own refusal, `new Error('…')` with no HTTP status, is a validation error with its message.
+    // It used to fall into the success branch below (it has a message and no status), so refusals showed
+    // as a green "Success" (feature 25 browser test, 28 Nov). A TypeError (e.g. "Failed to fetch") keeps
+    // its own handling.
+    if (errorOrSuccess instanceof Error && errorOrSuccess.name === 'Error' && errorOrSuccess.status == null && !errorOrSuccess.response) {
+      errorOrSuccess = { status: 400, message: errorOrSuccess.message };
+    }
     // Handle success messages (both string and object format)
     if (typeof errorOrSuccess === 'string' || 
         (errorOrSuccess && typeof errorOrSuccess === 'object' && 

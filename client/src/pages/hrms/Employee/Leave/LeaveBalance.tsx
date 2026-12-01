@@ -26,16 +26,18 @@ const LeaveBalance = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [balanceRes, leaveRes] = await Promise.all([
+        // E6 (30 Nov 2026): the leaves came from /employee/leaves, which doesn't exist, and its failure blanked the
+        // balance cards too. Now your own leaves (one page, the card shows the latest 5), each part on its own.
+        const [balanceRes, leaveRes] = await Promise.allSettled([
           axios.get(`${API_BASE}/leave-balance-adjustments/my-balances`, {
             headers: { Authorization: `Bearer ${token}` },
           }),
-          axios.get(`${API_BASE}/employee/leaves`, {
+          axios.get(`${API_BASE}/leaves/me?page=1&limit=20`, {
             headers: { Authorization: `Bearer ${token}` },
           }),
         ]);
-        setLeaveBalances(balanceRes.data || []);
-        setLeaves(leaveRes.data || []);
+        if (balanceRes.status === "fulfilled") setLeaveBalances(balanceRes.value.data || []);
+        if (leaveRes.status === "fulfilled") setLeaves(leaveRes.value.data?.data || []);
       } catch (err) {
         console.error(err);
       } finally {

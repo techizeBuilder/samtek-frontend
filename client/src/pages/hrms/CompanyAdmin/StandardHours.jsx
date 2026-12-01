@@ -42,6 +42,9 @@ export default function StandardHours() {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [versionsOf, setVersionsOf] = useState(null);
+  // Two tabs (28 Nov 2026, the user): a flag is a one-job exception for the score, not a change to the
+  // standard, so it isn't listed among R&D's figures. ?tab=flags opens the flags (the flag bell links there).
+  const [tab, setTab] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'flags' ? 'flags' : 'standards'));
 
   useEffect(() => { const t = setTimeout(() => { setQ(search.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [search]);
   const waiting = useQuery({ queryKey: ['standard-hours-waiting'], queryFn: () => apiRequest('GET', '/api/standard-hours/waiting') });
@@ -62,8 +65,12 @@ export default function StandardHours() {
     try {
       await apiRequest('POST', '/api/standard-hours/decide', { action, kind: it.kind, partCode: it.partCode, stepName: it.stepName, flagId: it._id, note: why });
       setMsg(`${action === 'approve' ? 'Approved' : 'Rejected'}: ${it.partName || it.orderNo} · ${it.stepName}`);
-      qc.invalidateQueries({ queryKey: ['standard-hours-waiting'] });
-      qc.invalidateQueries({ queryKey: ['standard-hours-approved'] });
+      // 1 Dec 2026: the row stays busy until the waiting list has reloaded without it (a quick
+      // second click used to approve the same step twice).
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['standard-hours-waiting'] }),
+        qc.invalidateQueries({ queryKey: ['standard-hours-approved'] }),
+      ]);
     } catch (e) { setErr(e?.message || 'Could not save the decision'); } finally { setBusy(''); setRejectAsk(null); setNote(''); }
   };
   const actions = (it) => (
@@ -74,7 +81,15 @@ export default function StandardHours() {
   );
 
   const w = waiting.data?.data || { rd: [], history: [], flags: [] };
-  const count = w.rd.length + w.history.length + w.flags.length;
+  const count = w.rd.length + w.history.length;
+  const flagCount = w.flags.length;
+  const tabBtn = (key, label, n, Icon) => (
+    <button type="button" onClick={() => setTab(key)}
+      className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 -mb-px ${tab === key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+      <Icon className="h-4 w-4" />{label}
+      {n > 0 && <span className="text-[11px] font-semibold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full">{n}</span>}
+    </button>
+  );
   const rows = approved.data?.data?.rows || [];
   const total = approved.data?.data?.total ?? 0;
   const pages = approved.data?.data?.pages ?? 1;
@@ -92,6 +107,35 @@ export default function StandardHours() {
       {msg && <p className="text-sm text-emerald-700">{msg}</p>}
       {err && <p className="text-sm text-red-600">{err}</p>}
 
+      <div className="flex flex-wrap gap-1 border-b border-slate-200" role="tablist">
+        {tabBtn('standards', 'Standards', count, Timer)}
+        {tabBtn('flags', 'Flagged jobs', flagCount, Flag)}
+      </div>
+
+      {tab === 'flags' && (
+        <section className="space-y-3">
+          <div className="space-y-0.5">
+            <h2 className="text-lg font-semibold text-slate-800">Flagged jobs</h2>
+            <p className="text-sm text-slate-500">Production says one particular job needs different hours (for example warped sheets). Approving makes the asked hours count for <b>that job's score only</b>; rejecting keeps the standard. It never changes the standard, and an approved job is left out of the history that suggests new standards.</p>
+          </div>
+          {waiting.isLoading ? <p className="text-sm text-slate-400">Loading…</p> : flagCount === 0 ? <p className="text-sm text-slate-500">No flagged jobs waiting.</p> : (
+            <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+              {w.flags.map((it) => (
+                <div key={keyOf(it)} className="px-4 py-3 flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5 text-sm">
+                    <p className="font-medium text-slate-900">{it.orderNo}{it.unit > 1 ? ` · unit ${it.unit}` : ''} · {it.stepName} <span className="text-xs text-slate-400">{it.partName}</span></p>
+                    <p className="text-slate-600">Standard {h(it.standardHours)}; <b className="text-slate-800">asks {h(it.requestedHours)}</b>: “{it.reason}”</p>
+                    <p className="text-xs text-slate-500">{it.flaggedByName} · {fmtDT(it.flaggedAt)}. Its score waits for you; the work doesn't.</p>
+                  </div>
+                  {actions(it)}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === 'standards' && <>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-slate-800">Waiting for you {count > 0 && <span className="ml-1 text-xs font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">{count}</span>}</h2>
         {waiting.isLoading ? <p className="text-sm text-slate-400">Loading…</p> : count === 0 ? <p className="text-sm text-slate-500">Nothing waiting.</p> : null}
@@ -130,21 +174,6 @@ export default function StandardHours() {
           </div>
         )}
 
-        {w.flags.length > 0 && (
-          <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
-            <p className="px-4 py-2 text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5"><Flag className="h-3.5 w-3.5" />Flagged by Production</p>
-            {w.flags.map((it) => (
-              <div key={keyOf(it)} className="px-4 py-3 flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 space-y-0.5 text-sm">
-                  <p className="font-medium text-slate-900">{it.orderNo}{it.unit > 1 ? ` · unit ${it.unit}` : ''} · {it.stepName} <span className="text-xs text-slate-400">{it.partName}</span></p>
-                  <p className="text-slate-600">Standard {h(it.standardHours)}; <b className="text-slate-800">asks {h(it.requestedHours)}</b>: “{it.reason}”</p>
-                  <p className="text-xs text-slate-500">{it.flaggedByName} · {fmtDT(it.flaggedAt)}. Its score waits for you; the work doesn't.</p>
-                </div>
-                {actions(it)}
-              </div>
-            ))}
-          </div>
-        )}
       </section>
 
       <section className="space-y-3">
@@ -195,6 +224,7 @@ export default function StandardHours() {
           )}
         </div>
       </section>
+      </>}
 
       {rejectAsk && (
         <Dialog open onOpenChange={(o) => !o && setRejectAsk(null)}>

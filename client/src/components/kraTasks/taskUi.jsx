@@ -50,6 +50,7 @@ export function Chips({ t }) {
       {t.type === 'routine'
         ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{t.routine?.day} · by {fmtTime(t.dueAt)}{t.routine?.needsFile ? ' · file' : ''}</span>
         : <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{SIZE[t.size]} · {t.effortHours} h</span>}
+      {t.shared && <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700" title={(t.members || []).map((m) => `${m.name} ${m.hours} h`).join(', ')}>Shared · {t.members?.length || 0}{t.myHours != null && t.myHours !== t.effortHours ? ` · mine ${t.myHours} h` : ''}</span>}
       {t.needsUpdate && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Update due today</span>}
       {(t.priority === 'High' || t.priority === 'Critical') && <span className="text-[10px] px-1.5 py-0.5 rounded bg-orange-50 text-orange-700">{t.priority}</span>}
     </span>

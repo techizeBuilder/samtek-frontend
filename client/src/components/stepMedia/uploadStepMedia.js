@@ -34,6 +34,8 @@ export const fmtSize = (bytes) => {
   const b = Number(bytes) || 0;
   if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toFixed(2)} GB`;
   if (b >= 1024 ** 2) return `${(b / 1024 ** 2).toFixed(1)} MB`;
+  // Nothing is 0 KB (feature 23 browser test, 28 Nov: "Can be deleted now" said 1 KB for 0 files); a tiny file is still 1 KB.
+  if (b <= 0) return '0 KB';
   return `${Math.max(1, Math.round(b / 1024))} KB`;
 };
 export const countText = (photos, videos) => [photos > 0 && `${photos} photo${photos === 1 ? '' : 's'}`, videos > 0 && `${videos} video${videos === 1 ? '' : 's'}`].filter(Boolean).join(' · ');

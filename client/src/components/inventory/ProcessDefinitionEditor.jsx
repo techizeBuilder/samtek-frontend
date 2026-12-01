@@ -90,14 +90,14 @@ function StandardFields({ proc, disabled, status, onPatch }) {
   return (
     <div className="mt-1.5 space-y-1 text-xs text-slate-600">
       <div className="flex items-center gap-1.5 flex-wrap">
-        <span>Standard <span className="text-slate-400">(the Company Admin approves it; Production is measured on it)</span>:</span>
-        <Input type="number" min="0" step="0.25" disabled={disabled} className="h-7 w-20 placeholder:text-slate-300" placeholder="hours"
+        <span>Standard <span className="text-slate-500">(the Company Admin approves it; Production is measured on it)</span>:</span>
+        <Input type="number" min="0" step="0.25" disabled={disabled} className="h-7 w-20 placeholder:text-slate-400 disabled:opacity-100 disabled:bg-slate-50 disabled:text-slate-700" placeholder="hours"
           value={proc.usualHoursPerPiece ?? ''} onChange={e => onPatch({ usualHoursPerPiece: num(e.target.value) })} />
         <span>h per piece with</span>
-        <Input type="number" min="1" step="1" disabled={disabled} className="h-7 w-16 placeholder:text-slate-300" placeholder="people"
+        <Input type="number" min="1" step="1" disabled={disabled} className="h-7 w-16 placeholder:text-slate-400 disabled:opacity-100 disabled:bg-slate-50 disabled:text-slate-700" placeholder="people"
           value={proc.standardCrew ?? ''} onChange={e => onPatch({ standardCrew: num(e.target.value) })} />
         <span>{Number(proc.standardCrew) === 1 ? 'person' : 'people'} · setup</span>
-        <Input type="number" min="0" step="0.25" disabled={disabled} className="h-7 w-16 placeholder:text-slate-300" placeholder="0"
+        <Input type="number" min="0" step="0.25" disabled={disabled} className="h-7 w-16 placeholder:text-slate-400 disabled:opacity-100 disabled:bg-slate-50 disabled:text-slate-700" placeholder="0"
           value={proc.setupHours ?? ''} onChange={e => onPatch({ setupHours: num(e.target.value) })} />
         <span>h</span>
       </div>
@@ -106,14 +106,14 @@ function StandardFields({ proc, disabled, status, onPatch }) {
         {['Yes', 'Partly', 'Hardly', 'No'].map((ans) => (
           <button key={ans} type="button" disabled={disabled} title={SPLIT_HELP[ans]}
             onClick={() => onPatch({ splitAnswer: proc.splitAnswer === ans ? null : ans })}
-            className={`px-2 py-0.5 rounded border disabled:opacity-50 ${proc.splitAnswer === ans ? 'bg-blue-600 text-white border-blue-600' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300'}`}>
+            className={`px-2 py-0.5 rounded border disabled:opacity-80 disabled:cursor-not-allowed ${proc.splitAnswer === ans ? 'bg-blue-600 text-white border-blue-600' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300'}`}>
             {ans}
           </button>
         ))}
-        {!proc.splitAnswer && typed && <span className="text-slate-400">(not answered: counted as Partly)</span>}
+        {!proc.splitAnswer && typed && <span className="text-slate-500">(not answered: counted as Partly)</span>}
       </div>
       {typed && !(proc.standardCrew >= 1) && <p className="text-amber-700">Give the people count these hours are for (1 is assumed).</p>}
-      <p className={status?.waiting ? 'text-amber-700' : status?.rejected ? 'text-red-600' : a ? 'text-emerald-700' : 'text-slate-400'}>
+      <p className={status?.waiting ? 'text-amber-700' : status?.rejected ? 'text-red-600' : a ? 'text-emerald-700' : 'text-slate-500'}>
         {status?.waiting ? 'Waiting for the Company Admin to approve. ' : ''}
         {status?.rejected ? `Not approved on ${fmtDay(status.rejected.decidedAt)}${status.rejected.note ? `: ${status.rejected.note}` : ''}. ` : ''}
         {a ? `In force: ${a.hoursPerPiece} h per piece with ${a.crew} ${a.crew === 1 ? 'person' : 'people'}${a.setupHours ? `, setup ${a.setupHours} h` : ''} · ${a.source === 'History' ? `from history (${a.basedOnRuns} runs)` : 'from R&D'} · approved ${fmtDay(a.decidedAt)}`
@@ -130,6 +130,10 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
     queryFn: () => apiRequest('GET', `/api/standard-hours/bom-status?partCode=${encodeURIComponent(partCode)}`),
     enabled: !!partCode,
     refetchOnWindowFocus: true,
+    // The app keeps data forever (staleTime Infinity), so refocusing never refetched; a Company
+    // Admin's decision shows when the part is opened again (feature 19 browser test, 27 Nov).
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
   const statusByStep = new Map((statusData?.data || []).map((s) => [s.stepKey, s]));
   const categories = value || [];
@@ -314,7 +318,7 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
         const needsFinal = isMachine && finalQcCount !== 1;
         const ok = !needsQc && !needsFinal;
         return (
-          <p className={`text-[11px] ${ok ? 'text-slate-400' : 'text-amber-600 font-medium'}`}>
+          <p className={`text-[11px] ${ok ? 'text-slate-500' : 'text-amber-600 font-medium'}`}>
             {ok
               ? `${qcStepCount} QC step${qcStepCount === 1 ? '' : 's'}${isMachine ? ' + the Final QC step' : ''} — each QC step gets its own checklist in QC Parameters.`
               : [needsQc && 'Flag at least one step for QC.', needsFinal && 'Pick exactly one Final QC step.'].filter(Boolean).join(' ') + ' Required before saving.'}
@@ -322,7 +326,7 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
         );
       })()}
       {categories.length === 0 && catalog.length > 0 && (
-        <p className="text-xs text-slate-400 italic">No process categories picked yet — add one below.</p>
+        <p className="text-xs text-slate-500 italic">No process categories picked yet — add one below.</p>
       )}
       {categories.map((cat, catIndex) => {
         const catalogOption = catalog.find(o => o.label === cat.label);
@@ -338,9 +342,9 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
               </p>
               {!disabled && (
                 <div className="flex items-center gap-1">
-                  <button type="button" disabled={catIndex === 0} onClick={() => moveCategory(catIndex, -1)} className="text-slate-400 hover:text-slate-700 disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button>
-                  <button type="button" disabled={catIndex === categories.length - 1} onClick={() => moveCategory(catIndex, 1)} className="text-slate-400 hover:text-slate-700 disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button>
-                  <button type="button" onClick={() => removeCategory(cat.label)} className="text-slate-400 hover:text-red-500 ml-1"><X className="h-4 w-4" /></button>
+                  <button type="button" disabled={catIndex === 0} onClick={() => moveCategory(catIndex, -1)} className="text-slate-500 hover:text-slate-700 disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button>
+                  <button type="button" disabled={catIndex === categories.length - 1} onClick={() => moveCategory(catIndex, 1)} className="text-slate-500 hover:text-slate-700 disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => removeCategory(cat.label)} className="text-slate-500 hover:text-red-500 ml-1"><X className="h-4 w-4" /></button>
                 </div>
               )}
             </div>
@@ -389,19 +393,19 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
                       </RadioGroup>
                       {!disabled && (
                         <div className="flex items-center gap-1">
-                          <button type="button" disabled={procIndex === 0} onClick={() => moveInternalProcess(cat.label, procIndex, -1)} className="text-slate-400 hover:text-slate-700 disabled:opacity-30"><ChevronUp className="h-3.5 w-3.5" /></button>
-                          <button type="button" disabled={procIndex === cat.internalProcesses.length - 1} onClick={() => moveInternalProcess(cat.label, procIndex, 1)} className="text-slate-400 hover:text-slate-700 disabled:opacity-30"><ChevronDown className="h-3.5 w-3.5" /></button>
-                          <button type="button" onClick={() => removeInternalProcess(cat.label, proc.name)} className="text-slate-400 hover:text-red-500 ml-1"><X className="h-3.5 w-3.5" /></button>
+                          <button type="button" disabled={procIndex === 0} onClick={() => moveInternalProcess(cat.label, procIndex, -1)} className="text-slate-500 hover:text-slate-700 disabled:opacity-30"><ChevronUp className="h-3.5 w-3.5" /></button>
+                          <button type="button" disabled={procIndex === cat.internalProcesses.length - 1} onClick={() => moveInternalProcess(cat.label, procIndex, 1)} className="text-slate-500 hover:text-slate-700 disabled:opacity-30"><ChevronDown className="h-3.5 w-3.5" /></button>
+                          <button type="button" onClick={() => removeInternalProcess(cat.label, proc.name)} className="text-slate-500 hover:text-red-500 ml-1"><X className="h-3.5 w-3.5" /></button>
                         </div>
                       )}
                     </div>
                   </div>
                   {proc.type === 'OutSource' && (
                     <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-xs text-slate-600">
-                      <span>Operations per piece <span className="text-slate-400">(optional — lets Purchase price it per operation)</span>:</span>
-                      <Input type="number" min="1" step="1" disabled={disabled} className="h-7 w-20 placeholder:text-slate-300" placeholder="count"
+                      <span>Operations per piece <span className="text-slate-500">(optional — lets Purchase price it per operation)</span>:</span>
+                      <Input type="number" min="1" step="1" disabled={disabled} className="h-7 w-20 placeholder:text-slate-400 disabled:opacity-100 disabled:bg-slate-50 disabled:text-slate-700" placeholder="count"
                         value={proc.operation?.perPiece ?? ''} onChange={e => setOperation(cat.label, proc.name, { perPiece: e.target.value === '' ? '' : Number(e.target.value) })} />
-                      <Input disabled={disabled} className="h-7 w-40 placeholder:text-slate-300" placeholder="what — e.g. holes, threads"
+                      <Input disabled={disabled} className="h-7 w-40 placeholder:text-slate-400 disabled:opacity-100 disabled:bg-slate-50 disabled:text-slate-700" placeholder="what — e.g. holes, threads"
                         value={proc.operation?.name ?? ''} onChange={e => setOperation(cat.label, proc.name, { name: e.target.value })} />
                     </div>
                   )}
@@ -411,7 +415,7 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
                       onPatch={(patch) => updateCategory(cat.label, { internalProcesses: cat.internalProcesses.map(p => (p.name === proc.name ? { ...p, ...patch } : p)) })} />
                   )}
                   {bomLevel === 'SubChildPart' && (
-                    <p className="text-[10px] text-slate-400 mt-1.5">Ships/consumes this Sub Child Part's own source material — implicit, not per-step.</p>
+                    <p className="text-[10px] text-slate-500 mt-1.5">Ships/consumes this Sub Child Part's own source material — implicit, not per-step.</p>
                   )}
                   {bomLevel !== 'SubChildPart' && (() => {
                     const isFirstStepOverall = catIndex === 0 && procIndex === 0;
@@ -432,10 +436,10 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
                           </label>
                         )}
                         {!hasAnyLines ? (
-                          <p className="text-[10px] text-slate-400">No materials or sub-assemblies on this BOM yet to pick from.</p>
+                          <p className="text-[10px] text-slate-500">No materials or sub-assemblies on this BOM yet to pick from.</p>
                         ) : (
                           <>
-                            <p className="text-[10px] text-slate-400 uppercase tracking-wide mb-1">
+                            <p className="text-[10px] text-slate-500 uppercase tracking-wide mb-1">
                               {includesAssembled ? 'Additional materials for this step (optional)' : 'Materials for this step'}
                             </p>
                             <div className="flex flex-wrap gap-1.5 items-center">
@@ -444,7 +448,7 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
                                 if (!active && consumedByEarlier.has(a._id)) {
                                   return (
                                     <span key={a._id} title="Already consumed by an earlier step"
-                                      className="text-xs px-2 py-0.5 rounded-full border border-slate-100 text-slate-300 bg-slate-50 line-through cursor-not-allowed">
+                                      className="text-xs px-2 py-0.5 rounded-full border border-slate-200 text-slate-500 bg-slate-50 line-through cursor-not-allowed">
                                       {a.code} — {a.name}
                                     </span>
                                   );
@@ -502,7 +506,7 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
               </div>
             )}
             {!disabled && (catalogOption?.internalProcesses || []).length === 0 && (
-              <p className="text-[11px] text-slate-400 italic mt-2">No steps defined for this category yet — use "Process Templates" above to add some.</p>
+              <p className="text-[11px] text-slate-500 italic mt-2">No steps defined for this category yet — use "Process Templates" above to add some.</p>
             )}
           </div>
         );
@@ -519,7 +523,7 @@ export default function ProcessDefinitionEditor({ bomLevel, value, onChange, mat
         </div>
       )}
       {!disabled && catalog.length === 0 && (
-        <p className="text-xs text-slate-400 italic">No process categories defined yet — use the "Process Templates" button above to create some first.</p>
+        <p className="text-xs text-slate-500 italic">No process categories defined yet — use the "Process Templates" button above to create some first.</p>
       )}
     </div>
   );

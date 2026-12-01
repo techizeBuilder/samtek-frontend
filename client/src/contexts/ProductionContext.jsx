@@ -67,7 +67,13 @@ export function ProductionProvider({ children }) {
   // useProductionOrdersList / ManpowerTracking) sharing the same prefix.
   // Only mounted queries actually refetch, so this stays cheap no matter how
   // many pages happen to be watching production-mfg-orders data.
-  const invalidateOrders = () => qc.invalidateQueries({ queryKey: ['production-mfg-orders'] });
+  // The step panels (crew, standard, hours) refresh with the orders: after a finish the card said Completed
+  // but its panel still showed the running view until a page refresh (feature 19 browser test, 27 Nov).
+  // Only the panels on screen refetch.
+  const invalidateOrders = () => Promise.all([
+    qc.invalidateQueries({ queryKey: ['production-mfg-orders'] }),
+    qc.invalidateQueries({ queryKey: ['step-crew'] }),
+  ]);
   const invalidateTeams = () => qc.invalidateQueries({ queryKey: ['production-mfg-teams'] });
 
   // ── Order mutations ────────────────────────────────────────────────────────

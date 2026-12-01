@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckSquare, Square, Paperclip, Target } from 'lucide-react';
+import { CheckSquare, Square, Paperclip, Target, Users, X } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
+import PeoplePicker from './PeoplePicker';
 import { apiRequest } from '@/lib/queryClient';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -30,11 +32,97 @@ export function UpdateBox({ task, busy, onSave }) {
   );
 }
 
+/** Feature 36: a shared task's members — name, KRA item, hours, latest daily update; the giver adds, removes,
+ *  and changes the hours while it is open. */
+function MembersBox({ t, busy, call }) {
+  const [mode, setMode] = useState(null); // add | hours
+  const [pick, setPick] = useState(null); // { _id, name, items, kraItemId }
+  const [hrs, setHrs] = useState({});
+  const latest = new Map((t.memberUpdates || []).map((m) => [String(m.person), m]));
+  const choose = async (p) => {
+    setPick({ ...p, items: null, kraItemId: '' });
+    try {
+      const r = await apiRequest('GET', `/api/kra/person/${p._id}`);
+      const items = (r?.data?.now?.items || []).filter((i) => i.builtIn !== 'stepWork');
+      setPick({ ...p, items, kraItemId: items.length === 1 ? String(items[0].itemId) : '' });
+    } catch { setPick({ ...p, items: [] }); }
+  };
+  const can = t.can?.members;
+  const sum = Math.round(t.members.reduce((a, m) => a + (Number(hrs[m.person]) || 0), 0) * 100) / 100;
+  const sumOk = Math.abs(sum - t.effortHours) <= 0.01;
+  return (
+    <div className="rounded-md border border-indigo-200 bg-indigo-50/40 p-2 space-y-1.5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-semibold text-indigo-800 flex items-center gap-1"><Users className="h-3.5 w-3.5" /> Shared task · {t.members.length} members · {t.effortHours} h</p>
+        {can && !mode && (
+          <span className="flex gap-3">
+            <button type="button" className="text-blue-600" onClick={() => setMode('add')}>+ Add member</button>
+            <button type="button" className="text-blue-600" onClick={() => { setHrs(Object.fromEntries(t.members.map((m) => [m.person, m.hours]))); setMode('hours'); }}>Change hours</button>
+          </span>
+        )}
+      </div>
+      {t.members.map((m) => {
+        const u = latest.get(String(m.person));
+        const last = u?.updates?.[u.updates.length - 1];
+        return (
+          <div key={String(m.person)} className="flex items-start gap-2 rounded bg-white/70 px-2 py-1">
+            <div className="flex-1 min-w-0">
+              <p><b>{m.name}</b>{m.department ? <span className="text-slate-400"> · {m.department}</span> : null} · <span className="text-slate-600">{m.kraName}</span></p>
+              {(t.size === 'medium' || t.size === 'long') && (
+                <p className="text-[11px] text-slate-500 truncate">{last ? `Last update ${last.day}${last.percent != null ? ` · ${last.percent}%` : ''}: ${last.text}` : 'No daily update yet'}</p>
+              )}
+            </div>
+            {mode === 'hours'
+              ? <Input type="number" min={0.5} step={0.5} value={hrs[m.person] ?? ''} onChange={(e) => setHrs({ ...hrs, [m.person]: e.target.value })} className="h-7 w-20 text-xs" />
+              : <span className="font-semibold text-slate-700 whitespace-nowrap">{m.hours} h</span>}
+            {can && mode !== 'hours' && t.members.length > 1 && (
+              <button type="button" title="Remove from the task" disabled={busy} className="text-slate-400 hover:text-red-600" onClick={() => call('DELETE', `/members/${m.person}`, {})}><X className="h-3.5 w-3.5" /></button>
+            )}
+          </div>
+        );
+      })}
+      {mode === 'hours' && (
+        <div className="flex items-center gap-2">
+          <span className={sumOk ? 'text-slate-500' : 'text-red-600 font-semibold'}>{sum} of {t.effortHours} h</span>
+          <Button size="sm" className="h-7" disabled={busy || !sumOk} onClick={async () => { await call('PUT', '/shares', { shares: t.members.map((m) => ({ person: m.person, hours: Number(hrs[m.person]) })) }); setMode(null); }}>Save hours</Button>
+          <Button size="sm" variant="ghost" className="h-7" onClick={() => setMode(null)}>Back</Button>
+        </div>
+      )}
+      {mode === 'add' && (
+        <div className="space-y-1.5 rounded bg-white p-2">
+          {!pick && (
+            <PeoplePicker picked={t.members.map((m) => m.person)} onPick={choose} label="-- Pick who joins --" />
+          )}
+          {pick && (
+            <div className="flex items-center gap-2">
+              <b>{pick.name}</b>
+              {pick.items === null ? <span className="text-slate-400">Loading their KRA…</span>
+                : !pick.items.length ? <span className="text-red-600">No KRA set: ask HR first.</span>
+                  : (
+                    <select value={pick.kraItemId} onChange={(e) => setPick({ ...pick, kraItemId: e.target.value })} className="h-8 flex-1 rounded-md border border-slate-200 px-2">
+                      <option value="">Pick their KRA…</option>
+                      {pick.items.map((i) => <option key={String(i.itemId)} value={String(i.itemId)}>{i.name} ({i.weight}%)</option>)}
+                    </select>
+                  )}
+            </div>
+          )}
+          <p className="text-[11px] text-slate-500">They join the task as it stands; the hours are split equally again (change them after).</p>
+          <div className="flex gap-2">
+            <Button size="sm" className="h-7" disabled={busy || !pick?.kraItemId} onClick={async () => { await call('POST', '/members', { person: pick._id, kraItemId: pick.kraItemId }); setPick(null); setMode(null); }}>Add to the task</Button>
+            <Button size="sm" variant="ghost" className="h-7" onClick={() => { setPick(null); setMode(null); }}>Back</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Feature 25, slice 2: one task — its KRA, steps (the person ticks them), Start / Submit, the
 // review (Accept + rating, or Rework Minor / Major), the due date moved with a reason, cancel,
 // comments and the history. What each person may do comes from the server (`can`).
 export default function TaskDrawer({ id, onClose }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const { data: t, refetch } = useQuery({ queryKey: ['kra-task', id], queryFn: () => apiRequest('GET', `/api/kra-tasks/${id}`).then((r) => r?.data) });
   const [mode, setMode] = useState(null); // submit | review | due | cancel
   const [form, setForm] = useState({});
@@ -62,11 +150,12 @@ export default function TaskDrawer({ id, onClose }) {
             <StatusChip status={t.status} overdue={t.overdue} t={t} /> <Chips t={t} />
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
-            <p><span className="text-slate-400">For:</span> <b>{t.personName}</b>{t.department?.name ? ` · ${t.department.name}` : ''}</p>
+            <p><span className="text-slate-400">For:</span> <b>{t.shared ? t.members.map((m) => m.name).join(', ') : t.personName}</b>{!t.shared && t.department?.name ? ` · ${t.department.name}` : ''}</p>
             <p><span className="text-slate-400">Given by:</span> {t.assignedByName}</p>
             <p className="flex items-center gap-1"><Target className="h-3.5 w-3.5 text-blue-600" /><span className="text-slate-400">KRA:</span> <b>{t.kra?.name}</b></p>
             <p><span className="text-slate-400">Due:</span> <b className={t.overdue ? 'text-red-600' : ''}>{fmtDue(t.dueAt)}</b></p>
           </div>
+          {t.shared && <MembersBox t={t} busy={busy} call={call} />}
           {t.type === 'surprise' && t.surpriseReason && <p className="text-xs text-purple-700">Surprise work: {t.surpriseReason}</p>}
           {t.description && <p className="whitespace-pre-wrap text-slate-700">{t.description}</p>}
           {t.brief?.file && <a href={fileHref(t.brief.file)} target="_blank" rel="noreferrer" className="text-xs text-blue-600 inline-flex items-center gap-1"><Paperclip className="h-3.5 w-3.5" />{t.brief.name}</a>}
@@ -75,10 +164,12 @@ export default function TaskDrawer({ id, onClose }) {
             <div className="rounded-md border border-slate-200 p-2 space-y-1">
               <div className="flex items-center justify-between"><p className="text-xs font-semibold text-slate-600">Steps</p><Progress value={t.progress} /></div>
               {t.steps.map((s) => (
-                <button key={s.stepId} type="button" disabled={!can.work || busy} onClick={() => call('POST', `/steps/${s.stepId}`, { done: !s.done })}
+                <button key={s.stepId} type="button" disabled={!can.work || busy || (s.forPerson && String(s.forPerson) !== String(user?._id || user?.id))} onClick={() => call('POST', `/steps/${s.stepId}`, { done: !s.done })}
                   className="w-full flex items-center gap-2 text-left rounded px-1 py-1 hover:bg-slate-50 disabled:hover:bg-transparent">
                   {s.done ? <CheckSquare className="h-4 w-4 text-emerald-600" /> : <Square className="h-4 w-4 text-slate-400" />}
                   <span className={`flex-1 ${s.done ? 'line-through text-slate-400' : ''}`}>{s.title}</span>
+                  {s.forName && <span className="text-[11px] text-indigo-700">for {s.forName}</span>}
+                  {s.done && s.doneByName && t.shared && <span className="text-[11px] text-slate-400">✓ {s.doneByName}</span>}
                   <span className="text-[11px] text-slate-400">{s.effortHours} h · {fmtDue(s.dueAt)}</span>
                 </button>
               ))}
@@ -126,10 +217,13 @@ export default function TaskDrawer({ id, onClose }) {
             <div className={`rounded-md border p-2 space-y-1.5 ${t.needsUpdate ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200'}`}>
               <div className="flex items-center justify-between"><p className="text-xs font-semibold text-slate-600">Daily updates</p>{t.needsUpdate && <span className="text-[11px] font-semibold text-amber-800">Today's update is due</span>}</div>
               {can.update && <UpdateBox task={t} busy={busy} onSave={(body) => call('POST', '/update', body)} />}
-              {[...(t.updates || [])].reverse().slice(0, 30).map((u) => (
-                <p key={u.day} className="text-xs text-slate-700"><b>{u.day}</b>{u.percent !== null && u.percent !== undefined ? ` · ${u.percent}%` : ''} — {u.text}</p>
+              {/* A shared task (feature 36): every member's updates, each with their name, newest first. */}
+              {(t.shared && t.memberUpdates
+                ? t.memberUpdates.flatMap((m) => (m.updates || []).map((u) => ({ ...u, who: m.name }))).sort((a, b) => String(b.day).localeCompare(String(a.day)) || String(b.at).localeCompare(String(a.at)))
+                : [...(t.updates || [])].reverse()).slice(0, 30).map((u) => (
+                <p key={`${u.who || ''}${u.day}`} className="text-xs text-slate-700"><b>{u.day}</b>{u.who ? <span className="text-indigo-700"> · {u.who}</span> : null}{u.percent !== null && u.percent !== undefined ? ` · ${u.percent}%` : ''} — {u.text}</p>
               ))}
-              {!t.updates?.length && <p className="text-[11px] text-slate-400">No updates yet. One is due on each working day after the day it was given.</p>}
+              {!(t.shared && t.memberUpdates ? t.memberUpdates.some((m) => m.updates?.length) : t.updates?.length) && <p className="text-[11px] text-slate-400">No updates yet. One is due on each working day after the day it was given.</p>}
             </div>
           )}
 
@@ -217,7 +311,7 @@ export default function TaskDrawer({ id, onClose }) {
 
           {(t.reviews?.length > 0 || t.dueChanges?.length > 0 || t.submissions?.length > 0 || t.blockers?.length > 0) && (
             <div className="rounded-md bg-slate-50 p-2 space-y-1 text-xs text-slate-600">
-              {t.submissions.map((s, i) => <p key={`s${i}`}>📤 Submitted {fmtWhen(s.at)}{s.note ? `: ${s.note}` : ''} {s.file?.file && <a href={fileHref(s.file.file)} target="_blank" rel="noreferrer" className="text-blue-600">({s.file.name})</a>}</p>)}
+              {t.submissions.map((s, i) => <p key={`s${i}`}>📤 Submitted {fmtWhen(s.at)}{s.byName ? ` by ${s.byName}` : ''}{s.note ? `: ${s.note}` : ''} {s.file?.file && <a href={fileHref(s.file.file)} target="_blank" rel="noreferrer" className="text-blue-600">({s.file.name})</a>}</p>)}
               {t.reviews.map((r, i) => <p key={`r${i}`}>{r.decision === 'Accepted' ? `✅ Accepted · ${r.rating}` : `↩️ Rework (${r.severity})`} by {r.byName}, {fmtWhen(r.at)}{r.note ? `: ${r.note}` : ''}</p>)}
               {t.dueChanges.map((d, i) => <p key={`d${i}`}>📅 Due moved {fmtDue(d.from)} → {fmtDue(d.to)} by {d.byName}: {d.reason}</p>)}
               {(t.blockers || []).map((b, i) => <p key={`b${i}`}>⛔ Blocked {fmtWhen(b.at)} ({b.byName}): {b.reason}{b.clearedAt ? ` — cleared ${fmtWhen(b.clearedAt)} by ${b.clearedByName}${b.clearNote ? `: ${b.clearNote}` : ''}` : ''}</p>)}

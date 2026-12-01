@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Trash2, X, Search } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
+import PeoplePicker from './PeoplePicker';
 import { apiRequest } from '@/lib/queryClient';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -10,10 +11,18 @@ import { SIZE, toLocalInput, fromLocalInput } from './taskUi';
 // Feature 25, slice 2: giving a task. Each person's KRA is picked from THEIR KRA items only
 // (the server checks too). Size follows the planned hours; long work must be split into steps
 // of at most 2 working days (HR's settings).
+// Feature 36 (30 Nov 2026): with 2+ people, one task each or ONE SHARED task (hours split between the
+// members, a step may be given to one of them). docs/client-features-2026-11/36-shared-tasks-logic.md
+const splitEqual = (total, n) => {
+  if (!(total > 0) || !n) return Array(n).fill('');
+  let base = Math.floor((total / n) * 2) / 2;
+  if (base <= 0) base = Math.floor((total / n) * 100) / 100;
+  const out = Array(n).fill(base);
+  out[0] = Math.round((total - base * (n - 1)) * 100) / 100;
+  return out;
+};
 export default function TaskForm({ onClose, onDone }) {
   const [picked, setPicked] = useState([]); // [{ _id, name, kraItemId, items: [...]|null, error }]
-  const [search, setSearch] = useState('');
-  const [q, setQ] = useState('');
   const [type, setType] = useState('oneTime');
   const [surpriseReason, setSurpriseReason] = useState('');
   const [title, setTitle] = useState('');
@@ -25,16 +34,16 @@ export default function TaskForm({ onClose, onDone }) {
   const [file, setFile] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setQ(search.trim()), 300); return () => clearTimeout(t); }, [search]);
+  const [shared, setShared] = useState(false); // feature 36
+  const [hours, setHours] = useState({}); // personId → hours (shared)
+  const [hoursTouched, setHoursTouched] = useState(false);
 
   const settings = useQuery({ queryKey: ['kra-task-settings'], queryFn: () => apiRequest('GET', '/api/kra-tasks/settings').then((r) => r?.data) }).data
     || { shortMaxHours: 4, mediumMaxDays: 5, hoursPerDay: 8, stepMaxDays: 2 };
-  const people = useQuery({ queryKey: ['kra-task-people', q], queryFn: () => apiRequest('GET', `/api/kra-tasks/people?search=${encodeURIComponent(q)}&limit=8`).then((r) => r?.data), enabled: q.length > 0 });
 
   const addPerson = async (p) => {
     if (picked.some((x) => x._id === p._id)) return;
     setPicked((list) => [...list, { ...p, kraItemId: '', items: null }]);
-    setSearch('');
     try {
       const r = await apiRequest('GET', `/api/kra/person/${p._id}`);
       const items = (r?.data?.now?.items || []).filter((i) => i.builtIn !== 'stepWork');
@@ -49,6 +58,15 @@ export default function TaskForm({ onClose, onDone }) {
   const size = useMemo(() => (effort <= 0 ? null : effort <= settings.shortMaxHours ? 'short' : effort <= settings.mediumMaxDays * settings.hoursPerDay ? 'medium' : 'long'), [effort, settings]);
   const stepMax = settings.stepMaxDays * settings.hoursPerDay;
   const needSteps = size === 'long' && steps.length < 2;
+  const isShared = shared && picked.length >= 2;
+  // The equal split follows the people and the total until the giver types their own hours.
+  useEffect(() => {
+    if (hoursTouched) return;
+    const eq = splitEqual(effort, picked.length);
+    setHours(Object.fromEntries(picked.map((p, i) => [p._id, eq[i]])));
+  }, [effort, picked.length, hoursTouched]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hoursSum = Math.round(picked.reduce((a, p) => a + (Number(hours[p._id]) || 0), 0) * 100) / 100;
+  const hoursOk = !isShared || (effort > 0 && Math.abs(hoursSum - effort) <= 0.01 && picked.every((p) => Number(hours[p._id]) > 0));
 
   const submit = async () => {
     setError('');
@@ -56,10 +74,12 @@ export default function TaskForm({ onClose, onDone }) {
     const missing = picked.find((p) => !p.kraItemId);
     if (missing) return setError(`Pick ${missing.name}'s KRA for this task.`);
     if (needSteps) return setError(`Long work must be split into steps of up to ${settings.stepMaxDays} working days (${stepMax} h).`);
+    if (!hoursOk) return setError(`The members' hours add up to ${hoursSum} h: they must add up to the task's ${effort} h, each more than 0.`);
     const body = {
-      assignments: picked.map((p) => ({ person: p._id, kraItemId: p.kraItemId })),
+      shared: isShared,
+      assignments: picked.map((p) => ({ person: p._id, kraItemId: p.kraItemId, ...(isShared ? { hours: Number(hours[p._id]) } : {}) })),
       type, surpriseReason, title, description, priority, effortHours: effort, dueAt: fromLocalInput(due),
-      steps: steps.map((s) => ({ title: s.title, effortHours: Number(s.effortHours), dueAt: fromLocalInput(s.due) })),
+      steps: steps.map((s) => ({ title: s.title, effortHours: Number(s.effortHours), dueAt: fromLocalInput(s.due), ...(isShared && s.forPerson && picked.some((p) => p._id === s.forPerson) ? { forPerson: s.forPerson } : {}) })),
     };
     setBusy(true);
     try {
@@ -76,21 +96,8 @@ export default function TaskForm({ onClose, onDone }) {
         <div className="space-y-3 text-sm">
           {/* People and their KRA */}
           <div className="space-y-1.5">
-            <span className="text-xs text-slate-500">For (one task each; each person's own KRA)</span>
-            <div className="relative">
-              <Search className="h-4 w-4 text-slate-400 absolute left-2.5 top-2.5" />
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search a person" className="pl-8 h-9" />
-              {q && (people.data?.people || []).length > 0 && (
-                <div className="absolute z-10 mt-1 w-full rounded-md border border-slate-200 bg-white shadow-lg max-h-56 overflow-y-auto">
-                  {people.data.people.map((p) => (
-                    <button key={p._id} type="button" onClick={() => addPerson(p)} className="w-full text-left px-3 py-1.5 hover:bg-slate-50">
-                      <span className="font-medium">{p.name}</span> <span className="text-xs text-slate-400">{p.role}{p.department ? ` · ${p.department}` : ''}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {q && people.data && !people.data.people.length && <p className="text-xs text-slate-400 mt-1">Nobody found you can give a task to.</p>}
-            </div>
+            <span className="text-xs text-slate-500">For ({isShared ? 'one shared task' : 'one task each'}; each person's own KRA)</span>
+            <PeoplePicker picked={picked.map((p) => p._id)} onPick={addPerson} keepOpen label="-- Pick who the task is for --" />
             {picked.map((p) => (
               <div key={p._id} className="flex items-center gap-2 rounded-md border border-slate-200 px-2 py-1.5">
                 <span className="font-medium min-w-[8rem]">{p.name}</span>
@@ -102,9 +109,33 @@ export default function TaskForm({ onClose, onDone }) {
                         {p.items.map((i) => <option key={String(i.itemId)} value={String(i.itemId)}>{i.name} ({i.weight}%)</option>)}
                       </select>
                     )}
+                {isShared && (
+                  <label className="flex items-center gap-1 text-xs text-slate-500">
+                    <Input type="number" min={0.5} step={0.5} value={hours[p._id] ?? ''} onChange={(e) => { setHoursTouched(true); setHours({ ...hours, [p._id]: e.target.value }); }} className="h-8 w-20 text-xs" /> h
+                  </label>
+                )}
                 <button type="button" onClick={() => setPicked((list) => list.filter((x) => x._id !== p._id))} className="text-slate-400 hover:text-red-600"><X className="h-4 w-4" /></button>
               </div>
             ))}
+            {picked.length >= 2 && (
+              <div className="space-y-1">
+                <div className="flex text-xs rounded-md border border-slate-200 overflow-hidden w-fit">
+                  {[[false, 'One task each'], [true, 'One shared task']].map(([k, l]) => (
+                    <button key={l} type="button" onClick={() => setShared(k)} className={`px-3 py-1 ${shared === k ? 'bg-blue-600 text-white' : 'bg-white text-slate-600'}`}>{l}</button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-slate-500">{isShared
+                  ? 'Done together: one set of steps, any member submits for everyone, one review counts for all. Each member writes their own daily update; the score counts each member\x27s share of the hours.'
+                  : 'Each person gets their own copy of the task, with their own steps, submission and review.'}</p>
+                {isShared && (
+                  <p className={`text-[11px] ${hoursOk || !(effort > 0) ? 'text-slate-500' : 'text-red-600 font-semibold'}`}>
+                    {!(effort > 0) ? 'Members\x27 hours: split equally once the task has its planned hours (or steps).'
+                      : <>Members' hours: {hoursSum} of {effort} h{hoursOk ? '' : ' — they must add up to the task\x27s hours'}</>}
+                    {hoursTouched && <button type="button" className="ml-2 text-blue-600 underline" onClick={() => setHoursTouched(false)}>Split equally</button>}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex text-xs rounded-md border border-slate-200 overflow-hidden w-fit">
@@ -138,6 +169,12 @@ export default function TaskForm({ onClose, onDone }) {
                 <Input type="number" min={0.5} step={0.5} className={`col-span-4 md:col-span-2 h-8 text-xs ${Number(s.effortHours) > stepMax ? 'border-red-400' : ''}`} value={s.effortHours} onChange={(e) => setSteps(steps.map((x, j) => (j === i ? { ...x, effortHours: e.target.value } : x)))} placeholder="h" />
                 <Input type="datetime-local" className="col-span-7 md:col-span-3 h-8 text-xs" value={s.due} onChange={(e) => setSteps(steps.map((x, j) => (j === i ? { ...x, due: e.target.value } : x)))} />
                 <button type="button" className="col-span-1 text-slate-400 hover:text-red-600" onClick={() => setSteps(steps.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></button>
+                {isShared && (
+                  <select value={s.forPerson || ''} onChange={(e) => setSteps(steps.map((x, j) => (j === i ? { ...x, forPerson: e.target.value } : x)))} className="col-span-12 md:col-span-6 h-7 rounded-md border border-slate-200 px-2 text-[11px] text-slate-600">
+                    <option value="">For: any member</option>
+                    {picked.map((p) => <option key={p._id} value={p._id}>For: {p.name} only</option>)}
+                  </select>
+                )}
               </div>
             ))}
             <Button type="button" variant="ghost" size="sm" className="h-7 text-xs text-blue-600" onClick={() => setSteps([...steps, { title: '', effortHours: '', due }])}><Plus className="h-3.5 w-3.5 mr-1" /> Add a step</Button>
@@ -147,7 +184,7 @@ export default function TaskForm({ onClose, onDone }) {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={submit} disabled={busy}>{busy ? 'Saving…' : picked.length > 1 ? `Give ${picked.length} tasks` : 'Give the task'}</Button>
+          <Button onClick={submit} disabled={busy}>{busy ? 'Saving…' : isShared ? `Give the shared task (${picked.length} people)` : picked.length > 1 ? `Give ${picked.length} tasks` : 'Give the task'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

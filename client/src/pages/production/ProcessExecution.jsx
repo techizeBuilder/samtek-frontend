@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useSearch } from 'wouter';
 import SerialPicker, { emptyPick } from '@/components/serials/SerialPicker';
 import { useConfirmWarnings } from '@/components/serials/useConfirmWarnings';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -12,7 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import {
   Cog, Play, CheckCircle, XCircle, AlertTriangle, ChevronDown, Lock,
   Clock, Users, RotateCcw, ThumbsUp, ThumbsDown, Package, Search,
-  FileCheck, FileText, Eye, Download, Send
+  FileCheck, FileText, Eye, Download, Send, Loader2
 } from 'lucide-react';
 import SubChildPartQCPanel from '@/components/production/SubChildPartQCPanel';
 import StepMaterialStatus from '@/components/production/StepMaterialStatus';
@@ -157,6 +158,9 @@ export default function ProcessExecution() {
   // it), so navigating here again manually afterward isn't fought by a stale
   // query param re-selecting something the user has since moved away from.
   const [autoSelectDone, setAutoSelectDone] = useState(false);
+  // A new ?order= (e.g. a bell clicked while already on this page, 28 Nov 2026) selects again.
+  const search = useSearch();
+  useEffect(() => { setAutoSelectDone(false); }, [search]);
   useEffect(() => {
     if (autoSelectDone) return;
     const orderIdParam = new URLSearchParams(window.location.search).get('order');
@@ -224,18 +228,30 @@ export default function ProcessExecution() {
   // and nobody credited for its QC result. Checked here, before every finish
   // (Mark Complete, Submit to QC, complete the last step). If the check can't
   // run, it doesn't block.
+  // A finish in progress on a step (27 Nov 2026, the user: the wait looked like nothing was happening):
+  // 'checking' while the crew check runs, 'completing' from Continue until the server has answered.
+  // The step's finish button shows a spinner and can't be pressed twice.
+  const [finishing, setFinishing] = useState(null); // { idx, unit, phase }
+  const finishBusy = (idx) => finishing?.idx === idx && finishing?.unit === activeUnit;
+  const finishLabel = (idx, label) => (finishBusy(idx)
+    ? <><Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> {finishing.phase === 'checking' ? 'Checking…' : 'Completing…'}</>
+    : <><CheckCircle className="h-3.5 w-3.5 mr-1" /> {label}</>);
   const askFinish = async (idx, step, min, go) => {
+    if (finishing) return;
+    setFinishing({ idx, unit: activeUnit, phase: 'checking' });
     try {
       const v = await apiRequest('GET', `/api/production-mfg/orders/${selectedOrderKey}/processes/${idx}/crew?unit=${activeUnit}`);
       if (v?.step?.type === 'In-House') {
         const from = v.step.roundStart ? new Date(v.step.roundStart).getTime() : 0;
         const worked = [...(v.crew || []), ...(v.history || [])].some((e) => !e.leftAt || new Date(e.leftAt).getTime() > from);
         if (!worked) {
+          setFinishing(null);
           showSmartToast({ status: 400, message: `Put at least one person on ${step} first: who did ${v.step.redo ? 'the redo' : 'this work'}? Use Add people, and pick "Working since" if they started earlier.` }, 'No one on this step');
           return;
         }
       }
     } catch { /* the check couldn't run: don't block */ }
+    setFinishing(null);
     setFinishWhen(nowWhen()); setFinishFiles([]); mediaQueue.current = null; setFinishAsk({ idx, step, min, go });
   };
   // Feature 23 (2026-11-23): optional photos / video picked in the finish dialog. They're
@@ -272,7 +288,10 @@ export default function ProcessExecution() {
     const { idx, go, step } = finishAsk;
     mediaQueue.current = finishFiles.length ? { orderId: selectedOrderKey, unit: activeUnit, idx, step, files: finishFiles } : null;
     setFinishAsk(null);
-    confirmThen(selectedOrderKey, activeUnit, idx, () => go(iso), iso);
+    setFinishing({ idx, unit: activeUnit, phase: 'completing' });
+    const done = () => setFinishing(null);
+    // Cleared when the finish (or the dialog it opens next) has run, or when the lunch question is cancelled.
+    confirmThen(selectedOrderKey, activeUnit, idx, () => Promise.resolve().then(() => go(iso)).finally(done), iso, done);
   };
   const [selectedTeam, setSelectedTeam] = useState('');
 
@@ -1727,10 +1746,10 @@ export default function ProcessExecution() {
                           <>
                             {!(isSubChildPartOrder && (proc.step === 'Painting' || proc.step === 'Assembly')) && proc.step !== 'Final Testing'
                               && !isBatchQcStep && !isBatchLastNonQc && !isUnitQcStep && !isUnitLastNonQc && (
-                              <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white text-xs" onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => (idx !== activeProcesses.length - 1 && isLastInHouse(activeProcesses, idx) && !costEntered
+                              <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white text-xs" disabled={finishBusy(idx)} onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => (idx !== activeProcesses.length - 1 && isLastInHouse(activeProcesses, idx) && !costEntered
                                 ? setLastInHouseDialog({ step: proc.step, finishedAt: fin, idx })
                                 : markProcessComplete(selectedOrderId, proc.step, activeUnit, fin ? { finishedAt: fin } : null).then((r) => { if (r) flushStepMedia(idx); else dropStepMedia(); })))}>
-                                <CheckCircle className="h-3.5 w-3.5 mr-1" /> Mark Complete
+                                {finishLabel(idx, 'Mark Complete')}
                               </Button>
                             )}
                             {proc.step === 'Final Testing' && (
@@ -1748,9 +1767,9 @@ export default function ProcessExecution() {
                                 to fill (QC does that), just submit; the
                                 array's true last index also needs cost. */}
                             {isBatchQcStep && (
-                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" disabled={batchQcBusy}
+                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" disabled={batchQcBusy || finishBusy(idx)}
                                 onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => handleClickSubmitBatchQcStep(idx, proc.step, asksCost(idx), fin))}>
-                                <CheckCircle className="h-3.5 w-3.5 mr-1" /> Submit to QC
+                                {finishLabel(idx, 'Submit to QC')}
                               </Button>
                             )}
                             {/* Sub Child Part's true last step when it ISN'T
@@ -1760,8 +1779,8 @@ export default function ProcessExecution() {
                                 already handles this order kind too (see
                                 productionMfgController.js). */}
                             {isBatchLastNonQc && (
-                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => setFinalStepDialog({ stepIndex: idx, step: proc.step, finishedAt: fin }))}>
-                                <CheckCircle className="h-3.5 w-3.5 mr-1" /> Complete {proc.step}
+                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" disabled={finishBusy(idx)} onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => setFinalStepDialog({ stepIndex: idx, step: proc.step, finishedAt: fin }))}>
+                                {finishLabel(idx, `Complete ${proc.step}`)}
                               </Button>
                             )}
                             {/* Stage B (2026-09-26) — Child Part's own QC
@@ -1770,9 +1789,9 @@ export default function ProcessExecution() {
                                 last index also needs cost, same as the batch
                                 case above. */}
                             {isUnitQcStep && (
-                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" disabled={unitQcBusy}
+                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" disabled={unitQcBusy || finishBusy(idx)}
                                 onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => handleClickSubmitUnitQcStep(idx, proc.step, asksCost(idx), fin))}>
-                                <CheckCircle className="h-3.5 w-3.5 mr-1" /> Submit to QC — Unit {activeUnit}
+                                {finishLabel(idx, `Submit to QC — Unit ${activeUnit}`)}
                               </Button>
                             )}
                             {/* Child Part's true last step when it ISN'T
@@ -1783,8 +1802,8 @@ export default function ProcessExecution() {
                                 not qcCheckpointIndex, so no backend change was
                                 needed for this. */}
                             {isUnitLastNonQc && (
-                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => setFinalStepDialog({ stepIndex: idx, step: proc.step, finishedAt: fin }))}>
-                                <CheckCircle className="h-3.5 w-3.5 mr-1" /> Complete {proc.step}
+                              <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white text-xs" disabled={finishBusy(idx)} onClick={() => askFinish(idx, proc.step, proc.startedAt, (fin) => setFinalStepDialog({ stepIndex: idx, step: proc.step, finishedAt: fin }))}>
+                                {finishLabel(idx, `Complete ${proc.step}`)}
                               </Button>
                             )}
                             <Button size="sm" variant="outline" className="text-xs" onClick={() => { setNotesDialog({ step: proc.step }); setNotesValue(proc.notes); }}>

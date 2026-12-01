@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import {
   Search, Plus, Package2, Ban, RefreshCw, FileText, Trash2, Edit2, ChevronDown,
-  Layers, Boxes, Wrench, Factory, Save, Lock, Download, Loader2, IndianRupee, Weight, Settings2,
+  Layers, Boxes, Wrench, Factory, Save, Lock, Unlock, Download, Loader2, IndianRupee, Weight, Settings2,
 } from 'lucide-react';
 import { showSuccessToast, showSmartToast } from '@/lib/toast-utils';
 import { getUnitTypeForUnit } from '@/utils/unitTypes';
@@ -18,6 +18,10 @@ import FabricationVariantAmountFields from '@/components/inventory/FabricationVa
 import UnitAmountField, { AMOUNT_UNIT_TYPES, rowNeedsAmount as sharedRowNeedsAmount } from '@/components/inventory/UnitAmountField';
 import ProcessDefinitionEditor from '@/components/inventory/ProcessDefinitionEditor';
 import ProcessTemplateManagerDialog from '@/components/inventory/ProcessTemplateManagerDialog';
+import { useAuth } from '@/hooks/useAuth';
+
+// Unlock BOM (27 Nov 2026): only the R&D Head sees it; the server checks the same role.
+const RD_HEAD_ROLE = 'Research & Development Head';
 
 // Machine BOM — the final node of the corrected BOM hierarchy (see
 // server/docs/bom-hierarchy-redesign-2026-09.md §5, §9). A Machine's new-flow
@@ -402,6 +406,11 @@ export default function MachineBOMTab() {
   const [downloading, setDownloading] = useState(false);
   const [lockOpen, setLockOpen] = useState(false);
   const [locking, setLocking] = useState(false);
+  const { user } = useAuth();
+  const isRDHead = user?.role === RD_HEAD_ROLE;
+  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [unlockReason, setUnlockReason] = useState('');
+  const [unlocking, setUnlocking] = useState(false);
 
   const { data: detailResponse, isLoading: detailLoading } = useQuery({
     queryKey: ['machine-bom', selectedMachineId],
@@ -558,6 +567,7 @@ export default function MachineBOMTab() {
     try {
       await apiRequest('PUT', `/api/rd/machine-bom/${selectedMachineId}/process-definition`, { processDefinition: liveProcessDefinition });
       invalidateDetail();
+      qc.invalidateQueries({ queryKey: ['bom-standard-status'] }); // feature 19 browser test (27 Nov): the step lines refresh after a save
       showSuccessToast('Saved', 'Process Definition updated.');
     } catch (err) {
       showSmartToast(err, 'Failed to save Process Definition');
@@ -607,6 +617,22 @@ export default function MachineBOMTab() {
       setLocking(false);
     }
   };
+
+  const handleUnlock = async () => {
+    setUnlocking(true);
+    try {
+      await apiRequest('PUT', `/api/rd/machine-bom/${selectedMachineId}/unlock`, { reason: unlockReason.trim() });
+      invalidateDetail();
+      setUnlockOpen(false);
+      setUnlockReason('');
+      showSuccessToast('Unlocked', 'The BOM can be edited. Lock it again when the change is done.');
+    } catch (err) {
+      showSmartToast(err, 'Failed to unlock the BOM');
+    } finally {
+      setUnlocking(false);
+    }
+  };
+  const lastUnlock = (selectedBom?.unlockHistory || []).slice(-1)[0];
 
   const rawMaterialLines = (selectedBom?.materials || []).filter(m => m.materialKind !== 'tool');
   const toolLines = (selectedBom?.materials || []).filter(m => m.materialKind === 'tool');
@@ -711,7 +737,13 @@ export default function MachineBOMTab() {
                   </span>
                 )}
                 {selectedBom.isLocked && (
-                  <p className="text-xs text-slate-500">To change it, raise a request on R&D → Change Management. Approving it unlocks this BOM.</p>
+                  <p className="text-xs text-slate-500">To change it, the R&D Head unlocks it, or raise a request on R&D → Change Management (approving it unlocks this BOM).</p>
+                )}
+                {!selectedBom.isLocked && lastUnlock && (
+                  <p className="text-xs text-slate-600">
+                    Unlocked {new Date(lastUnlock.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}
+                    {lastUnlock.byName ? ` by ${lastUnlock.byName}` : ''}: {lastUnlock.reason}. Lock it again when the change is done.
+                  </p>
                 )}
                 {selectedItem?.machineDetails?.bomApproved && (
                 <p className="text-xs text-amber-700 mt-1">This BOM is approved. Changing it pulls back its BOM approval and Release, and it needs approving and releasing again.</p>
@@ -724,6 +756,11 @@ export default function MachineBOMTab() {
                 {!selectedBom.isLocked && (
                   <Button size="sm" variant="outline" className="border-amber-300 text-amber-700 hover:bg-amber-50" onClick={() => setLockOpen(true)}>
                     <Lock className="h-4 w-4 mr-1" /> Lock BOM
+                  </Button>
+                )}
+                {selectedBom.isLocked && isRDHead && (
+                  <Button size="sm" variant="outline" className="border-blue-300 text-blue-700 hover:bg-blue-50" onClick={() => setUnlockOpen(true)}>
+                    <Unlock className="h-4 w-4 mr-1" /> Unlock BOM
                   </Button>
                 )}
               </div>
@@ -810,7 +847,7 @@ export default function MachineBOMTab() {
               </CardTitle>
             </CardHeader>
             <CardContent className="p-5">
-              <p className="text-[11px] text-slate-400 -mt-1 mb-3">The numbers show build order — reorder with the ↑↓ arrows.</p>
+              <p className="text-[11px] text-slate-500 -mt-1 mb-3">The numbers show build order — reorder with the ↑↓ arrows.</p>
               <ProcessDefinitionEditor
                 bomLevel="Machine"
                 partCode={selectedItem?.code}
@@ -1014,6 +1051,27 @@ export default function MachineBOMTab() {
             <Button variant="outline" onClick={() => setLockOpen(false)}>Cancel</Button>
             <Button onClick={handleLock} disabled={locking} className="bg-amber-600 hover:bg-amber-700 text-white">
               {locking ? 'Locking...' : 'Lock BOM'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Unlock (R&D Head only) */}
+      <Dialog open={unlockOpen} onOpenChange={(o) => { setUnlockOpen(o); if (!o) setUnlockReason(''); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Unlock Machine BOM</DialogTitle></DialogHeader>
+          <div className="text-sm text-slate-600 py-2 space-y-2">
+            <p>The BOM can be edited again until someone locks it. Lock it when the change is done (that makes a new PDF).</p>
+            {selectedItem?.machineDetails?.bomApproved && (
+              <p className="text-amber-700">Unlocking alone changes nothing. Changing the steps or parts pulls back the BOM approval and Release; standard hours don't.</p>
+            )}
+            <label className="block text-xs font-medium text-slate-700">Why? (kept with the BOM)</label>
+            <Input value={unlockReason} maxLength={300} onChange={e => setUnlockReason(e.target.value)} placeholder="e.g. typing standard hours" />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUnlockOpen(false)}>Cancel</Button>
+            <Button onClick={handleUnlock} disabled={unlocking || unlockReason.trim().length < 3} className="bg-blue-600 hover:bg-blue-700 text-white">
+              {unlocking ? 'Unlocking...' : 'Unlock BOM'}
             </Button>
           </DialogFooter>
         </DialogContent>

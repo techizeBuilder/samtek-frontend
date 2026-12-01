@@ -274,7 +274,10 @@ export default function SubChildPartMasterTab() {
     }));
   };
 
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['sub-child-part-master'] });
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ['sub-child-part-master'] });
+    qc.invalidateQueries({ queryKey: ['bom-standard-status'] }); // feature 19 browser test (27 Nov): the step lines refresh after a save
+  };
 
   const createMutation = useMutation({
     mutationFn: (data) => apiRequest('POST', '/api/rd/sub-child-parts', data),

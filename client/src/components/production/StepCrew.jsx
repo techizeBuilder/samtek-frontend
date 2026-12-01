@@ -14,6 +14,9 @@ import StepMediaLine from '@/components/stepMedia/StepMediaLine'; // feature 23
 
 const base = (orderId, stepIndex) => `/api/production-mfg/orders/${orderId}/processes/${stepIndex}`;
 const fmtH = (h) => (h == null ? '–' : `${Math.round(h * 10) / 10} h`);
+// Standard figures to 2 decimals, as the Company Admin's Standard Hours page shows them (feature 19 browser test,
+// 27 Nov: 2.96 h showed as "3 h" here). Worked hours keep fmtH.
+const fmtStd = (h) => (h == null ? '–' : `${Math.round(h * 100) / 100} h`);
 const todayClass = { present: 'bg-emerald-50 text-emerald-700', absent: 'bg-red-50 text-red-700', 'not-in': 'bg-amber-50 text-amber-700' };
 // Feature 9 (2026-11-12): working = on a running step; planned elsewhere = not started.
 const whereText = (p, running) => (p.working
@@ -66,17 +69,23 @@ export function stepEvents({ step, crew = [], history = [], planChanges = [], ho
   const all = [...crew, ...history];
   const nameOfPerson = new Map(all.map((c) => [String(c.person), c.name]));
   const startedWith = [];
+  // Planned = put on before Start was PRESSED (feature 18 browser test, 27 Nov): with a back-dated start,
+  // someone planned at 16:15 for a step started "at 14:20" (pressed 16:38) was still planned.
+  const startPressed = step.startedEnteredAt ? new Date(step.startedEnteredAt) : started;
   for (const c of all) {
-    const planned = !!c.assignedAt && (!started || new Date(c.assignedAt) < started);
+    const planned = !!c.assignedAt && (!startPressed || new Date(c.assignedAt) < startPressed);
     const tags = [
       planned ? 'planned' : '',
       c.covering ? `covering for ${c.covering.name}` : (c.borrowed && c.team ? `from ${c.team.name}` : ''),
       c.rework ? 'redo' : '',
     ].filter(Boolean);
-    if (c.assignedAt) ev.push({ at: c.assignedAt, rank: 0, text: `${c.name} put on${c.addedByName ? ` by ${c.addedByName}` : ''}`, tags });
+    const by = c.addedByName ? ` by ${c.addedByName}` : '';
+    // Added to a running step with an earlier "Working since": one line at that time, not two.
+    const lateJoin = !planned && started && c.joinedAt && c.assignedAt && Math.abs(new Date(c.joinedAt) - new Date(c.assignedAt)) > 60000;
+    if (c.assignedAt && !lateJoin) ev.push({ at: c.assignedAt, rank: 0, text: `${c.name} put on${by}`, tags });
     if (planned && started) startedWith.push(c.name);
-    else if (started && c.joinedAt && c.assignedAt && Math.abs(new Date(c.joinedAt) - new Date(c.assignedAt)) > 60000) {
-      ev.push({ at: c.joinedAt, rank: 2, text: `${c.name} working since ${fmtClock(c.joinedAt)}`, note: c.joinedEnteredAt ? `entered ${fmtDT(c.joinedEnteredAt)}` : '' });
+    else if (lateJoin) {
+      ev.push({ at: c.joinedAt, rank: 2, text: `${c.name} put on${by}, working since ${fmtClock(c.joinedAt)}`, tags, note: c.joinedEnteredAt ? `entered ${fmtDT(c.joinedEnteredAt)}` : '' });
     }
     // Closed with the step's finish (and nobody took them off): that's the finish line below.
     const closedByFinish = c.leftAt && finishedAt && !c.removedByName && Math.abs(new Date(c.leftAt) - finishedAt) < 60000;
@@ -157,11 +166,11 @@ function standardText(std, step, scored) {
   const approved = std.approvedAt ? ` (approved ${fmtDay(std.approvedAt)})` : '';
   if (finished) {
     const earned = std.earned ?? scored?.planned ?? step.plannedHours;
-    return { main: `Standard earned ${fmtH(earned)} for ${pieces}`, extra: approved };
+    return { main: `Standard earned ${fmtStd(earned)} for ${pieces}`, extra: approved };
   }
-  const now = `Standard ${fmtH(std.forCrewNow)} for ${pieces} with ${plural(std.crewNow, 'person', 'people')}`;
+  const now = `Standard ${fmtStd(std.forCrewNow)} for ${pieces} with ${plural(std.crewNow, 'person', 'people')}`;
   const soFar = step.status === 'In Progress' && std.earned != null && Math.abs(std.earned - std.forCrewNow) >= 0.05
-    ? ` · ${fmtH(std.earned)} for the crew so far` : '';
+    ? ` · ${fmtStd(std.earned)} for the crew so far` : '';
   return { main: now, extra: `${soFar}${approved}` };
 }
 
@@ -196,7 +205,7 @@ function FlagDialog({ orderId, stepIndex, unit, stepName, standardHours, onClose
         <DialogHeader><DialogTitle>Flag {stepName}{unit > 1 ? ` · unit ${unit}` : ''} as unusual</DialogTitle></DialogHeader>
         <div className="space-y-3 py-1 text-sm">
           <p className="text-xs text-slate-500">
-            The standard says {fmtH(standardHours)}. If this job needs more (or less) for a real reason, say how much and why.
+            The standard says {fmtStd(standardHours)}. If this job needs more (or less) for a real reason, say how much and why.
             The work goes on as normal; only this step's score waits until the Company Admin decides.
           </p>
           <label className="block text-xs font-medium text-slate-700">Hours this job needs
@@ -312,9 +321,11 @@ export function StepCrewPanel({ orderId, stepIndex, unit, canEdit, teams = [], o
           {(finished || step.status === 'In Progress') && hours?.personHours > 0 && (
             <span>
               · {finished ? 'Actual' : 'So far'}: <b>{fmtH(hours.personHours)}</b> person-hours
-              {finished && (scored?.planned ?? step.plannedHours) != null && hours.crewSize > 0 && (() => {
+              {finished && (scored?.planned ?? std?.earned ?? step.plannedHours) != null && hours.crewSize > 0 && (() => {
                 const took = hours.workingHours;
-                const diff = Math.round((took - (scored?.planned ?? step.plannedHours)) * 10) / 10;
+                // While a flag waits (not scored yet) compare with the earned standard, not the start-time
+                // planned hours (feature 19 browser test, 28 Nov: it showed 1.7 h under instead of 1.3 h).
+                const diff = Math.round((took - (scored?.planned ?? std?.earned ?? step.plannedHours)) * 10) / 10;
                 return <span className={diff > 0 ? 'text-red-600' : 'text-emerald-600'}> · took {fmtH(took)}, {diff > 0 ? `${diff} h over plan` : diff < 0 ? `${-diff} h under plan` : 'on plan'}</span>;
               })()}
             </span>
@@ -352,8 +363,8 @@ export function StepCrewPanel({ orderId, stepIndex, unit, canEdit, teams = [], o
             <DialogHeader><DialogTitle>Standard hours: {step.name}</DialogTitle></DialogHeader>
             {std && (
               <div className="text-xs text-slate-600 space-y-1">
-                <p>For {plural(std.pieces, 'piece', 'pieces')}: {(std.perPeople || []).map((x) => `${fmtH(x.hours)} with ${x.people}`).join(' · ')}</p>
-                {std.setup > 0 && <p>Includes {fmtH(std.setup)} setup, once per job.</p>}
+                <p>For {plural(std.pieces, 'piece', 'pieces')}: {(std.perPeople || []).map((x) => `${fmtStd(x.hours)} with ${x.people}`).join(' · ')}</p>
+                {std.setup > 0 && <p>Includes {fmtStd(std.setup)} setup, once per job.</p>}
               </div>
             )}
             <StandardExplain defaultOpen />
@@ -682,14 +693,16 @@ export function useLunchConfirm() {
   const [busy, setBusy] = useState(false);
 
   // until (feature 7): an earlier "finished at" — the lunches up to that time only.
-  const confirmThen = useCallback(async (orderId, unit, stepIndex, go, until = null) => {
+  // onCancel (27 Nov 2026): told when the lunch question is closed without completing, so the page can
+  // stop showing "Completing…" on the step.
+  const confirmThen = useCallback(async (orderId, unit, stepIndex, go, until = null, onCancel = null) => {
     try {
       const r = await apiRequest('GET', `${base(orderId, stepIndex)}/crew?unit=${unit}${until ? `&until=${encodeURIComponent(until)}` : ''}`);
       const lines = r?.lunch || [];
       if (!lines.length || r?.step?.type !== 'In-House') return go();
       setErr('');
       setState({
-        orderId, unit, stepIndex, stepName: r.step.name, lines, go,
+        orderId, unit, stepIndex, stepName: r.step.name, lines, go, onCancel,
         answers: lines.map((l) => ({ person: l.person, date: l.date, kind: l.answer.kind, from: l.answer.from || '', to: l.answer.to || '' })),
       });
     } catch { go(); } // the check never blocks completing
@@ -706,8 +719,9 @@ export function useLunchConfirm() {
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
 
+  const cancel = () => { const c = state?.onCancel; setState(null); c?.(); };
   const dialog = state ? (
-    <Dialog open onOpenChange={() => setState(null)}>
+    <Dialog open onOpenChange={(o) => { if (!o) cancel(); }}>
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>Lunch during {state.stepName}</DialogTitle></DialogHeader>
         <p className="text-xs text-slate-500">These lunches fall inside the step. Confirm when each person really ate, so their hours are right.</p>
@@ -737,7 +751,7 @@ export function useLunchConfirm() {
         </div>
         {err && <p className="text-sm text-red-600">{err}</p>}
         <DialogFooter>
-          <Button variant="outline" onClick={() => setState(null)}>Cancel</Button>
+          <Button variant="outline" onClick={cancel} disabled={busy}>Cancel</Button>
           <Button onClick={submit} disabled={busy}>{busy ? 'Saving…' : 'Confirm and complete'}</Button>
         </DialogFooter>
       </DialogContent>

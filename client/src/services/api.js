@@ -169,16 +169,6 @@ class APIService {
     return this.downloadFile('/customers/export');
   }
 
-  async importCustomersFromExcel(file) {
-    const formData = new FormData();
-    formData.append('file', file);
-    return this.request('/customers/import', {
-      method: 'POST',
-      body: formData,
-      headers: { ...this.getAuthHeaders() }
-    });
-  }
-
   async exportSuppliersToExcel() {
     return this.downloadFile('/suppliers/export');
   }
@@ -317,20 +307,6 @@ class APIService {
     // for the default (empty-prefix) role.
     const inventoryPath = this.getInventoryApiPath() || '/inventory';
     return this.request(`${inventoryPath}/items/import`, {
-      method: 'POST',
-      body: formData,
-      headers
-    });
-  }
-
-  async importCustomersFromExcel(file) {
-    const formData = new FormData();
-    formData.append('file', file);
-
-    const headers = { ...this.getAuthHeaders() };
-    delete headers['Content-Type'];
-
-    return this.request('/customers/import', {
       method: 'POST',
       body: formData,
       headers

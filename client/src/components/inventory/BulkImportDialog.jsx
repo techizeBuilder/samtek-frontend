@@ -21,7 +21,8 @@ const roleDefaults = () => Object.fromEntries([...HRMS_ROLES, ...DEPARTMENT_HEAD
 function ImportedCodes({ codes }) {
   const [note, setNote] = useState('');
   const madeCount = codes.filter((c) => c.made).length;
-  const table = ['Row\tName\tCode\tMade', ...codes.map((c) => [c.row, c.name, c.code, c.made ? 'made' : 'typed'].join('\t'))].join('\n');
+  const how = (c) => (c.made ? 'made' : c.fromMaster ? 'from master' : 'typed'); // 1 Dec: a fabrication item's code comes from its master
+  const table = ['Row\tName\tCode\tMade', ...codes.map((c) => [c.row, c.name, c.code, how(c)].join('\t'))].join('\n');
   const copy = async (e) => {
     const box = e.currentTarget.closest('[data-codes]')?.querySelector('textarea');
     try { await navigator.clipboard.writeText(table); setNote('Copied: paste it into Excel.'); }
@@ -42,7 +43,7 @@ function ImportedCodes({ codes }) {
               <td className="px-2 py-1 tabular-nums">{c.row}</td>
               <td className="px-2 py-1">{c.name}</td>
               <td className="px-2 py-1 font-mono">{c.code}</td>
-              <td className="px-2 py-1 text-slate-400">{c.made ? 'made' : 'typed'}</td>
+              <td className="px-2 py-1 text-slate-400">{how(c)}</td>
             </tr>
           ))}</tbody>
         </table>
@@ -148,9 +149,14 @@ async function downloadTemplate(kind) {
   URL.revokeObjectURL(url);
 }
 
+// 1 Dec: size fields in words (legLength → leg length, thicknessT → thickness T, od → OD)
+const sizeLabel = (k) => ({ od: 'OD', af: 'AF' }[k] || k
+  .replace(/([a-z])([A-Z])(?=[a-z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`)
+  .replace(/([a-z])([A-Z])$/, '$1 $2'));
+
 const fmtSize = (s) => s.designation
   ? `${s.designation} × ${s.values?.length} mm`
-  : Object.entries(s.values || {}).map(([k, v]) => `${k} ${v}`).join(' · ');
+  : Object.entries(s.values || {}).map(([k, v]) => `${sizeLabel(k)} ${v}`).join(' · ');
 
 export default function BulkImportDialog({ kind = 'inventory', onClose, onImported }) {
   const K = KINDS[kind];
@@ -276,7 +282,7 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
           <div className="space-y-2">
             <p className="text-sm font-semibold text-red-700 flex items-center gap-1.5">
               <AlertTriangle className="h-4 w-4" />
-              {problems.length} problem{problems.length === 1 ? '' : 's'}{result.total ? ` in ${result.total} rows` : ''}. Nothing was imported.
+              {problems.length} problem{problems.length === 1 ? '' : 's'}{result.total ? ` (${result.total} rows checked)` : ''}. Nothing was imported.
             </p>
             <div className="overflow-x-auto border border-slate-200 rounded">
               <table className="w-full text-xs">

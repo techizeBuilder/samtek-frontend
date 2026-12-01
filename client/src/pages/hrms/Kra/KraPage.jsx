@@ -143,6 +143,8 @@ function RolePanel({ role, canEdit, onSaved }) {
   };
   const trySave = () => {
     if (weightTotal(editing.items) !== 100) return showSmartToast(new Error('The weights must add up to 100%.'), 'Not saved');
+    // 28 Nov 2026: a change needs a reason (the server checks too, and refuses a save that changes nothing).
+    if ((d?.current || d?.upcoming || d?.history?.length) && !String(editing.note || '').trim()) return showSmartToast(new Error('Say why it changed (it is kept in the history).'), 'Not saved');
     if (d?.ownPeople?.length) return setAsking(d.ownPeople.map((p) => ({ ...p, action: 'keep' })));
     save();
   };
@@ -179,14 +181,14 @@ function RolePanel({ role, canEdit, onSaved }) {
       )}
       {tab === 'kra' && editing && (
         <div className="space-y-3">
-          <KraItemsEditor items={editing.items} onChange={(items) => setEditing((e) => ({ ...e, items }))} minDate={editing.effectiveFrom} />
+          <KraItemsEditor items={editing.items} onChange={(items) => setEditing((e) => ({ ...e, items }))} minDate={editing.effectiveFrom} allowStepWork={!!d?.stepWorkAllowed} />
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 border-t border-slate-100 pt-3">
             <label className="space-y-1">
               <span className="text-xs text-slate-500">Applies from (never earlier than today)</span>
               <Input type="date" min={todayIndia()} value={editing.effectiveFrom} onChange={(e) => setEditing((x) => ({ ...x, effectiveFrom: e.target.value }))} />
             </label>
             <label className="space-y-1 md:col-span-2">
-              <span className="text-xs text-slate-500">Why it changed (kept in the history)</span>
+              <span className="text-xs text-slate-500">Why it changed (kept in the history{d?.current || d?.upcoming || d?.history?.length ? '; required' : ''})</span>
               <Input value={editing.note} onChange={(e) => setEditing((x) => ({ ...x, note: e.target.value }))} placeholder="e.g. Added customer relationship; less weight on reporting" />
             </label>
           </div>
@@ -336,7 +338,7 @@ function PersonKraDialog({ personId, canEdit, onClose, onSaved }) {
         {d && editing && (
           <div className="space-y-3">
             <p className="text-xs text-slate-500">Starts from what they have now. Their own KRA replaces the role's for them, from the date below.</p>
-            <KraItemsEditor items={editing.items} onChange={(items) => setEditing((e) => ({ ...e, items }))} minDate={editing.effectiveFrom} />
+            <KraItemsEditor items={editing.items} onChange={(items) => setEditing((e) => ({ ...e, items }))} minDate={editing.effectiveFrom} allowStepWork={!!d?.stepWorkAllowed} />
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <label className="space-y-1"><span className="text-xs text-slate-500">Applies from</span><Input type="date" min={todayIndia()} value={editing.effectiveFrom} onChange={(e) => setEditing((x) => ({ ...x, effectiveFrom: e.target.value }))} /></label>
               <label className="space-y-1 md:col-span-2"><span className="text-xs text-slate-500">Why</span><Input value={editing.note} onChange={(e) => setEditing((x) => ({ ...x, note: e.target.value }))} placeholder="e.g. Covers customer relationship while Asha is away" /></label>

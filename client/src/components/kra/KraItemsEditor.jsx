@@ -7,7 +7,9 @@ import { WEEKDAYS, blankItem, blankDuty, stepWorkItem, weightTotal } from './kra
 // Feature 25 (client, 23 Nov 2026): editing a KRA set — items (name, target in words, weight,
 // description, a temporary end date) and each item's routine duties with HR's switch
 // "Track daily in My tasks". The weights must add up to 100 (the server checks too).
-export default function KraItemsEditor({ items, onChange, minDate }) {
+// allowStepWork (28 Nov 2026): only Production's roles (not the Head) can have Step work — only they are
+// ever put on a step. The server refuses it elsewhere too.
+export default function KraItemsEditor({ items, onChange, minDate, allowStepWork = false }) {
   const set = (i, patch) => onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const setDuty = (i, k, patch) => set(i, { routine: items[i].routine.map((d, j) => (j === k ? { ...d, ...patch } : d)) });
   const total = weightTotal(items);
@@ -91,7 +93,7 @@ export default function KraItemsEditor({ items, onChange, minDate }) {
       ))}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" size="sm" onClick={() => onChange([...items, blankItem()])}><Plus className="h-4 w-4 mr-1" /> Add a KRA</Button>
-        {!hasStepWork && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...items, stepWorkItem()])}><Cog className="h-4 w-4 mr-1" /> Add Step work (Production)</Button>}
+        {allowStepWork && !hasStepWork && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...items, stepWorkItem()])}><Cog className="h-4 w-4 mr-1" /> Add Step work (Production)</Button>}
       </div>
     </div>
   );

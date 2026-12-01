@@ -546,6 +546,7 @@ export default function ChildPartMasterTab() {
       }
       if (stagedProcessDefinition.length) {
         await apiRequest('PUT', `/api/rd/child-part-master/${newItemId}/process-definition`, { processDefinition: stagedProcessDefinition });
+        qc.invalidateQueries({ queryKey: ['bom-standard-status'] }); // feature 19 browser test (27 Nov): the step lines refresh after a save
       }
 
       await qc.invalidateQueries({ queryKey: ['child-part-masters'] });
@@ -678,6 +679,7 @@ export default function ChildPartMasterTab() {
     try {
       await apiRequest('PUT', `/api/rd/child-part-master/${selectedChildPartId}/process-definition`, { processDefinition: liveProcessDefinition });
       invalidateDetail();
+      qc.invalidateQueries({ queryKey: ['bom-standard-status'] }); // feature 19 browser test (27 Nov): the step lines refresh after a save
       showSuccessToast('Saved', 'Process Definition updated.');
     } catch (err) {
       showSmartToast(err, 'Failed to save Process Definition');
