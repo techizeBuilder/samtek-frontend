@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -15,7 +15,14 @@ import {
   Shield, ChevronDown, ChevronRight, LogOut,
 } from 'lucide-react';
 
-export default function Sidebar({ isOpen, onClose }) {
+// Feature 41 (2 Dec 2026): on a mouse screen (iconMode, from hooks/useIconSidebar) the sidebar is 72 px of icons;
+// the mouse resting on it opens today's full sidebar OVER the page, and it shrinks back when the mouse leaves.
+// Short delays stop it flashing when the mouse only crosses the edge (decision D); keyboard focus opens it too (H).
+// docs/client-features-2026-12/41-bell-and-icon-sidebar-logic.md
+const OPEN_DELAY_MS = 150;
+const CLOSE_DELAY_MS = 300;
+
+export default function Sidebar({ isOpen, onClose, iconMode = false }) {
   const [location] = useLocation();
   const searchString = useSearch(); // query string e.g. "status=Pending"
   const fullPath = searchString ? `${location}?${searchString}` : location;
@@ -23,6 +30,21 @@ export default function Sidebar({ isOpen, onClose }) {
   const { settings } = useSettings();
   const { hasModuleAccess, hasFeatureAccess } = usePermissions();
   const [expandedModules, setExpandedModules] = useState({});
+
+  // Feature 41: hover open / close
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const openTimer = useRef(null);
+  const closeTimer = useRef(null);
+  const clearTimers = () => { clearTimeout(openTimer.current); clearTimeout(closeTimer.current); };
+  useEffect(() => clearTimers, []);
+  useEffect(() => { if (!iconMode) setHoverOpen(false); }, [iconMode]);
+  const iconsOnly = iconMode && !hoverOpen;
+  const hoverHandlers = iconMode ? {
+    onMouseEnter: () => { clearTimers(); openTimer.current = setTimeout(() => setHoverOpen(true), OPEN_DELAY_MS); },
+    onMouseLeave: () => { clearTimers(); closeTimer.current = setTimeout(() => setHoverOpen(false), CLOSE_DELAY_MS); },
+    onFocus: () => { clearTimers(); setHoverOpen(true); },
+    onBlur: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) { clearTimers(); setHoverOpen(false); } },
+  } : {};
 
   const handleLogout = () => {
     logout();
@@ -269,18 +291,23 @@ export default function Sidebar({ isOpen, onClose }) {
       )}
 
       {/* Sidebar */}
-      <aside className={cn(
-        "fixed inset-y-0 left-0 z-50 w-80 sm:w-72 bg-white/95 backdrop-blur-sm shadow-xl border-r border-slate-200 transition-all duration-300 ease-in-out md:translate-x-0",
-        isOpen ? "translate-x-0" : "-translate-x-full"
-      )}>
+      <aside
+        {...hoverHandlers}
+        className={cn(
+          "fixed inset-y-0 left-0 z-50 bg-white/95 backdrop-blur-sm border-r border-slate-200 transition-all duration-200 ease-in-out md:translate-x-0 overflow-hidden",
+          iconsOnly ? "w-[72px] shadow-sm" : "w-80 sm:w-72",
+          !iconsOnly && (iconMode ? "shadow-2xl" : "shadow-xl"),
+          isOpen ? "translate-x-0" : "-translate-x-full"
+        )}
+      >
         <div className="flex flex-col h-full">
-          {/* Logo */}
-          <div className="flex items-center justify-between h-16 px-3 border-b border-slate-200 bg-white">
-            <div className="flex-1 flex items-center justify-center h-full py-2">
+          {/* Logo (feature 41: shrinks to fit the 72 px band when only the icons show) */}
+          <div className={cn("flex items-center justify-between h-16 border-b border-slate-200 bg-white", iconsOnly ? "px-2" : "px-3")}>
+            <div className="flex-1 min-w-0 flex items-center justify-center h-full py-2">
               <img
                 src={sidebarLogoSrc}
                 alt="Company Logo"
-                className="h-full w-auto object-contain"
+                className="max-h-full max-w-full object-contain"
                 onError={(e) => { e.target.onerror = null; e.target.src = '/logo Semtek.webp'; }}
               />
             </div>
@@ -295,7 +322,8 @@ export default function Sidebar({ isOpen, onClose }) {
           </div>
 
           {/* Navigation Menu */}
-          <ScrollArea className="flex-1 px-3 sm:px-4 py-4">
+          {/* Feature 41 browser test: no scrollbar inside the 72 px strip (the wheel still scrolls); it shows when open. */}
+          <ScrollArea className={cn("flex-1 py-4", iconsOnly ? "px-2 [&_[data-orientation=vertical]]:!hidden" : "px-3 sm:px-4")}>
             <nav className="space-y-2">
               {filteredMenuItems.map((item) => {
                 const Icon = item.icon;
@@ -310,6 +338,8 @@ export default function Sidebar({ isOpen, onClose }) {
                   (item.path === '/r&d/inventory' && location === '/r&d/fabrication-master');
                 const hasSubmodules = item.submodules && item.submodules.length > 0;
                 const isExpanded = expandedModules[item.path];
+                // Feature 41: when only the icons show, a group holding the open page is lit, so you see where you are.
+                const groupHoldsActive = hasSubmodules && item.submodules.some(sub => fullPath === sub.path);
 
                 // 🔥 THE FIX: Always allow Training Management to reveal its submodules
                 const hasAccessibleSubmodules = hasSubmodules &&
@@ -322,9 +352,14 @@ export default function Sidebar({ isOpen, onClose }) {
                       {hasAccessibleSubmodules ? (
                         <Button
                           variant="ghost"
+                          aria-label={item.label}
+                          title={iconsOnly ? item.label : undefined}
                           className={cn(
-                            "w-full justify-start h-12 sm:h-12 px-3 sm:px-4 transition-all duration-200 group relative overflow-hidden",
-                            "text-slate-700 hover:bg-gradient-to-r hover:from-blue-50 hover:to-purple-50:from-blue-900/20:to-purple-900/20 hover:text-slate-900:text-slate-100"
+                            "w-full h-12 sm:h-12 transition-all duration-200 group relative overflow-hidden",
+                            iconsOnly ? "justify-center px-0" : "justify-start px-3 sm:px-4",
+                            iconsOnly && groupHoldsActive
+                              ? "bg-blue-100 text-blue-700"
+                              : "text-slate-700 hover:bg-gradient-to-r hover:from-blue-50 hover:to-purple-50:from-blue-900/20:to-purple-900/20 hover:text-slate-900:text-slate-100"
                           )}
                           onClick={(e) => {
                             e.preventDefault();
@@ -333,23 +368,31 @@ export default function Sidebar({ isOpen, onClose }) {
                           }}
                         >
                           <Icon className={cn(
-                            "w-5 h-5 mr-2 sm:mr-3 transition-all duration-200 group-hover:scale-110"
+                            "w-5 h-5 shrink-0 transition-all duration-200 group-hover:scale-110",
+                            !iconsOnly && "mr-2 sm:mr-3"
                           )} />
-                          <span className="font-medium text-sm sm:text-base">{item.label}</span>
-                          <div className="ml-auto">
-                            {isExpanded ? (
-                              <ChevronDown className="w-4 h-4" />
-                            ) : (
-                              <ChevronRight className="w-4 h-4" />
-                            )}
-                          </div>
+                          {!iconsOnly && (
+                            <>
+                              <span className="font-medium text-sm sm:text-base whitespace-nowrap">{item.label}</span>
+                              <div className="ml-auto">
+                                {isExpanded ? (
+                                  <ChevronDown className="w-4 h-4" />
+                                ) : (
+                                  <ChevronRight className="w-4 h-4" />
+                                )}
+                              </div>
+                            </>
+                          )}
                         </Button>
                       ) : (
                         <Link href={item.path} className="flex-1">
                           <Button
                             variant={isActive ? "default" : "ghost"}
+                            aria-label={item.label}
+                            title={iconsOnly ? item.label : undefined}
                             className={cn(
-                              "w-full justify-start h-12 sm:h-12 px-3 sm:px-4 transition-all duration-200 group relative overflow-hidden",
+                              "w-full h-12 sm:h-12 transition-all duration-200 group relative overflow-hidden",
+                              iconsOnly ? "justify-center px-0" : "justify-start px-3 sm:px-4",
                               isActive
                                 ? "bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg hover:shadow-xl transform hover:scale-[1.02]"
                                 : "text-slate-700 hover:bg-gradient-to-r hover:from-blue-50 hover:to-purple-50:from-blue-900/20:to-purple-900/20 hover:text-slate-900:text-slate-100"
@@ -357,10 +400,11 @@ export default function Sidebar({ isOpen, onClose }) {
                             onClick={onClose}
                           >
                             <Icon className={cn(
-                              "w-5 h-5 mr-2 sm:mr-3 transition-all duration-200",
+                              "w-5 h-5 shrink-0 transition-all duration-200",
+                              !iconsOnly && "mr-2 sm:mr-3",
                               isActive ? "drop-shadow-sm" : "group-hover:scale-110"
                             )} />
-                            <span className="font-medium text-sm sm:text-base">{item.label}</span>
+                            {!iconsOnly && <span className="font-medium text-sm sm:text-base whitespace-nowrap">{item.label}</span>}
                             {isActive && (
                               <div className="absolute inset-0 bg-gradient-to-r from-white/20 to-transparent opacity-50" />
                             )}
@@ -370,7 +414,7 @@ export default function Sidebar({ isOpen, onClose }) {
                     </div>
 
                     {/* Submodules */}
-                    {hasAccessibleSubmodules && isExpanded && (
+                    {hasAccessibleSubmodules && isExpanded && !iconsOnly && (
                       <div className="ml-6 sm:ml-8 space-y-1">
                         {item.submodules
                           // 🔥 THE FIX: Bypass DB checks for LMS submodules so they render perfectly for Heads
@@ -406,8 +450,11 @@ export default function Sidebar({ isOpen, onClose }) {
               <Link href="/profile">
                 <Button
                   variant={location === '/profile' ? "default" : "ghost"}
+                  aria-label="Profile"
+                  title={iconsOnly ? 'Profile' : undefined}
                   className={cn(
-                    "w-full justify-start h-12 px-4 transition-all duration-200 group relative overflow-hidden",
+                    "w-full h-12 transition-all duration-200 group relative overflow-hidden",
+                    iconsOnly ? "justify-center px-0" : "justify-start px-4",
                     location === '/profile'
                       ? "bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg hover:shadow-xl transform hover:scale-[1.02]"
                       : "text-slate-700 hover:bg-gradient-to-r hover:from-blue-50 hover:to-purple-50:from-blue-900/20:to-purple-900/20 hover:text-slate-900:text-slate-100"
@@ -415,10 +462,11 @@ export default function Sidebar({ isOpen, onClose }) {
                   onClick={onClose}
                 >
                   <Shield className={cn(
-                    "w-5 h-5 mr-3 transition-all duration-200",
+                    "w-5 h-5 shrink-0 transition-all duration-200",
+                    !iconsOnly && "mr-3",
                     location === '/profile' ? "drop-shadow-sm" : "group-hover:scale-110"
                   )} />
-                  <span className="font-medium">Profile</span>
+                  {!iconsOnly && <span className="font-medium whitespace-nowrap">Profile</span>}
                   {location === '/profile' && (
                     <div className="absolute inset-0 bg-gradient-to-r from-white/20 to-transparent opacity-50" />
                   )}
@@ -428,14 +476,19 @@ export default function Sidebar({ isOpen, onClose }) {
           </ScrollArea>
 
           {/* Logout */}
-          <div className="p-4 border-t border-slate-200">
+          <div className={cn("border-t border-slate-200", iconsOnly ? "p-2" : "p-4")}>
             <Button
               variant="ghost"
-              className="w-full justify-start text-slate-700 hover:bg-red-50 hover:text-red-600:bg-red-900/20:text-red-400 transition-colors duration-200"
+              aria-label="Logout"
+              title={iconsOnly ? 'Logout' : undefined}
+              className={cn(
+                "w-full text-slate-700 hover:bg-red-50 hover:text-red-600:bg-red-900/20:text-red-400 transition-colors duration-200",
+                iconsOnly ? "justify-center px-0" : "justify-start"
+              )}
               onClick={handleLogout}
             >
-              <LogOut className="w-5 h-5 mr-3" />
-              <span>Logout</span>
+              <LogOut className={cn("w-5 h-5 shrink-0", !iconsOnly && "mr-3")} />
+              {!iconsOnly && <span className="whitespace-nowrap">Logout</span>}
             </Button>
           </div>
         </div>

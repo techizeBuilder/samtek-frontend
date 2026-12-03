@@ -831,7 +831,37 @@ const DealVerifications = () => {
 
                             {/* Real warranty from Item master — so service team can compare
                                 against what the salesman promised */}
-                            {cfg.key === 'warranty' && (
+                            {/* Feature 43 (2 Dec 2026): the warranty the deal kept at Deal Won (the product's, set by the
+                                Company Admin) and what Sales promised; "Different" when they differ. Orders won before
+                                this change have no snapshot and show the item master as before. */}
+                            {cfg.key === 'warranty' && verifyModal.order?.warranty && (() => {
+                              const w = verifyModal.order.warranty;
+                              const typeLabel = (t) => (t === 'Parts Only' ? 'Parts only' : t === 'Labor Only' ? 'Labour only' : 'Comprehensive');
+                              const label = (m) => (m === 0 ? 'No warranty' : `${m} month${m === 1 ? '' : 's'}`);
+                              return (
+                                <div className={cn("text-xs mt-1.5 rounded p-1.5 border space-y-0.5", w.promised ? "bg-red-50/70 border-red-200" : "bg-blue-50/70 border-blue-100")}>
+                                  {w.productCode ? (
+                                    <div>
+                                      <span className="font-semibold text-blue-800">Company warranty ({w.productName}):</span>{' '}
+                                      <strong className="text-blue-700">{label(w.months)} · {typeLabel(w.type)}</strong>
+                                      {w.terms ? <span className="text-gray-600"> ({w.terms})</span> : null}
+                                      {!w.confirmed && <span className="text-gray-400"> (default, not set by the Company Admin)</span>}
+                                    </div>
+                                  ) : (
+                                    <div className="text-gray-600">No single product on this deal (e.g. a plant): each machine gets its own product warranty.</div>
+                                  )}
+                                  {w.promised && (
+                                    <div>
+                                      <Badge className="bg-red-100 text-red-700 border-red-200 text-[10px] h-5 px-1.5 font-bold mr-1">Different</Badge>
+                                      Sales promised <strong className="text-red-700">{label(w.promised.months)}</strong>
+                                      {w.promised.reason ? <span className="text-gray-700">: "{w.promised.reason}"</span> : null}
+                                      <span className="block text-gray-500 mt-0.5">Verifying this point accepts the promise: the machine's warranty will run for {label(w.promised.months).toLowerCase()} from delivery.</span>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                            {cfg.key === 'warranty' && !verifyModal.order?.warranty && (
                               <div className="text-xs mt-1.5 bg-blue-50/70 border border-blue-100 rounded p-1.5">
                                 <span className="font-semibold text-blue-800">Real Warranty (Item Master):</span>
                                 {(verifyModal.order.products || []).length === 0 ? (

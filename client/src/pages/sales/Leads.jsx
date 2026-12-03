@@ -882,6 +882,9 @@ const Leads = () => {
   const [isWonChecklistModalOpen, setIsWonChecklistModalOpen] = useState(false);
   const [wonChecklistLead, setWonChecklistLead] = useState(null);
   const [salesChecklist, setSalesChecklist] = useState({});
+  // Feature 43 (2 Dec 2026): the warranty of the product this lead names (set by the Company Admin on Pricing Value).
+  // { loading } | { product: {code,name} | null, warranty: {months,type,terms,confirmed} | null }
+  const [dealWarranty, setDealWarranty] = useState(null);
 
   const handleOpenWonChecklistModal = (lead) => {
     setWonChecklistLead(lead);
@@ -897,6 +900,16 @@ const Leads = () => {
     });
     setSalesChecklist(initial);
     setIsWonChecklistModalOpen(true);
+    // Feature 43: pre-fill the warranty point with the product's warranty.
+    setDealWarranty({ loading: true });
+    apiRequest('GET', `/api/leads/${lead._id}/product-warranty`)
+      .then((r) => {
+        setDealWarranty({ product: r.product, warranty: r.warranty });
+        if (r.warranty) {
+          setSalesChecklist((p) => (p.warranty ? { ...p, warranty: { ...p.warranty, months: r.warranty.months } } : p));
+        }
+      })
+      .catch(() => setDealWarranty({ product: null, warranty: null }));
   };
 
   const handleWonChecklistSubmit = () => {
@@ -911,6 +924,14 @@ const Leads = () => {
         description: `Please confirm all checklist points before marking the deal as Won: ${missing.map(c => c.label).join(', ')}`,
         variant: "destructive"
       });
+      return;
+    }
+    // Feature 43: a warranty different from the product's needs a reason (the server checks it too).
+    const wPoint = salesChecklist.warranty;
+    const productMonths = dealWarranty?.warranty?.months;
+    if (wPoint?.checked && productMonths != null && wPoint.months !== '' && wPoint.months != null
+      && Number(wPoint.months) !== productMonths && !String(wPoint.reason || '').trim()) {
+      toast({ title: "Reason needed", description: `The warranty you promised (${wPoint.months} months) differs from the product's (${productMonths} months). Write why.`, variant: "destructive" });
       return;
     }
     markAsWonMutation.mutate({
@@ -5098,7 +5119,42 @@ const assignableUsers = (usersData?.users || []).filter(
                       {!item.checked && <span className="text-[11px] font-bold text-red-500 ml-1.5">* Required</span>}
                     </Label>
                   </div>
-                  {cfg.valueType !== 'none' && item.checked && (
+                  {/* Feature 43 (2 Dec 2026): the warranty point is in months, pre-filled with the product's warranty
+                      (set by the Company Admin). A different promise needs a reason and is marked for the service team. */}
+                  {cfg.key === 'warranty' && item.checked && (() => {
+                    const dw = dealWarranty || {};
+                    const pw = dw.warranty;
+                    const typeLabel = (t) => (t === 'Parts Only' ? 'Parts only' : t === 'Labor Only' ? 'Labour only' : 'Comprehensive');
+                    const months = item.months ?? (pw ? pw.months : '');
+                    const differs = pw && months !== '' && months != null && Number(months) !== pw.months;
+                    return (
+                      <div className="pl-7 space-y-2">
+                        {dw.loading ? (
+                          <p className="text-xs text-gray-400">Loading the product's warranty…</p>
+                        ) : pw ? (
+                          <p className="text-xs text-gray-600">
+                            This product's warranty: <strong>{pw.months === 0 ? 'No warranty' : `${pw.months} months · ${typeLabel(pw.type)}`}</strong>
+                            {pw.terms ? ` (${pw.terms})` : ''}{!pw.confirmed && <span className="text-gray-400"> (default, not set by the Company Admin)</span>}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-gray-600">This deal names no single product (e.g. a plant): each machine keeps its own product warranty. Type months only if you promised something else.</p>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <Input type="number" min={0} max={120} value={months} className="h-9 w-28 border-gray-300"
+                            onChange={(e) => setItem({ months: e.target.value === '' ? '' : Math.max(0, Math.round(Number(e.target.value))) })} />
+                          <span className="text-sm text-gray-600">months promised</span>
+                        </div>
+                        {(differs || (!pw && months !== '' && months != null)) && (
+                          <div className="space-y-1">
+                            {differs && <p className="text-xs font-medium text-amber-700">Different from the company's warranty ({pw.months} months). The service team will see this.</p>}
+                            <Input value={item.reason || ''} onChange={(e) => setItem({ reason: e.target.value })} className="h-9 border-amber-300"
+                              placeholder={differs ? 'Why? (required)' : 'Why? (optional)'} />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                  {cfg.key !== 'warranty' && cfg.valueType !== 'none' && item.checked && (
                     <div className="pl-7 space-y-1">
                       {cfg.valueLabel && <span className="text-xs text-gray-500">{cfg.valueLabel}</span>}
                       <Input

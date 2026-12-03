@@ -41,6 +41,14 @@ const HistorySidebar = ({ history, onSelectMachine }: { history: any, onSelectMa
                   Warranty: {p.warrantyStatus}
                 </span>
               </div>
+              {/* Feature 43 (2 Dec 2026): what the warranty covers, so the engineer knows what's free */}
+              {p.warrantyMonths > 0 && (
+                <p className="text-[10px] text-gray-500 mt-1">
+                  {p.warrantyMonths} months · {p.warrantyType || 'Comprehensive'}
+                  {p.warrantyType === 'Parts only' && ': labour charged'}
+                  {p.warrantyType === 'Labour only' && ': parts charged'}
+                </p>
+              )}
               <div className="flex items-center gap-1.5 text-[10px] text-gray-500 mt-2">
                 <Box size={10} /> AMC: <span className="font-medium text-gray-700">{p.amcStatus}</span>
               </div>

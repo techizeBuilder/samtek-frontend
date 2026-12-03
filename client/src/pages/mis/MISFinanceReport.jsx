@@ -173,23 +173,8 @@ export default function MISFinanceReport() {
           </div>
         )}
 
-        {/* Invoice Type Split */}
-        {data?.invoiceTypeSplit?.length > 0 && (
-          <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
-            <h3 className="font-semibold text-gray-700 mb-4">Invoice Type (Pakka / Kachha)</h3>
-            <div className="space-y-3">
-              {data.invoiceTypeSplit.map((t, i) => (
-                <div key={i} className="flex items-center justify-between p-3 rounded-lg bg-gray-50">
-                  <div>
-                    <p className="font-medium text-gray-700">{t._id || 'Not Specified'}</p>
-                    <p className="text-xs text-gray-500">{t.count} invoices</p>
-                  </div>
-                  <p className="font-bold" style={{ color: COLORS[i % COLORS.length] }}>{fmt(t.amount)}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* Feature 42 (2 Dec 2026): the "Invoice Type (Pakka / Kachha)" split is removed: this report shows billed
+            (Pakka) bills only, and the Kachha amount carries the order forms' cash. */}
       </div>
     </div>
   );

@@ -187,7 +187,12 @@ export default function FabricationMaster() {
   };
   // Modal 2 Save — locks in the resolved category + item-level density, appends the row.
   const handleCalculatorSave = ({ categoryKey, dimensionRow, density, materialLabel }) => {
-    setForm(f => ({ ...f, category: categoryKey, density, material: materialLabel || f.material, dimensions: [...f.dimensions, dimensionRow] }));
+    // 3 Dec 2026 (client): picking the Sheet category ticks "Sheet Metal" by itself (still editable).
+    // Only when the category is first locked in, so a later manual untick isn't undone by "Add Another Dimension".
+    setForm(f => ({
+      ...f, category: categoryKey, density, material: materialLabel || f.material, dimensions: [...f.dimensions, dimensionRow],
+      isSheetMetal: !f.category && categoryKey === 'sheet_plate' ? true : f.isSheetMetal,
+    }));
     setCalculatorOpen(false);
   };
   const removeDimension = (idx) => setForm(f => ({ ...f, dimensions: f.dimensions.filter((_, i) => i !== idx) }));

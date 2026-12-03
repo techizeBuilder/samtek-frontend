@@ -404,7 +404,8 @@ export default function AccountsDashboard() {
                       {transaction.client || transaction.vendor}
                     </div>
                     <div className="flex justify-between text-sm">
-                      <span className="font-medium">{formatCurrency(transaction.amount)}</span>
+                      {/* Feature 42: the billed amount; "—" while the order isn't billed yet */}
+                      <span className="font-medium">{transaction.amount == null ? '—' : formatCurrency(transaction.amount)}</span>
                       <span className="text-gray-500">Due: {transaction.dueDate}</span>
                     </div>
                   </div>

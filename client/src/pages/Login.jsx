@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { Eye, EyeOff } from "lucide-react";
+import BrandLogo from "@/components/BrandLogo";
 
 export default function Login() {
   const [, navigate] = useLocation();
@@ -20,6 +21,19 @@ export default function Login() {
     username: "",
     password: "",
   });
+  // Feature 38 (1 Dec 2026): the Platform Branding logo and its shape, read before login. No logo, or the
+  // read fails → today's Samtek banner (BrandLogo's fallback). `ready` holds the logo space until then.
+  const [branding, setBranding] = useState(null);
+  const [brandingReady, setBrandingReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch(`${import.meta.env.VITE_API_URL || "/api"}/branding`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (live) setBranding(d?.branding || null); })
+      .catch(() => {})
+      .finally(() => { if (live) setBrandingReady(true); });
+    return () => { live = false; };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -81,13 +95,9 @@ export default function Login() {
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <div className="mx-auto h-12 mb-2 flex items-center justify-center">
-            <img 
-              src="/logo Semtek.webp" 
-              alt="Samtek Logo" 
-              className="h-full object-contain"
-            />
-          </div>
+          {brandingReady
+            ? <BrandLogo src={branding?.logo} shape={branding?.logoShape} className="mb-2" />
+            : <div className="mx-auto mb-2 h-[112px]" />}
           <CardTitle className="text-2xl font-bold">
             Welcome to Samtek ERP
           </CardTitle>

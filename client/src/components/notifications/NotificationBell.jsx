@@ -253,8 +253,8 @@ export const getNavigationUrl = (notification, userRole = '') => {
     if (data.approved && data.userId) return `/hrms/SuperAdmin/employees/profile/${data.userId}`;
     return '/hrms/SuperAdmin/employees';
   }
-  // The Company Admin can't open HR's pages: their own Employee Management instead.
-  if (type === 'hrms') return userRole === 'Company Admin' ? '/hrms/CompanyAdmin/employees' : `/hrms/SuperAdmin/employees`;
+  // The Company Admin can't open HR's pages: their people page, Roles & Permissions (feature 39).
+  if (type === 'hrms') return userRole === 'Company Admin' ? '/hrms/CompanyAdmin/user-management' : `/hrms/SuperAdmin/employees`;
   if (data?.customerId) return `/customers`;
   if (data?.itemId) return `/store/inventory`;
   return '/notifications';
@@ -282,12 +282,15 @@ export const NotificationBell = () => {
   return (
     <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="relative text-slate-500 hover:text-slate-700">
-          <Bell className="h-5 w-5" />
+        {/* Feature 41 (2 Dec 2026, the client): a bigger bell (24 px, was 20) and count (22 px, 13 px bold, was
+            20 px / 12 px), a pill that widens for "12" / "99+", with a white ring to stand off the bell. Sits off the
+            bell's top-right corner (-top-2 -right-3), so the bell stays fully visible (browser test, 2 Dec). */}
+        <Button variant="ghost" size="sm" className="relative h-10 w-10 p-0 text-slate-600 hover:text-slate-800" aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
+          <Bell className="h-6 w-6" />
           {unreadCount > 0 && (
             <Badge
               variant="destructive"
-              className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs"
+              className="absolute -top-2 -right-3 h-[22px] min-w-[22px] px-1.5 py-0 rounded-full flex items-center justify-center text-[13px] font-bold leading-none ring-2 ring-white"
             >
               {unreadCount > 99 ? '99+' : unreadCount}
             </Badge>

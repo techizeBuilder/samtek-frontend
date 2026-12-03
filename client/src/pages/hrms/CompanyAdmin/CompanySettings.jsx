@@ -4,12 +4,15 @@
 // with the same ids and keys). docs/client-features-2026-11/28-settings-split-logic.md
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ClipboardList, Upload, Shield, Settings, Plus, Pencil, Trash2, Save, Lock } from 'lucide-react';
+import { ClipboardList, Upload, Shield, Settings, Plus, Pencil, Trash2, Save, Lock, Mail, Plug } from 'lucide-react';
 import { adminSettingsApi } from '@/api/adminSettingsApi';
 import { CrudSection } from '@/components/settings/CrudSection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/useAuth';
+import EmailSettings from '@/components/settings/EmailSettings'; // feature 37
+import IntegrationsSettings from '@/components/settings/IntegrationsSettings'; // feature 37
 import { CUSTOM_BASE_ROLES, PERMISSION_ACTIONS, isHeadBaseRole, modulesForRole } from '@/lib/roleModulesConfig';
 
 const TABS = [
@@ -17,11 +20,20 @@ const TABS = [
   ['documents', 'Employee documents', Upload],
   ['roles', 'Custom roles', Shield],
 ];
+// Feature 37 (1 Dec 2026): the company's own mailboxes and integrations, moved from Super Admin → Settings.
+// They hold passwords and keys, so only the Company Admin sees them (the server refuses everyone else).
+const ADMIN_TABS = [
+  ['email', 'Email', Mail],
+  ['integrations', 'Integrations', Plug],
+];
 // A new document type's key (saved on each uploaded document, so it never changes afterwards).
 const slugifyDocKey = (label) => (label || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || `DOC_${Date.now()}`;
 
 export default function CompanySettings() {
   const [tab, setTab] = useState('checklist');
+  const { user } = useAuth();
+  const isCompanyAdmin = user?.role === 'Company Admin';
+  const tabs = isCompanyAdmin ? [...TABS, ...ADMIN_TABS] : TABS;
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data, isLoading } = useQuery({ queryKey: ['admin-settings'], queryFn: () => adminSettingsApi.getAll() });
@@ -41,10 +53,10 @@ export default function CompanySettings() {
     <div className="min-h-screen space-y-4 bg-slate-50 p-4 md:p-6">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Settings className="h-6 w-6 text-blue-600" /> Company Settings</h1>
-        <p className="mt-0.5 text-sm text-slate-500">Your company's own lists. Changes here affect only your company.</p>
+        <p className="mt-0.5 text-sm text-slate-500">Your company's own settings. Changes here affect only your company.</p>
       </div>
       <div className="flex flex-wrap gap-1">
-        {TABS.map(([k, label, Icon]) => (
+        {tabs.map(([k, label, Icon]) => (
           <button key={k} type="button" onClick={() => setTab(k)}
             className={`flex items-center gap-1.5 rounded-lg border px-4 py-1.5 text-sm font-semibold ${tab === k ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600'}`}>
             <Icon className="h-4 w-4" /> {label}
@@ -76,6 +88,8 @@ export default function CompanySettings() {
               onDelete={(id) => delDoc.mutate(id)} />
           </>
         )}
+        {isCompanyAdmin && tab === 'email' && <EmailSettings />}
+        {isCompanyAdmin && tab === 'integrations' && <IntegrationsSettings />}
         {!isLoading && tab === 'roles' && <Roles roles={s.roles || []} onChanged={() => qc.invalidateQueries({ queryKey: ['admin-settings'] })} toast={toast} />}
       </div>
     </div>

@@ -11,7 +11,7 @@ const ACCEPTED_TYPES = '.pdf,.jpg,.jpeg,.png,.webp,.xls,.xlsx,.doc,.docx';
 const MAX_FILES = 5;
 
 // Send Email modal reused across Leads / Accounts / Complaints — always sends
-// through the department mailbox the Super Admin configured in Admin Settings > SMTP Settings.
+// through the department mailbox of the sender's company (Company Admin → Company Settings → Email, feature 37).
 export default function SendEmailModal({
   open,
   onOpenChange,

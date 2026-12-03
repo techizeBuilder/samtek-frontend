@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearch } from 'wouter';
 import SerialPicker, { emptyPick } from '@/components/serials/SerialPicker';
+import { processTypeLabel } from '@/utils/processTypeLabel';
 import { useConfirmWarnings } from '@/components/serials/useConfirmWarnings';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useProduction, useProductionOrdersList, computeOrderProgress, PROCESS_TYPE_MAP, stepsForOrderKind } from '@/contexts/ProductionContext';
@@ -1430,7 +1431,7 @@ export default function ProcessExecution() {
                                       )}
                                     </td>
                                     <td className="px-3 py-2 text-slate-600 max-w-[130px]">
-                                      <span className="block line-clamp-2" title={m.processType || ''}>{m.processType || '—'}</span>
+                                      <span className="block line-clamp-2" title={processTypeLabel(m.processType) || ''}>{processTypeLabel(m.processType) || '—'}</span>
                                     </td>
                                     <td className="px-3 py-2 text-slate-600 max-w-[130px]">
                                       <span className="block line-clamp-2" title={m.subProcessType || ''}>{m.subProcessType || '—'}</span>

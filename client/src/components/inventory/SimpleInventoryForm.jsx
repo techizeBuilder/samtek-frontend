@@ -22,6 +22,7 @@ import { config } from '@/config/environment';
 import { dimensionSignature } from '@/lib/fabricationDims';
 import FabricationItemPicker from './FabricationItemPicker';
 import { AMOUNT_UNIT_TYPES } from './UnitAmountField';
+import { FABRICATION_PROCESS_TYPE, FABRICATION_PROCESS_LABEL, processTypeLabel, isFabricationWord } from '@/utils/processTypeLabel';
 
 // Serial number work step 2 (2026-10-31): items counted in pieces must say how
 // they're used in production — the same unit list as the server's
@@ -40,7 +41,8 @@ const DIMENSION_FIELDS = [
 // The one Item Process Type value with special behavior — opens the
 // Fabrication Master picker and switches field 15 (Size/Dimension) to show
 // the picked item's dimension variants instead of the fixed 6-field grid.
-const FABRICATION_PROCESS_TYPE = 'Fabrication Item';
+// Saved as "Fabrication Item", shown as "Fabrication Process" (3 Dec 2026): FABRICATION_PROCESS_TYPE
+// and its label come from utils/processTypeLabel.js (imported above).
 
 export default function SimpleInventoryForm({
   isOpen, onClose, item = null, categories = [], unitTypes = [], onSubmit, isLoading = false, onOpenCategoryManagement, onOpenUnitTypeManagement
@@ -651,11 +653,11 @@ export default function SimpleInventoryForm({
                 <Label className="text-sm font-medium text-gray-700">2. Item Process Type</Label>
                 <div className="flex gap-2 mt-1">
                   <Select value={formData.itemProcessType} onValueChange={handleItemProcessTypeChange}>
-                    <SelectTrigger className="flex-1"><SelectValue placeholder="e.g. Fabrication Item">{formData.itemProcessType}</SelectValue></SelectTrigger>
+                    <SelectTrigger className="flex-1"><SelectValue placeholder={`e.g. ${FABRICATION_PROCESS_LABEL}`}>{processTypeLabel(formData.itemProcessType)}</SelectValue></SelectTrigger>
                     <SelectContent>
-                      {/* Fabrication Item is a fixed sentinel, not a master option — not deletable */}
-                      <SelectItem key={FABRICATION_PROCESS_TYPE} value={FABRICATION_PROCESS_TYPE}>{FABRICATION_PROCESS_TYPE}</SelectItem>
-                      {(invMasterOptions.ItemProcessType || []).filter(o => o.value !== FABRICATION_PROCESS_TYPE).map(o => (
+                      {/* Fabrication Item is a fixed sentinel, not a master option — not deletable. Shown as "Fabrication Process". */}
+                      <SelectItem key={FABRICATION_PROCESS_TYPE} value={FABRICATION_PROCESS_TYPE}>{FABRICATION_PROCESS_LABEL}</SelectItem>
+                      {(invMasterOptions.ItemProcessType || []).filter(o => !isFabricationWord(o.value)).map(o => (
                         <SelectItem key={o.value} value={o.value}>{optionRow(o.value, () => deleteOption('inventory', o, 'itemProcessType'))}</SelectItem>
                       ))}
                     </SelectContent>
@@ -711,49 +713,14 @@ export default function SimpleInventoryForm({
             </div>
           </div>
 
-          {/* ── 6-8: Classification ───────────────────────────────────────── */}
+          {/* ── 7-8: Classification ───────────────────────────────────────── */}
+          {/* "Item Category" (itemCategories, the multi-select chips) was removed from the form on
+              3 Dec 2026 at the client's request: Item Type already covers it. The saved field stays;
+              an item that already has categories keeps them (formData still loads and saves them). */}
           <div className="p-4 border border-gray-200 rounded-lg">
-            <div className="mb-4">
-              <div className="flex items-center justify-between mb-2">
-                <Label className="text-sm font-medium text-gray-700">7. Item Category</Label>
-                <Button type="button" variant="outline" size="sm" onClick={() => setNewOptionModal({ open: true, scope: 'inventory', field: 'ItemCategory', value: '' })} className="h-7 px-2 text-xs border-blue-300 text-blue-700 hover:bg-blue-50">
-                  <Plus className="h-3 w-3 mr-1" /> Add New
-                </Button>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {(invMasterOptions.ItemCategory || []).length === 0 ? (
-                  <p className="text-xs text-gray-400 italic">No item categories yet — click "Add New" to create one.</p>
-                ) : invMasterOptions.ItemCategory.map(o => {
-                  const selected = formData.itemCategories.includes(o.value);
-                  return (
-                    <span
-                      key={o.value}
-                      className={`inline-flex items-center gap-1 pl-3 pr-1.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${selected ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300'}`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleInputChange('itemCategories', selected
-                          ? formData.itemCategories.filter(c => c !== o.value)
-                          : [...formData.itemCategories, o.value])}
-                      >
-                        {o.value}
-                      </button>
-                      <button
-                        type="button"
-                        title={`Delete "${o.value}"`}
-                        onClick={() => deleteOption('inventory', o, 'itemCategories')}
-                        className={`flex-shrink-0 p-0.5 rounded transition-colors ${selected ? 'text-blue-100 hover:text-white' : 'text-slate-300 hover:text-red-600'}`}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <Label className="text-sm font-medium text-gray-700">8. Source Type</Label>
+                <Label className="text-sm font-medium text-gray-700">7. Source Type</Label>
                 <div className="flex gap-2 mt-1">
                   <Select value={formData.sourceType} onValueChange={(v) => handleInputChange('sourceType', v)}>
                     <SelectTrigger className="flex-1"><SelectValue placeholder="Select">{formData.sourceType}</SelectValue></SelectTrigger>
@@ -763,7 +730,7 @@ export default function SimpleInventoryForm({
                 </div>
               </div>
               <div>
-                <Label className="text-sm font-medium text-gray-700">9. Item Source Type</Label>
+                <Label className="text-sm font-medium text-gray-700">8. Item Source Type</Label>
                 <div className="flex gap-2 mt-1">
                   <Select value={formData.itemSourceType} onValueChange={(v) => handleInputChange('itemSourceType', v)}>
                     <SelectTrigger className="flex-1"><SelectValue placeholder="Select">{formData.itemSourceType}</SelectValue></SelectTrigger>
@@ -779,7 +746,7 @@ export default function SimpleInventoryForm({
           <div className="border border-gray-200 rounded-lg p-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <Label className="text-sm font-medium text-gray-700">10. Metrology</Label>
+                <Label className="text-sm font-medium text-gray-700">9. Metallurgy</Label>
                 <div className="flex gap-2 mt-1">
                   <Select value={formData.metrology} onValueChange={(v) => handleInputChange('metrology', v)}>
                     <SelectTrigger className="flex-1"><SelectValue placeholder="Select">{formData.metrology}</SelectValue></SelectTrigger>
@@ -789,7 +756,7 @@ export default function SimpleInventoryForm({
                 </div>
               </div>
               <div>
-                <Label className="text-sm font-medium text-gray-700">11. Material Grade</Label>
+                <Label className="text-sm font-medium text-gray-700">10. Material Grade</Label>
                 {/* Auto-fetched from the picked Fabrication Master item's own
                     Material (e.g. "SS 304") and locked. Metrology stays
                     independently editable — a material label like this isn't
@@ -834,7 +801,7 @@ export default function SimpleInventoryForm({
                       what quantity this kg rate is defined against — BOM
                       Total Weight converts the line's own amount (in Used
                       Unit) into that scale before multiplying. */}
-                  <Label className="text-sm font-medium text-gray-700">12. Unit Weight (kg)</Label>
+                  <Label className="text-sm font-medium text-gray-700">11. Unit Weight (kg)</Label>
                   <Input type="number" min="0" value={formData.unitWeightValue} onChange={(e) => handleInputChange('unitWeightValue', e.target.value)} placeholder="0" className="mt-1 bg-white" />
                 </div>
                 {AMOUNT_UNIT_TYPES.includes(formData.unitType) && (
@@ -855,7 +822,7 @@ export default function SimpleInventoryForm({
 
           {/* ── 12: Purchase Unit (incl. the Purchasable/Internal Manufacturing choice) ── */}
           <div className="border border-gray-200 rounded-lg p-4">
-            <h3 className="text-lg font-medium text-gray-900 mb-4">13. Purchase Unit</h3>
+            <h3 className="text-lg font-medium text-gray-900 mb-4">12. Purchase Unit</h3>
             <RadioGroup
               value={formData.purchase ? 'purchase' : formData.internalManufacturing ? 'internalManufacturing' : ''}
               onValueChange={(v) => {
@@ -910,7 +877,7 @@ export default function SimpleInventoryForm({
           {/* ── 13: Used Unit (Inventory's storage/entry unit — was labelled
               "Unit Type"/"Unit") ─────────────────────────────────────────── */}
           <div className="border border-gray-200 rounded-lg p-4">
-            <h3 className="text-lg font-medium text-gray-900 mb-4">14. Used Unit</h3>
+            <h3 className="text-lg font-medium text-gray-900 mb-4">13. Used Unit</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <Label className="text-sm font-medium text-gray-700">Used Unit Type *</Label>
@@ -977,7 +944,7 @@ export default function SimpleInventoryForm({
               always mirrors Used Unit (enforced server-side too — see
               sanitizeItemData). ── */}
           <div className="border border-gray-200 rounded-lg p-4">
-            <h3 className="text-lg font-medium text-gray-900 mb-4">15. Receive Unit</h3>
+            <h3 className="text-lg font-medium text-gray-900 mb-4">14. Receive Unit</h3>
             {formData.itemProcessType === FABRICATION_PROCESS_TYPE ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -1022,7 +989,7 @@ export default function SimpleInventoryForm({
 
           {/* ── 16: Size / Dimension ─────────────────────────────────────────── */}
           <div className="border border-gray-200 rounded-lg p-4">
-            <Label className="text-sm font-medium text-gray-700 mb-2 block">16. Size / Dimension</Label>
+            <Label className="text-sm font-medium text-gray-700 mb-2 block">15. Size / Dimension</Label>
             {formData.dimensionVariants.length > 0 ? (
               <div>
                 <p className="text-xs text-gray-500 mb-2">
@@ -1097,7 +1064,7 @@ export default function SimpleInventoryForm({
           {formData.purchase && (
             <div className="border border-gray-200 rounded-lg p-4">
               <Label className="text-sm font-medium text-gray-700 mb-2 block">
-                17. Material Flow *
+                16. Material Flow *
                 {formData.fabricationRef && <span className="text-xs font-normal text-gray-400 ml-1">(applies to every size of this item)</span>}
               </Label>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1140,7 +1107,7 @@ export default function SimpleInventoryForm({
           <div className="border border-gray-200 rounded-lg p-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <Label className="text-sm font-medium text-gray-700">18. Item Status</Label>
+                <Label className="text-sm font-medium text-gray-700">17. Item Status</Label>
                 <Select value={formData.isDiscontinued ? 'Discontinue' : 'Continue'} onValueChange={(v) => handleInputChange('isDiscontinued', v === 'Discontinue')}>
                   <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -1151,14 +1118,14 @@ export default function SimpleInventoryForm({
               </div>
             </div>
             <div className="mt-4">
-              <Label className="text-sm font-medium text-gray-700">19. Description</Label>
+              <Label className="text-sm font-medium text-gray-700">18. Description</Label>
               <Textarea value={formData.description} onChange={(e) => handleInputChange('description', e.target.value)} placeholder="Enter item description" rows={2} className="mt-1 bg-white" />
             </div>
           </div>
 
           {/* ── 20: Image Upload ─────────────────────────────────────────── */}
           <div className="border border-gray-200 rounded-lg p-4">
-            <h3 className="text-lg font-medium text-gray-900 mb-4">20. Image Upload</h3>
+            <h3 className="text-lg font-medium text-gray-900 mb-4">19. Image Upload</h3>
             <div>
               <Label className="text-sm font-medium text-gray-700 flex items-center gap-1.5 mb-2">
                 <ImageIcon className="h-4 w-4 text-gray-500" /> Product Image
@@ -1195,7 +1162,7 @@ export default function SimpleInventoryForm({
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>
-            Add New {({ ItemCategory: 'Item Category', SourceType: 'Source Type', ItemSourceType: 'Item Source Type', ItemType: 'Item Type', ItemProcessType: 'Item Process Type', JobWorkType: 'Job Work Type', Metrology: 'Metrology', MaterialGrade: 'Material Grade' })[newOptionModal.field] || newOptionModal.field}
+            Add New {({ ItemCategory: 'Item Category', SourceType: 'Source Type', ItemSourceType: 'Item Source Type', ItemType: 'Item Type', ItemProcessType: 'Item Process Type', JobWorkType: 'Job Work Type', Metrology: 'Metallurgy', MaterialGrade: 'Material Grade' })[newOptionModal.field] || newOptionModal.field}
           </DialogTitle>
         </DialogHeader>
         <div className="py-2">

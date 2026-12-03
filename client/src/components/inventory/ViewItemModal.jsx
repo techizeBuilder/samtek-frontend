@@ -1,4 +1,5 @@
 // ViewItemModal component
+import { processTypeLabel } from '@/utils/processTypeLabel';
 import {
   Dialog,
   DialogContent,
@@ -112,7 +113,7 @@ export default function ViewItemModal({ isOpen, onClose, item }) {
             <CardContent className="space-y-1">
               <InfoRow icon={Tag} label="Item Type" value={item.itemType} />
               {item.jobWorkType && <InfoRow icon={Tag} label="Job Work Type" value={item.jobWorkType} />}
-              <InfoRow icon={Tag} label="Item Process Type" value={item.itemProcessType} />
+              <InfoRow icon={Tag} label="Item Process Type" value={processTypeLabel(item.itemProcessType)} />
               <InfoRow icon={Tag} label="Source Type" value={item.sourceType} />
               <InfoRow icon={Tag} label="Item Source Type" value={item.itemSourceType} />
               {Array.isArray(item.itemCategories) && item.itemCategories.length > 0 && (
@@ -152,7 +153,7 @@ export default function ViewItemModal({ isOpen, onClose, item }) {
               <CardContent className="space-y-1">
                 <InfoRow icon={Tag} label="Brand" value={item.brand} />
                 <InfoRow icon={Tag} label="Model Number" value={item.modelNumber} />
-                <InfoRow icon={Tag} label="Metrology" value={item.metrology} />
+                <InfoRow icon={Tag} label="Metallurgy" value={item.metrology} />
                 <InfoRow icon={Tag} label="Material Grade" value={item.materialGrade} />
                 {item.fabricationRef && <InfoRow icon={Tag} label="Material Type" value={item.isSheetMetal ? 'Sheet Metal' : 'Non Sheet Metal'} />}
                 <InfoRow icon={Tag} label="Size" value={item.size} />

@@ -185,6 +185,15 @@ export default function CustomerHistoryDashboard() {
                                                             {isWarrantyActive ? <CheckCircle2 size={14} /> : <XCircle size={14} />} {machine.warrantyStatus}
                                                         </span>
                                                     </div>
+                                                    {/* Feature 43 (2 Dec 2026): what the warranty is (agreed at Deal Won, or the product's) */}
+                                                    {machine.warrantyMonths != null && machine.warrantyMonths > 0 && (
+                                                        <p className="-mt-2 text-[11px] text-gray-500">
+                                                            {machine.warrantyMonths} months · {machine.warrantyType || 'Comprehensive'}
+                                                            {machine.warrantyType === 'Parts only' && ': labour charged'}
+                                                            {machine.warrantyType === 'Labour only' && ': parts charged'}
+                                                            {machine.warrantyTerms ? ` · ${machine.warrantyTerms}` : ''}
+                                                        </p>
+                                                    )}
 
                                                     <div className="flex justify-between items-center pb-3 border-b border-gray-50">
                                                         <span className="text-xs text-gray-500 uppercase font-bold">AMC Status</span>
@@ -267,6 +276,18 @@ export default function CustomerHistoryDashboard() {
                                     {history.vendorParts.map((o: any) => (
                                         <div key={o.orderCode}>
                                             <p className="text-xs font-bold text-gray-500 uppercase mb-2">Order {o.orderCode}</p>
+                                            {/* Feature 43, decision J: the customer's cover comes only from our product warranty.
+                                                A part still under its vendor's warranty is claimed from the vendor, not free for the customer. */}
+                                            {o.customerCover && (
+                                                <p className={`mb-2 rounded-lg px-3 py-2 text-xs ${o.customerCover.cover === 'covered' ? 'bg-green-50 text-green-800' : o.customerCover.cover === 'mixed' || o.customerCover.cover === 'unknown' ? 'bg-gray-50 text-gray-600' : 'bg-amber-50 text-amber-900'}`}>
+                                                    {o.customerCover.cover === 'covered' && <>Customer warranty: <b>covered until {shortDate(o.customerCover.until)}</b>.</>}
+                                                    {o.customerCover.cover === 'expired' && <>Customer warranty: <b>expired {shortDate(o.customerCover.until)}</b>: service is chargeable to the customer.</>}
+                                                    {o.customerCover.cover === 'none' && <>Customer warranty: <b>none</b> (this product has no warranty): service is chargeable to the customer.</>}
+                                                    {o.customerCover.cover === 'mixed' && <>Customer warranty differs between the machines on this order: check the machine's own card above.</>}
+                                                    {o.customerCover.cover === 'unknown' && <>Customer warranty: not started yet (the machine hasn't been confirmed delivered).</>}
+                                                    {(o.customerCover.cover === 'expired' || o.customerCover.cover === 'none') && <> A part below still under its vendor's warranty is <b>claimed from the vendor</b>; the customer is not covered for it.</>}
+                                                </p>
+                                            )}
                                             <div className="border border-gray-100 rounded-xl divide-y divide-gray-100">
                                                 {o.parts.map((p: any) => (
                                                     <div key={p._id} className="flex items-center justify-between gap-3 px-3 py-2">

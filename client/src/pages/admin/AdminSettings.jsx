@@ -21,6 +21,8 @@ import { apiRequest } from '@/lib/queryClient';
 
 // The list editor lives in components/settings/CrudSection.jsx (feature 28: shared with Company Settings).
 import { CrudSection } from '@/components/settings/CrudSection';
+import BrandLogo, { brandLogoUrl, suggestShape } from '@/components/BrandLogo'; // feature 38
+import PlatformBackup from '@/components/settings/PlatformBackup'; // feature 40
 
 const selectClass = 'h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300';
 
@@ -123,20 +125,9 @@ export default function AdminSettings() {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'Super Admin';
 
-  const [category, setCategory] = useState('company');   // 'company' | 'general' | 'api'
-  const [generalSection, setGeneralSection] = useState('smtp'); // 'smtp' | 'quotation' | 'dispatch' | 'hrms' | 'other'
+  const [category, setCategory] = useState('company');   // 'company' | 'backup'
 
-  // SMTP form
-  const [smtpForm, setSmtpForm] = useState({ department: 'SALES', provider: 'Gmail', mailServer: 'smtp.gmail.com', port: 587, email: '', password: '' });
-  const [showSmtpPass, setShowSmtpPass] = useState(false);
-  const SMTP_DEPARTMENTS = [
-    { value: 'SALES', label: 'Sales — quotations, meeting invites' },
-    { value: 'ACCOUNTS', label: 'Accounts — payment reminders' },
-    { value: 'PURCHASE', label: 'Purchase — PO, RFQ, vendor exchange' },
-    { value: 'HR', label: 'HR — training, task notifications' },
-    { value: 'INFO', label: 'Info — service/complaint tickets' },
-    { value: 'CASH_ACCESS', label: 'Cash Access — OTP approval' },
-  ];
+  // Feature 37 (1 Dec 2026): SMTP and API moved to each company's Company Admin (Company Settings).
 
   // Fetch all admin settings — these sections are still per-company, so skip
   // the call for a Super Admin with no companyId (e.g. viewing just SMTP).
@@ -152,17 +143,6 @@ export default function AdminSettings() {
 
   const inv = () => qc.invalidateQueries({ queryKey: ['admin-settings'] });
   const m = (fn, msg) => ({ mutationFn: fn, onSuccess: () => { inv(); toast({ title: msg }); }, onError: e => toast({ title: 'Error', description: e.message, variant: 'destructive' }) });
-
-  // SMTP — platform-wide, shared by every company, Super Admin only
-  const { data: smtpData } = useQuery({
-    queryKey: ['global-smtp'],
-    queryFn: () => adminSettingsApi.getGlobalSmtp(),
-    enabled: isSuperAdmin,
-  });
-  const smtpList = (smtpData?.smtp || []).filter(Boolean); // a blank entry never breaks the page (26 Nov 2026)
-  const invSmtp = () => qc.invalidateQueries({ queryKey: ['global-smtp'] });
-  const addSmtpM    = useMutation({ mutationFn: b => adminSettingsApi.addSmtp(b), onSuccess: () => { invSmtp(); toast({ title: 'SMTP added' }); setSmtpForm({ department: 'SALES', provider: 'Gmail', mailServer: 'smtp.gmail.com', port: 587, email: '', password: '' }); }, onError: e => toast({ title: 'Error', description: e.message, variant: 'destructive' }) });
-  const delSmtpM    = useMutation({ mutationFn: id => adminSettingsApi.deleteSmtp(id), onSuccess: () => { invSmtp(); toast({ title: 'SMTP deleted' }); }, onError: e => toast({ title: 'Error', description: e.message, variant: 'destructive' }) });
 
   // Dispatch Checklist
   const addChecklistM = useMutation(m(b => adminSettingsApi.addDispatchChecklistItem(b), 'Checklist item added'));
@@ -185,83 +165,6 @@ export default function AdminSettings() {
   // uploaded UserDocument, so it must not change when the label is edited later.
   const slugifyDocKey = (label) => (label || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || `DOC_${Date.now()}`;
 
-  // ─── API settings ─────────────────────────────────────────────────────────
-  const API_BASE_URL = import.meta.env.VITE_API_URL;
-  const apiFetch = (url, opts = {}) => {
-    const token = localStorage.getItem('token');
-    return fetch(`${API_BASE_URL}${url}`, { ...opts, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...opts.headers } })
-      .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.message || 'Failed'); return d; });
-  };
-  const [activeApiTab, setActiveApiTab] = useState('acefone');
-  const [showApiKey, setShowApiKey] = useState(false);
-  const [visibleKeys, setVisibleKeys] = useState({});
-  const [ivrForm, setIvrForm]         = useState({ enabled: false, apiKey: '', callerID: '', assignedCompanyIds: [] });
-  const [indiamartForm, setIndiamartForm] = useState({ enabled: false, accounts: [], assignedCompanyIds: [] });
-  const [websiteForm, setWebsiteForm]     = useState({ enabled: false, apiKey: '', assignedCompanyIds: [] });
-  const [googleAdsForm, setGoogleAdsForm] = useState({ enabled: false, webhookKey: '', assignedCompanyIds: [] });
-  const [showGoogleAdsKey, setShowGoogleAdsKey] = useState(false);
-  const [facebookForm, setFacebookForm] = useState({ enabled: false, verifyToken: '', pageAccessToken: '', pageId: '', assignedCompanyIds: [] });
-  const [showFbVerifyToken, setShowFbVerifyToken] = useState(false);
-  const [showFbPageToken, setShowFbPageToken] = useState(false);
-  const [whatsappForm, setWhatsappForm] = useState({ enabled: false, phoneNumberId: '', accessToken: '' });
-  const [showWhatsappToken, setShowWhatsappToken] = useState(false);
-
-  const { data: apiData, refetch: apiRefetch } = useQuery({
-    queryKey: ['admin-api-settings'],
-    queryFn: () => apiFetch('/super-admin/api-settings'),
-    enabled: category === 'api',
-  });
-  // settings.<type>.assignedCompanyIds arrives populated (full Company docs) —
-  // the selector only works with plain id strings.
-  const toCompanyIds = (arr) => (arr || []).map(c => c?._id || c).filter(Boolean);
-
-  useEffect(() => {
-    if (!apiData?.settings) return;
-    const s = apiData.settings;
-    setIvrForm({ enabled: s.ivr?.enabled || false, apiKey: s.ivr?.apiKey || '', callerID: s.ivr?.callerID || '', assignedCompanyIds: toCompanyIds(s.ivr?.assignedCompanyIds) });
-    let accs = s.indiamart?.accounts || [];
-    if (accs.length === 0 && (s.indiamart?.sellerMobile || s.indiamart?.authKey))
-      accs = [{ apiName: 'Primary Account', sellerMobile: s.indiamart.sellerMobile || '', authKey: s.indiamart.authKey || '', lastSyncedAt: s.indiamart.lastSyncedAt }];
-    setIndiamartForm({ enabled: s.indiamart?.enabled || false, accounts: accs, assignedCompanyIds: toCompanyIds(s.indiamart?.assignedCompanyIds) });
-    setWebsiteForm({ enabled: s.website?.enabled || false, apiKey: s.website?.apiKey || '', assignedCompanyIds: toCompanyIds(s.website?.assignedCompanyIds) });
-    setGoogleAdsForm({ enabled: s.googleAds?.enabled || false, webhookKey: s.googleAds?.webhookKey || '', assignedCompanyIds: toCompanyIds(s.googleAds?.assignedCompanyIds) });
-    setFacebookForm({
-      enabled: s.facebook?.enabled || false,
-      verifyToken: s.facebook?.verifyToken || '',
-      pageAccessToken: s.facebook?.pageAccessToken || '',
-      pageId: s.facebook?.pageId || '',
-      assignedCompanyIds: toCompanyIds(s.facebook?.assignedCompanyIds),
-    });
-    setWhatsappForm({
-      enabled: s.whatsapp?.enabled || false,
-      phoneNumberId: s.whatsapp?.phoneNumberId || '',
-      accessToken: s.whatsapp?.accessToken || '',
-    });
-  }, [apiData]);
-
-  const saveApiM = useMutation({
-    mutationFn: d => apiFetch('/super-admin/api-settings', { method: 'POST', body: JSON.stringify(d) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-api-settings'] }); toast({ title: 'API Settings Saved' }); },
-    onError: e => toast({ title: 'Error', description: e.message, variant: 'destructive' }),
-  });
-  const cur = apiData?.settings || {};
-  const saveAcefone   = () => saveApiM.mutate({ ivr: { ...cur.ivr, enabled: ivrForm.enabled, apiKey: ivrForm.apiKey.trim(), callerID: ivrForm.callerID.trim(), assignedCompanyIds: ivrForm.assignedCompanyIds }, indiamart: cur.indiamart, website: cur.website, googleAds: cur.googleAds, facebook: cur.facebook, whatsapp: cur.whatsapp });
-  const saveIndiamart = () => {
-    const c = indiamartForm.accounts.map(a => ({ apiName: (a.apiName||'').trim(), sellerMobile: (a.sellerMobile||'').trim(), authKey: (a.authKey||'').trim(), lastSyncedAt: a.lastSyncedAt }));
-    saveApiM.mutate({ ivr: cur.ivr, indiamart: { ...cur.indiamart, enabled: indiamartForm.enabled, accounts: c, sellerMobile: c[0]?.sellerMobile||'', authKey: c[0]?.authKey||'', assignedCompanyIds: indiamartForm.assignedCompanyIds }, website: cur.website, googleAds: cur.googleAds, facebook: cur.facebook, whatsapp: cur.whatsapp });
-  };
-  const saveWebsite   = () => saveApiM.mutate({ ivr: cur.ivr, indiamart: cur.indiamart, website: { ...cur.website, enabled: websiteForm.enabled, apiKey: websiteForm.apiKey.trim(), assignedCompanyIds: websiteForm.assignedCompanyIds }, googleAds: cur.googleAds, facebook: cur.facebook, whatsapp: cur.whatsapp });
-  const saveGoogleAds = () => saveApiM.mutate({ ivr: cur.ivr, indiamart: cur.indiamart, website: cur.website, googleAds: { ...cur.googleAds, enabled: googleAdsForm.enabled, webhookKey: googleAdsForm.webhookKey.trim(), assignedCompanyIds: googleAdsForm.assignedCompanyIds }, facebook: cur.facebook, whatsapp: cur.whatsapp });
-  const saveFacebook  = () => saveApiM.mutate({ ivr: cur.ivr, indiamart: cur.indiamart, website: cur.website, googleAds: cur.googleAds, facebook: { ...cur.facebook, enabled: facebookForm.enabled, verifyToken: facebookForm.verifyToken.trim(), pageAccessToken: facebookForm.pageAccessToken.trim(), pageId: facebookForm.pageId.trim(), assignedCompanyIds: facebookForm.assignedCompanyIds }, whatsapp: cur.whatsapp });
-  const saveWhatsapp  = () => saveApiM.mutate({ ivr: cur.ivr, indiamart: cur.indiamart, website: cur.website, googleAds: cur.googleAds, facebook: cur.facebook, whatsapp: { ...cur.whatsapp, enabled: whatsappForm.enabled, phoneNumberId: whatsappForm.phoneNumberId.trim(), accessToken: whatsappForm.accessToken.trim() } });
-  const generateRandomKey = () => {
-    const bytes = new Uint8Array(24);
-    window.crypto.getRandomValues(bytes);
-    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-  };
-  const generateGoogleAdsKey = () => setGoogleAdsForm(f => ({ ...f, webhookKey: generateRandomKey() }));
-  const generateFbVerifyToken = () => setFacebookForm(f => ({ ...f, verifyToken: generateRandomKey() }));
-
   // ─── Company settings ─────────────────────────────────────────────────────
   const { data: csd } = useQuery({
     queryKey: ['settings'],
@@ -272,10 +175,22 @@ export default function AdminSettings() {
   const [compForm, setCompForm]     = useState({});
   const [logoFile, setLogoFile]     = useState(null);
   const [logoPreview, setLogoPreview] = useState(null);
+  // Feature 38 (1 Dec 2026): how the login screen shows the logo. Pre-selected from the saved choice, else
+  // from the picture's proportions (a tall picture is shown whole, like a rectangle).
+  const [logoShape, setLogoShape] = useState(null);
+  const suggestFrom = (src) => {
+    const url = brandLogoUrl(src);
+    if (!url) return;
+    const img = new Image();
+    img.onload = () => setLogoShape(suggestShape(img.naturalWidth, img.naturalHeight) === 'circle' ? 'circle' : 'rectangle');
+    img.src = url;
+  };
   useEffect(() => {
     if (!cs.company) return;
     setCompForm({ name: cs.company.name||'', email: cs.company.contact?.email||'', phone: cs.company.contact?.phone||'', website: cs.company.contact?.website||'', address: cs.company.address?.street||'', gstNumber: cs.company.gstNumber||'' });
     if (cs.company.logo) setLogoPreview(cs.company.logo);
+    if (cs.company.logoShape) setLogoShape(cs.company.logoShape);
+    else if (cs.company.logo) suggestFrom(cs.company.logo);
   }, [csd]);
 
   const saveCompM = useMutation({
@@ -293,27 +208,14 @@ export default function AdminSettings() {
     onError: e => toast({ title: 'Error', description: e.message, variant: 'destructive' }),
   });
 
-  if (isLoading && category === 'general') {
-    return <div className="flex items-center justify-center h-64"><RefreshCw className="h-7 w-7 animate-spin text-gray-400" /></div>;
-  }
 
   // ─── Sidebar nav config ───────────────────────────────────────────────────
   const catNav = [
     // Feature 28 (24 Nov 2026): the Super Admin's own logo and name (top bar), not a company's.
     { id: 'company', label: 'Platform Branding', icon: Building2 },
-    { id: 'general', label: 'General', icon: Settings  },
-    { id: 'api',     label: 'API',     icon: Globe     },
-  ];
-
-  // General sub-items — some have flyout children
-  const genNav = [
-    { id: 'smtp',      label: 'SMTP Settings',     icon: Mail     },
-    // Quotation Settings (Terms & Conditions / Additional Charges / Notes /
-    // Number Setting) are per-company now — managed by Sales Head via a request
-    // that a Company Admin approves (LeadSettingsRequestPanel), not here.
-    // Feature 28 (24 Nov 2026): Dispatch → Manage Checklist and HRMS → Upload Document / Role
-    // Setting are per company now, on the Company Admin's Company Settings page.
-    { id: 'other', label: 'Other Settings', icon: Layers },
+    // Feature 37 (1 Dec 2026): General (SMTP) and API are each company's own now (Company Admin → Company
+    // Settings → Email / Integrations). The backup is the whole database (every company), so it stays here.
+    { id: 'backup',  label: 'Platform Backup', icon: Settings },
   ];
 
   return (
@@ -341,63 +243,6 @@ export default function AdminSettings() {
           })}
         </nav>
 
-        {/* General sub-sections — flyout on hover for items with children */}
-        {category === 'general' && (
-          <div className="px-2 pt-1 pb-2 space-y-0.5 border-t border-gray-100 mt-1">
-            <p className="px-3 pt-2 pb-1 text-xs text-gray-400 uppercase tracking-wider font-medium">Sections</p>
-            {genNav.map(s => {
-              const Icon = s.icon;
-              const isActive = generalSection === s.id || s.children?.some(c => c.id === generalSection);
-
-              if (s.children) {
-                // Hover-triggered flyout submenu
-                return (
-                  <div key={s.id} className="relative group">
-                    <div
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-sm cursor-default select-none ${
-                        isActive ? 'bg-gray-100 text-gray-900 font-medium' : 'text-gray-500'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Icon className="h-3.5 w-3.5 shrink-0" />{s.label}
-                      </span>
-                      <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
-                    </div>
-
-                    {/* Flyout panel — appears on hover, floats to the right of the sidebar */}
-                    <div className="absolute left-full top-0 ml-1 z-50 hidden group-hover:block">
-                      <div className="bg-white border border-gray-200 rounded-lg shadow-lg py-1 min-w-[180px]">
-                        {s.children.map(child => (
-                          <button
-                            key={child.id}
-                            onClick={() => setGeneralSection(child.id)}
-                            className={`w-full text-left px-4 py-2 text-sm transition-colors ${
-                              generalSection === child.id
-                                ? 'bg-gray-100 text-gray-900 font-medium'
-                                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                            }`}
-                          >
-                            {child.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                );
-              }
-
-              // Plain nav item (no children)
-              return (
-                <button key={s.id} onClick={() => setGeneralSection(s.id)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
-                    isActive ? 'bg-gray-100 text-gray-900 font-medium' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-800'
-                  }`}>
-                  <Icon className="h-3.5 w-3.5 shrink-0" />{s.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {/* ─── Main content ─────────────────────────────────────────────── */}
@@ -407,7 +252,7 @@ export default function AdminSettings() {
         {category === 'company' && (
           <div className="max-w-2xl space-y-5">
             <h1 className="text-xl font-semibold text-gray-900">Platform Branding</h1>
-            <p className="text-sm text-gray-500 -mt-3">The logo and name on the Super Admin's own screens (the top bar). Each company's own details and logo are set by its Company Admin on My Company, or from Companies → Logo &amp; stamp.</p>
+            <p className="text-sm text-gray-500 -mt-3">The logo and name on the Super Admin's own screens (the top bar), and the logo on everyone's login screen. Each company's own details and logo are set by its Company Admin on My Company, or from Companies → Logo &amp; stamp.</p>
             <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-5">
               {/* Logo */}
               <div className="space-y-2">
@@ -415,13 +260,13 @@ export default function AdminSettings() {
                 <div className="flex items-center gap-4">
                   {logoPreview && (
                     <img
-                      src={logoPreview.startsWith('/') ? `http://localhost:5000${logoPreview}` : logoPreview}
+                      src={brandLogoUrl(logoPreview)}
                       alt="Logo" className="h-14 w-14 object-contain border rounded-lg"
                     />
                   )}
                   <div className="space-y-2">
                     <input type="file" accept="image/*" className="text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border file:border-gray-300 file:text-sm file:bg-white file:text-gray-700 hover:file:bg-gray-50"
-                      onChange={e => { const f = e.target.files[0]; if (f) { setLogoFile(f); const r = new FileReader(); r.onload = ev => setLogoPreview(ev.target.result); r.readAsDataURL(f); } }}
+                      onChange={e => { const f = e.target.files[0]; if (f) { setLogoFile(f); const r = new FileReader(); r.onload = ev => { setLogoPreview(ev.target.result); suggestFrom(ev.target.result); }; r.readAsDataURL(f); } }}
                     />
                     {logoFile && (
                       <Button size="sm" variant="outline" disabled={logoUploadM.isPending} onClick={() => logoUploadM.mutate(logoFile)}>
@@ -431,6 +276,32 @@ export default function AdminSettings() {
                   </div>
                 </div>
               </div>
+              {/* Feature 38: the login screen's shape, with a live preview */}
+              {logoPreview && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Logo shape on the login screen</Label>
+                    {[['rectangle', 'Rectangle', 'the whole logo, up to 260 × 72 px'], ['circle', 'Circle', 'a round frame, 112 px across (the corners are cut)']].map(([v, l, note]) => (
+                      <label key={v} className="flex cursor-pointer items-start gap-2 text-sm">
+                        <input type="radio" name="logoShape" className="mt-1" checked={logoShape === v} onChange={() => setLogoShape(v)} />
+                        <span><span className="font-medium text-gray-800">{l}</span><span className="block text-xs text-gray-500">{note}</span></span>
+                      </label>
+                    ))}
+                    <p className="text-xs text-gray-400">Pre-selected from the picture's proportions. Save to apply it.</p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-gray-500">Login screen preview</p>
+                    <div className="rounded-lg border border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-100 p-3">
+                      <div className="rounded-md bg-white p-3 text-center shadow-sm">
+                        <BrandLogo key={`${logoPreview?.slice(0, 64)}|${logoShape}`} src={logoPreview} shape={logoShape} />
+                        <p className="mt-1 text-sm font-bold text-gray-900">Welcome to Samtek ERP</p>
+                        <p className="text-[11px] text-gray-500">Sign in to your manufacturing dashboard</p>
+                      </div>
+                    </div>
+                    {logoFile && <p className="text-xs text-amber-600">Upload the new logo, then Save.</p>}
+                  </div>
+                </div>
+              )}
               <div className="h-px bg-gray-100" />
               {/* Fields */}
               <div className="grid grid-cols-2 gap-4">
@@ -444,7 +315,7 @@ export default function AdminSettings() {
                 ))}
               </div>
               <div className="flex justify-end pt-1">
-                <Button disabled={saveCompM.isPending} onClick={() => saveCompM.mutate({ name: compForm.name })}>
+                <Button disabled={saveCompM.isPending} onClick={() => saveCompM.mutate({ name: compForm.name, ...(logoShape ? { logoShape } : {}) })}>
                   <Save className="h-4 w-4 mr-2" />{saveCompM.isPending ? 'Saving...' : 'Save'}
                 </Button>
               </div>
@@ -453,541 +324,8 @@ export default function AdminSettings() {
           </div>
         )}
 
-        {/* ════════════════ GENERAL ════════════════ */}
-        {category === 'general' && (
-          <div className="max-w-3xl space-y-5">
-
-            {/* ── SMTP Settings ── */}
-            <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-md px-3 py-2">The packing checklist, employee documents and custom roles are now set by each company's Company Admin (Company Settings).</p>
-
-            {generalSection === 'smtp' && (
-              <>
-                <h1 className="text-xl font-semibold text-gray-900">SMTP Settings</h1>
-                <p className="text-sm text-gray-500 -mt-2">
-                  One mailbox per department, shared by every company on the platform.
-                  {!isSuperAdmin && ' Only a Super Admin can add or remove these.'}
-                </p>
-                {!isSuperAdmin ? (
-                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800">
-                    You don't have permission to view or manage platform SMTP settings. Ask a Super Admin to configure this.
-                  </div>
-                ) : (
-                <>
-                {/* Add form */}
-                <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
-                  <p className="text-sm font-medium text-gray-700 border-b border-gray-100 pb-3">Add New SMTP Configuration</p>
-                  <div className="space-y-1.5">
-                    <Label className="text-sm">Department</Label>
-                    <select
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                      value={smtpForm.department}
-                      onChange={e => setSmtpForm(f => ({ ...f, department: e.target.value }))}
-                    >
-                      {/* One mailbox per department (2026-10-29): one already set
-                          can't be added again — delete it below to replace it. */}
-                      {SMTP_DEPARTMENTS.map(d => {
-                        const taken = smtpList.some(s => s.department === d.value);
-                        return <option key={d.value} value={d.value} disabled={taken}>{d.label}{taken ? ' (already set — delete it below to replace)' : ''}</option>;
-                      })}
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-sm">Choose Provider</Label>
-                    <div className="flex gap-5">
-                      {['Gmail', 'Other'].map(p => (
-                        <label key={p} className="flex items-center gap-2 cursor-pointer text-sm">
-                          <input type="radio" checked={smtpForm.provider === p} onChange={() => setSmtpForm(f => ({ ...f, provider: p, mailServer: p === 'Gmail' ? 'smtp.gmail.com' : '' }))} />{p}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1.5"><Label className="text-sm">Mail Server</Label><Input value={smtpForm.mailServer} onChange={e => setSmtpForm(f => ({ ...f, mailServer: e.target.value }))} placeholder="smtp.gmail.com" /></div>
-                    <div className="space-y-1.5"><Label className="text-sm">Port</Label><Input type="number" value={smtpForm.port} onChange={e => setSmtpForm(f => ({ ...f, port: parseInt(e.target.value) || 587 }))} /></div>
-                    <div className="space-y-1.5"><Label className="text-sm">Email</Label><Input value={smtpForm.email} onChange={e => setSmtpForm(f => ({ ...f, email: e.target.value }))} placeholder="Enter email" /></div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm">Password</Label>
-                      <div className="relative">
-                        <Input type={showSmtpPass ? 'text' : 'password'} value={smtpForm.password} onChange={e => setSmtpForm(f => ({ ...f, password: e.target.value }))} className="pr-10" placeholder="Enter password" />
-                        <button type="button" onClick={() => setShowSmtpPass(p => !p)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
-                          {showSmtpPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex gap-2 pt-1">
-                    <Button disabled={addSmtpM.isPending} onClick={() => addSmtpM.mutate(smtpForm)}>
-                      <Save className="h-4 w-4 mr-2" />{addSmtpM.isPending ? 'Saving...' : 'Save'}
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Existing list */}
-                <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-3">
-                  <p className="text-sm font-medium text-gray-700 border-b border-gray-100 pb-3">Configured SMTP Servers</p>
-                  {smtpList.length === 0
-                    ? <p className="text-sm text-gray-400 italic">No SMTP configured yet.</p>
-                    : smtpList.map(s => (
-                      <div key={s._id} className="flex items-center justify-between px-4 py-2.5 border border-gray-200 rounded-lg bg-white">
-                        <div className="flex items-center gap-3">
-                          <span className={`w-2 h-2 rounded-full ${s.isActive ? 'bg-green-500' : 'bg-gray-300'}`} />
-                          <Badge variant="secondary" className="text-xs">{s.department || 'UNSET'}</Badge>
-                          <span className="font-medium text-sm text-gray-800">{s.provider}</span>
-                          <span className="text-sm text-gray-500">{s.mailServer}:{s.port}</span>
-                          <span className="text-sm text-gray-500">{s.email}</span>
-                        </div>
-                        <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-red-400 hover:text-red-600" onClick={() => delSmtpM.mutate(s._id)}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    ))
-                  }
-                </div>
-                </>
-                )}
-              </>
-            )}
-
-            {/* Quotation Settings (Terms & Conditions / Additional Charges /
-                Notes / Number Setting) moved to Sales — Sales Head proposes a
-                change, Company Admin approves it (LeadSettingsRequestPanel). */}
-
-            {generalSection === 'dispatch_checklist' && (
-              <>
-                <h1 className="text-xl font-semibold text-gray-900">Manage Checklist</h1>
-                <p className="text-sm text-gray-500 -mt-3">These items appear as the packing checklist on the Packaging Jobs page.</p>
-                <div className="bg-white rounded-lg border border-gray-200 p-5">
-                  <CrudSection title="Dispatch Checklist" icon={ClipboardList} items={dispatchChecklist} defaultOpen
-                    fields={[{ key: 'label', label: 'Checklist Item', placeholder: 'e.g. All Parts Included', primary: true }]}
-                    addLabel="Add Item"
-                    onAdd={f => addChecklistM.mutate(f)}
-                    onUpdate={(id, f) => updChecklistM.mutate({ id, body: f })}
-                    onDelete={id => delChecklistM.mutate(id)}
-                    emptyText="No checklist items yet."
-                  />
-                </div>
-              </>
-            )}
-
-            {/* ── HRMS Setting ── */}
-            {generalSection === 'hrms_upload_document' && (
-              <>
-                <h1 className="text-xl font-semibold text-gray-900">Upload Document Setting</h1>
-                <p className="text-sm text-gray-500 -mt-3">
-                  Controls the documents employees are required to upload on their HRMS "Documents" tab, and what HR-Admin verifies under Document Verification.
-                </p>
-                <div className="bg-white rounded-lg border border-gray-200 p-5">
-                  <CrudSection title="Upload Document Setting" icon={Upload} items={hrmsDocumentTypes} defaultOpen
-                    fields={[
-                      { key: 'label', label: 'Document Name', placeholder: 'e.g. Aadhaar Card', primary: true },
-                      { key: 'description', label: 'Description', placeholder: 'e.g. Front & back scan' },
-                    ]}
-                    addLabel="Add Document Type"
-                    onAdd={f => addHrmsDocTypeM.mutate({ label: f.label, description: f.description, key: slugifyDocKey(f.label) })}
-                    onUpdate={(id, f) => updHrmsDocTypeM.mutate({ id, body: { label: f.label, description: f.description } })}
-                    onDelete={id => delHrmsDocTypeM.mutate(id)}
-                    emptyText="No document types yet."
-                  />
-                </div>
-              </>
-            )}
-
-            {/* ── HRMS: Role Setting ── */}
-            {generalSection === 'hrms_role_setting' && (
-              <>
-                <h1 className="text-xl font-semibold text-gray-900">Role Setting</h1>
-                <p className="text-sm text-gray-500 -mt-3">
-                  All roles currently in the system — shown here and available in Add User's Role dropdown.
-                  Built-in roles are protected (can't be renamed or deleted). Custom roles you add here can be
-                  freely renamed/removed, but are labels only — assigning modules/pages to a custom role still
-                  needs to be set up separately.
-                </p>
-
-                <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
-                  <p className="text-sm font-medium text-gray-700 border-b border-gray-100 pb-3">Add New Role</p>
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder="e.g. Store Manager"
-                      value={newRoleName}
-                      onChange={e => setNewRoleName(e.target.value)}
-                      className="max-w-sm"
-                    />
-                    <Button
-                      disabled={!newRoleName.trim() || addRoleM.isPending}
-                      onClick={() => { addRoleM.mutate({ name: newRoleName.trim() }); setNewRoleName(''); }}
-                    >
-                      <Plus className="h-4 w-4 mr-1" />Add Role
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-1.5">
-                  <p className="text-sm font-medium text-gray-700 border-b border-gray-100 pb-3">
-                    All Roles <span className="ml-1 text-xs font-normal text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">{roles.length}</span>
-                  </p>
-                  {roles.length === 0 && <p className="text-sm text-gray-400 italic py-1">No roles yet.</p>}
-                  {roles.map(role => (
-                    <div key={role._id} className="flex items-center justify-between px-4 py-2.5 bg-white rounded-lg border border-gray-200">
-                      {editingRoleId === role._id ? (
-                        <div className="flex items-center gap-2 flex-1">
-                          <Input
-                            className="h-8 text-sm max-w-xs"
-                            value={editingRoleName}
-                            onChange={e => setEditingRoleName(e.target.value)}
-                          />
-                          <Button size="sm" className="h-8" onClick={() => {
-                            updRoleM.mutate({ id: role._id, body: { name: editingRoleName.trim() } });
-                            setEditingRoleId(null);
-                          }}><Save className="h-3 w-3" /></Button>
-                          <Button size="sm" variant="ghost" className="h-8" onClick={() => setEditingRoleId(null)}>✕</Button>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-gray-800 text-sm">{role.name}</span>
-                            {role.isBuiltIn && <Badge variant="secondary" className="text-xs">Built-in</Badge>}
-                          </div>
-                          {!role.isBuiltIn && (
-                            <div className="flex gap-1">
-                              <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-gray-500 hover:text-gray-800"
-                                onClick={() => { setEditingRoleId(role._id); setEditingRoleName(role.name); }}>
-                                <Pencil className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-red-400 hover:text-red-600"
-                                onClick={() => delRoleM.mutate(role._id)}>
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {/* ── Other Settings ── */}
-            {generalSection === 'other' && (
-              <>
-                <h1 className="text-xl font-semibold text-gray-900">Other Settings</h1>
-                <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-1">
-                  <p className="text-sm font-medium text-gray-700 border-b border-gray-100 pb-3">Database Backup</p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-3">
-                    <div className="border border-gray-200 rounded-lg p-5 space-y-3">
-                      <h3 className="font-medium text-gray-800 text-sm">Download Backup</h3>
-                      <p className="text-xs text-gray-500">Create and download full database backup.</p>
-                      <Button className="w-full bg-green-600 hover:bg-green-700 text-white text-sm" onClick={async () => {
-                        try {
-                          toast({ title: 'Preparing backup...' });
-                          const token = localStorage.getItem('token');
-                          const res = await fetch(`${import.meta.env.VITE_API_URL}/super-admin/backup`, { headers: { Authorization: `Bearer ${token}` } });
-                          if (!res.ok) throw new Error('Backup failed');
-                          const blob = await res.blob();
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement('a'); a.href = url; a.download = `backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(url);
-                        } catch (e) { toast({ title: 'Backup Failed', description: e.message, variant: 'destructive' }); }
-                      }}>⬇ Download Backup</Button>
-                    </div>
-                    <div className="border border-gray-200 rounded-lg p-5 space-y-3">
-                      <h3 className="font-medium text-gray-800 text-sm">Restore Backup</h3>
-                      <p className="text-xs text-gray-500">Upload a JSON/SQL file to restore database.</p>
-                      <input type="file" id="restore-file" accept=".json,.sql" className="text-sm text-gray-600 w-full" />
-                      <Button variant="destructive" className="w-full text-sm" onClick={() => {
-                        const f = document.getElementById('restore-file')?.files?.[0];
-                        if (!f) { toast({ title: 'Select a file first', variant: 'destructive' }); return; }
-                        toast({ title: 'Restore initiated' });
-                      }}>↺ Restore Backup</Button>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* ════════════════ API ════════════════ */}
-        {category === 'api' && (
-          <div className="max-w-4xl space-y-5">
-            <div className="flex items-center justify-between">
-              <h1 className="text-xl font-semibold text-gray-900">API Integration Settings</h1>
-              <Button variant="outline" size="sm" onClick={() => apiRefetch()}><RefreshCw className="h-4 w-4 mr-2" />Refresh</Button>
-            </div>
-            <div className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3 flex gap-2">
-              <Info className="h-4 w-4 text-gray-400 shrink-0 mt-0.5" />
-              Acefone IVR — add API Key + Caller ID. IndiaMART — leads auto-fetch every 10 min. Website — connect your contact form.
-            </div>
-            <div className="flex gap-5">
-              {/* Tab nav */}
-              <div className="w-44 shrink-0 space-y-1">
-                {[
-                  { id: 'acefone',   label: 'Acefone IVR',     icon: PhoneCall },
-                  { id: 'indiamart', label: 'IndiaMART',        icon: Globe     },
-                  { id: 'website',   label: 'Website Webhook',  icon: Zap       },
-                  { id: 'googleAds', label: 'Google Ads',       icon: Megaphone },
-                  { id: 'facebook',  label: 'Facebook Ads',     icon: Facebook  },
-                  { id: 'whatsapp',  label: 'WhatsApp',         icon: MessageCircle },
-                ].map(t => {
-                  const Icon = t.icon;
-                  return (
-                    <button key={t.id} onClick={() => setActiveApiTab(t.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                        activeApiTab === t.id ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                      }`}>
-                      <Icon className="h-4 w-4" />{t.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Tab content */}
-              <div className="flex-1 bg-white rounded-lg border border-gray-200 p-5">
-                {/* Acefone */}
-                {activeApiTab === 'acefone' && (
-                  <div className="space-y-4">
-                    <p className="font-medium text-gray-800 text-sm border-b border-gray-100 pb-3">Acefone IVR Configuration</p>
-                    <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-                      <div><p className="text-sm font-medium">Enable Acefone IVR</p><p className="text-xs text-gray-500">Turn on click-to-call for Sales team</p></div>
-                      <Switch checked={ivrForm.enabled} onCheckedChange={v => setIvrForm(f => ({ ...f, enabled: v }))} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-gray-400" />Companies receiving these calls/leads</Label>
-                      <CompanySelector multiple value={ivrForm.assignedCompanyIds} onChange={ids => setIvrForm(f => ({ ...f, assignedCompanyIds: ids }))} placeholder="Select one or more companies..." className="w-full" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Key className="h-3.5 w-3.5 text-gray-400" />Acefone API Key</Label>
-                      <div className="relative">
-                        <Input type={showApiKey ? 'text' : 'password'} value={ivrForm.apiKey} onChange={e => setIvrForm(f => ({ ...f, apiKey: e.target.value }))} className="pr-10" placeholder="Enter API Key" />
-                        <button type="button" onClick={() => setShowApiKey(p => !p)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">{showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
-                      </div>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Phone className="h-3.5 w-3.5 text-gray-400" />Company Caller ID</Label>
-                      <Input value={ivrForm.callerID} onChange={e => setIvrForm(f => ({ ...f, callerID: e.target.value }))} placeholder="e.g. 9240246800" />
-                    </div>
-                    <div className="flex justify-end pt-1">
-                      <Button disabled={saveApiM.isPending} onClick={saveAcefone}><Save className="h-4 w-4 mr-2" />{saveApiM.isPending ? 'Saving...' : 'Save'}</Button>
-                    </div>
-                  </div>
-                )}
-
-                {/* IndiaMART */}
-                {activeApiTab === 'indiamart' && (
-                  <div className="space-y-4">
-                    <p className="font-medium text-gray-800 text-sm border-b border-gray-100 pb-3">IndiaMART Lead Fetch</p>
-                    <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-                      <div><p className="text-sm font-medium">Enable IndiaMART Sync</p><p className="text-xs text-gray-500">Auto-fetch leads every 10 minutes</p></div>
-                      <Switch checked={indiamartForm.enabled} onCheckedChange={v => setIndiamartForm(f => ({ ...f, enabled: v }))} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-gray-400" />Companies receiving these leads</Label>
-                      <CompanySelector multiple value={indiamartForm.assignedCompanyIds} onChange={ids => setIndiamartForm(f => ({ ...f, assignedCompanyIds: ids }))} placeholder="Select one or more companies..." className="w-full" />
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <Label className="text-sm font-medium">Accounts</Label>
-                      <Button size="sm" variant="outline" className="text-sm gap-1" onClick={() => setIndiamartForm(p => ({ ...p, accounts: [...p.accounts, { apiName: '', sellerMobile: '', authKey: '', lastSyncedAt: null }] }))}>
-                        <Plus className="h-3.5 w-3.5" />Add Account
-                      </Button>
-                    </div>
-                    {indiamartForm.accounts.length === 0
-                      ? <p className="text-sm text-gray-400 italic">No accounts yet.</p>
-                      : indiamartForm.accounts.map((acc, i) => (
-                        <div key={i} className="p-4 border border-gray-200 rounded-lg space-y-3">
-                          <div className="flex justify-between items-center">
-                            <span className="text-xs font-medium text-gray-600">Account #{i + 1}</span>
-                            <button type="button" className="text-xs text-red-500 hover:text-red-700" onClick={() => setIndiamartForm(p => ({ ...p, accounts: p.accounts.filter((_, j) => j !== i) }))}>Remove</button>
-                          </div>
-                          <div className="grid grid-cols-3 gap-3">
-                            <div><Label className="text-xs mb-1 block">Label</Label><Input className="h-8 text-sm" placeholder="Primary" value={acc.apiName} onChange={e => { const a = [...indiamartForm.accounts]; a[i] = { ...a[i], apiName: e.target.value }; setIndiamartForm(p => ({ ...p, accounts: a })); }} /></div>
-                            <div><Label className="text-xs mb-1 block">Seller Mobile</Label><Input className="h-8 text-sm" placeholder="7042115971" value={acc.sellerMobile} onChange={e => { const a = [...indiamartForm.accounts]; a[i] = { ...a[i], sellerMobile: e.target.value }; setIndiamartForm(p => ({ ...p, accounts: a })); }} /></div>
-                            <div><Label className="text-xs mb-1 block">API Key</Label>
-                              <div className="relative">
-                                <Input className="h-8 text-sm pr-8" type={visibleKeys[i] ? 'text' : 'password'} value={acc.authKey} onChange={e => { const a = [...indiamartForm.accounts]; a[i] = { ...a[i], authKey: e.target.value }; setIndiamartForm(p => ({ ...p, accounts: a })); }} />
-                                <button type="button" onClick={() => setVisibleKeys(p => ({ ...p, [i]: !p[i] }))} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400">{visibleKeys[i] ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
-                              </div>
-                            </div>
-                          </div>
-                          {acc.authKey && (
-                            <div>
-                              <Label className="text-xs mb-1 block">Webhook URL (give this to IndiaMART / your account manager)</Label>
-                              <div className="p-2 bg-gray-100 rounded font-mono text-[11px] text-gray-700 break-all">
-                                {`${window.location.origin}/api/leads/indiamart-webhook?q=${acc.authKey}`}
-                              </div>
-                            </div>
-                          )}
-                          {acc.lastSyncedAt && <p className="text-xs text-green-600 flex items-center gap-1"><CheckCircle2 className="h-3 w-3" />Last Synced: {new Date(acc.lastSyncedAt).toLocaleString('en-IN')}</p>}
-                        </div>
-                      ))
-                    }
-                    <div className="flex justify-end pt-1">
-                      <Button disabled={saveApiM.isPending} onClick={saveIndiamart}><Save className="h-4 w-4 mr-2" />{saveApiM.isPending ? 'Saving...' : 'Save'}</Button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Website */}
-                {activeApiTab === 'website' && (
-                  <div className="space-y-4">
-                    <p className="font-medium text-gray-800 text-sm border-b border-gray-100 pb-3">Website Webhook</p>
-                    <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-                      <div><p className="text-sm font-medium">Enable Website Webhook</p><p className="text-xs text-gray-500">Accept leads from your website contact form</p></div>
-                      <Switch checked={websiteForm.enabled} onCheckedChange={v => setWebsiteForm(f => ({ ...f, enabled: v }))} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-gray-400" />Companies receiving these leads</Label>
-                      <CompanySelector multiple value={websiteForm.assignedCompanyIds} onChange={ids => setWebsiteForm(f => ({ ...f, assignedCompanyIds: ids }))} placeholder="Select one or more companies..." className="w-full" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Key className="h-3.5 w-3.5 text-gray-400" />Webhook API Key</Label>
-                      <Input value={websiteForm.apiKey} onChange={e => setWebsiteForm(f => ({ ...f, apiKey: e.target.value }))} placeholder="Enter webhook secret key" />
-                    </div>
-                    {websiteForm.apiKey && (
-                      <div className="space-y-1.5">
-                        <Label className="text-sm">Webhook URL</Label>
-                        <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg font-mono text-xs text-gray-700 break-all">{`${window.location.origin}/api/leads/website-webhook?q=${websiteForm.apiKey}`}</div>
-                      </div>
-                    )}
-                    <div className="flex justify-end pt-1">
-                      <Button disabled={saveApiM.isPending} onClick={saveWebsite}><Save className="h-4 w-4 mr-2" />{saveApiM.isPending ? 'Saving...' : 'Save'}</Button>
-                    </div>
-                  </div>
-                )}
-
-                {activeApiTab === 'googleAds' && (
-                  <div className="space-y-4">
-                    <p className="font-medium text-gray-800 text-sm border-b border-gray-100 pb-3">Google Ads Lead Form</p>
-                    <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-                      <div><p className="text-sm font-medium">Enable Google Ads Webhook</p><p className="text-xs text-gray-500">Accept leads from Google Ads Lead Form extensions</p></div>
-                      <Switch checked={googleAdsForm.enabled} onCheckedChange={v => setGoogleAdsForm(f => ({ ...f, enabled: v }))} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-gray-400" />Companies receiving these leads</Label>
-                      <CompanySelector multiple value={googleAdsForm.assignedCompanyIds} onChange={ids => setGoogleAdsForm(f => ({ ...f, assignedCompanyIds: ids }))} placeholder="Select one or more companies..." className="w-full" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Key className="h-3.5 w-3.5 text-gray-400" />Webhook Key</Label>
-                      <div className="flex gap-2">
-                        <div className="relative flex-1">
-                          <Input
-                            type={showGoogleAdsKey ? 'text' : 'password'}
-                            className="pr-9"
-                            value={googleAdsForm.webhookKey}
-                            onChange={e => setGoogleAdsForm(f => ({ ...f, webhookKey: e.target.value }))}
-                            placeholder="Generate a webhook key"
-                          />
-                          <button type="button" onClick={() => setShowGoogleAdsKey(v => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400">{showGoogleAdsKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
-                        </div>
-                        <Button type="button" variant="outline" onClick={generateGoogleAdsKey}>Generate</Button>
-                      </div>
-                      <p className="text-xs text-gray-500">Paste this same value into Google Ads' Lead Form → Lead delivery → Webhook "Key" field.</p>
-                    </div>
-                    {googleAdsForm.webhookKey && (
-                      <div className="space-y-1.5">
-                        <Label className="text-sm">Webhook URL (paste into Google Ads' Webhook URL field)</Label>
-                        <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg font-mono text-xs text-gray-700 break-all">{`${window.location.origin}/api/leads/google-ads-webhook?q=${googleAdsForm.webhookKey}`}</div>
-                      </div>
-                    )}
-                    <div className="flex justify-end pt-1">
-                      <Button disabled={saveApiM.isPending} onClick={saveGoogleAds}><Save className="h-4 w-4 mr-2" />{saveApiM.isPending ? 'Saving...' : 'Save'}</Button>
-                    </div>
-                  </div>
-                )}
-
-                {activeApiTab === 'facebook' && (
-                  <div className="space-y-4">
-                    <p className="font-medium text-gray-800 text-sm border-b border-gray-100 pb-3">Facebook / Meta Lead Ads</p>
-                    <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-                      <div><p className="text-sm font-medium">Enable Facebook Ads Webhook</p><p className="text-xs text-gray-500">Accept leads from Facebook/Instagram Lead Ads forms</p></div>
-                      <Switch checked={facebookForm.enabled} onCheckedChange={v => setFacebookForm(f => ({ ...f, enabled: v }))} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-gray-400" />Companies receiving these leads</Label>
-                      <CompanySelector multiple value={facebookForm.assignedCompanyIds} onChange={ids => setFacebookForm(f => ({ ...f, assignedCompanyIds: ids }))} placeholder="Select one or more companies..." className="w-full" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Key className="h-3.5 w-3.5 text-gray-400" />Verify Token</Label>
-                      <div className="flex gap-2">
-                        <div className="relative flex-1">
-                          <Input
-                            type={showFbVerifyToken ? 'text' : 'password'}
-                            className="pr-9"
-                            value={facebookForm.verifyToken}
-                            onChange={e => setFacebookForm(f => ({ ...f, verifyToken: e.target.value }))}
-                            placeholder="Generate a verify token"
-                          />
-                          <button type="button" onClick={() => setShowFbVerifyToken(v => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400">{showFbVerifyToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
-                        </div>
-                        <Button type="button" variant="outline" onClick={generateFbVerifyToken}>Generate</Button>
-                      </div>
-                      <p className="text-xs text-gray-500">Paste this same value into Facebook's App → Webhooks → "Verify Token" field.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Key className="h-3.5 w-3.5 text-gray-400" />Page Access Token</Label>
-                      <div className="relative">
-                        <Input
-                          type={showFbPageToken ? 'text' : 'password'}
-                          className="pr-9"
-                          value={facebookForm.pageAccessToken}
-                          onChange={e => setFacebookForm(f => ({ ...f, pageAccessToken: e.target.value }))}
-                          placeholder="Long-lived Page Access Token from Graph API Explorer"
-                        />
-                        <button type="button" onClick={() => setShowFbPageToken(v => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400">{showFbPageToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
-                      </div>
-                      <p className="text-xs text-gray-500">Needed to fetch the real lead answers — Facebook's notification only carries a lead ID.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm">Page ID (optional)</Label>
-                      <Input value={facebookForm.pageId} onChange={e => setFacebookForm(f => ({ ...f, pageId: e.target.value }))} placeholder="Your Facebook Page ID" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm">Callback URL (paste into Facebook's Webhooks "Callback URL" field)</Label>
-                      <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg font-mono text-xs text-gray-700 break-all">{`${window.location.origin}/api/leads/facebook-webhook`}</div>
-                    </div>
-                    <div className="flex justify-end pt-1">
-                      <Button disabled={saveApiM.isPending} onClick={saveFacebook}><Save className="h-4 w-4 mr-2" />{saveApiM.isPending ? 'Saving...' : 'Save'}</Button>
-                    </div>
-                  </div>
-                )}
-
-                {activeApiTab === 'whatsapp' && (
-                  <div className="space-y-4">
-                    <p className="font-medium text-gray-800 text-sm border-b border-gray-100 pb-3">WhatsApp (Meta Cloud API)</p>
-                    <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-                      <div><p className="text-sm font-medium">Enable WhatsApp Sending</p><p className="text-xs text-gray-500">Send messages automatically instead of just opening the WhatsApp app</p></div>
-                      <Switch checked={whatsappForm.enabled} onCheckedChange={v => setWhatsappForm(f => ({ ...f, enabled: v }))} />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Key className="h-3.5 w-3.5 text-gray-400" />Phone Number ID</Label>
-                      <Input value={whatsappForm.phoneNumberId} onChange={e => setWhatsappForm(f => ({ ...f, phoneNumberId: e.target.value }))} placeholder="Meta WhatsApp Business Phone Number ID" />
-                      <p className="text-xs text-gray-500">From Meta Business Manager → WhatsApp → API Setup.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm flex items-center gap-1.5"><Key className="h-3.5 w-3.5 text-gray-400" />Access Token</Label>
-                      <div className="relative">
-                        <Input
-                          type={showWhatsappToken ? 'text' : 'password'}
-                          className="pr-9"
-                          value={whatsappForm.accessToken}
-                          onChange={e => setWhatsappForm(f => ({ ...f, accessToken: e.target.value }))}
-                          placeholder="Permanent System User access token"
-                        />
-                        <button type="button" onClick={() => setShowWhatsappToken(v => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400">{showWhatsappToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
-                      </div>
-                      <p className="text-xs text-gray-500">Use a permanent System User token, not the 24-hour test token.</p>
-                    </div>
-                    <div className="bg-amber-50 rounded-lg border border-amber-100 p-3 text-xs text-amber-800 space-y-1">
-                      <p className="font-semibold text-amber-900">Important:</p>
-                      <p>Free-text sends only work if the customer messaged you within the last 24 hours. Otherwise Meta needs an approved message Template. Every "Send WhatsApp" button tries the API first and automatically falls back to opening the WhatsApp app if it's rejected — nothing breaks either way.</p>
-                    </div>
-                    <div className="flex justify-end pt-1">
-                      <Button disabled={saveApiM.isPending} onClick={saveWhatsapp}><Save className="h-4 w-4 mr-2" />{saveApiM.isPending ? 'Saving...' : 'Save'}</Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        {/* ════════════════ PLATFORM BACKUP (feature 40, 2 Dec 2026: it never worked before) ════════════════ */}
+        {category === 'backup' && <PlatformBackup />}
 
       </div>
     </div>

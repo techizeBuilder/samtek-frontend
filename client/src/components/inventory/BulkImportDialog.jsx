@@ -85,7 +85,7 @@ const KINDS = {
     steps: [
       'Download the template. "Tree" and "Templates" show what Manage Classifications has today.',
       'Fill one row per product on "Products": its Category, Sub Category, Product Name, Variant and Source Type are its place in the tree. A value the tree doesn\'t have yet is added under that path (the check shows it first).',
-      'A Product Code left blank is made on import, like the Generate button (Name initials + Metrology + Variant digits).',
+      'A Product Code left blank is made on import, like the Generate button (Name initials + Metallurgy + Variant digits).',
       'Specifications and custom field values go on their own sheets, one row each, with the product\'s Product Ref or code. A product whose code is left blank needs a Product Ref (P1, P2 …; not saved). A group or field the template doesn\'t have yet is added to it.',
     ],
   },

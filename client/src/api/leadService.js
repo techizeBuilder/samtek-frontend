@@ -259,25 +259,7 @@ export const leadApi = {
     });
   },
 
-  // ─── API Settings ────────────────────────────────────────────
-  getApiSettings: () => {
-    const token = localStorage.getItem('token');
-    return apiRequest('/leads/api-settings', {
-      headers: { 'Authorization': `Bearer ${token}` }
-    });
-  },
-
-  saveApiSettings: (data) => {
-    const token = localStorage.getItem('token');
-    return apiRequest('/leads/api-settings', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      },
-      body: JSON.stringify(data)
-    });
-  },
+  // Feature 37 (1 Dec 2026): getApiSettings / saveApiSettings removed with /leads/api-settings.
 
   // ─── Click-to-Call (Acefone) ─────────────────────────────────
   clickToCall: (customerNumber) => {

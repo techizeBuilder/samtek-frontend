@@ -1,9 +1,24 @@
 /** @format */
 import { useEffect, useState } from "react";
 import axios from "axios";
-import { Percent, Save, Search } from "lucide-react";
+import { Percent, Save, Search, ShieldCheck, X } from "lucide-react";
 import { toast } from "../../Alert/Toast";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useAuth } from "@/hooks/useAuth";
+
+// Feature 43 (2 Dec 2026): the product's customer warranty, set by the Company Admin only.
+// docs/client-features-2026-12/43-product-warranty-logic.md
+const WARRANTY_TYPES = [
+  { value: "Comprehensive", label: "Comprehensive" },
+  { value: "Parts Only", label: "Parts only (labour charged)" },
+  { value: "Labor Only", label: "Labour only (parts charged)" },
+];
+const typeShort = (t?: string) => (t === "Parts Only" ? "Parts only" : t === "Labor Only" ? "Labour only" : "Comprehensive");
+interface Warranty { period?: number; type?: string; terms?: string; setAt?: string | null }
+const warrantyText = (w?: Warranty) => {
+  const months = Number.isInteger(w?.period) ? (w!.period as number) : 12;
+  return months === 0 ? "No warranty" : `${months} mo · ${typeShort(w?.type)}`;
+};
 
 const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -22,6 +37,65 @@ interface PricingItem {
   profitPercent?: number | null;
   discountPercent?: number | null;
   billAmountPercent?: number | null;
+  warranty?: Warranty;
+}
+
+/** Feature 43: set one product's warranty (months, type, terms). */
+function WarrantyDialog({ item, onClose, onSaved }: { item: PricingItem; onClose: () => void; onSaved: (it: PricingItem) => void }) {
+  const token = localStorage.getItem("token");
+  const w = item.warranty || {};
+  const [months, setMonths] = useState(String(Number.isInteger(w.period) ? w.period : 12));
+  const [type, setType] = useState(w.type || "Comprehensive");
+  const [terms, setTerms] = useState(w.terms || "");
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const res = await axios.put(`${API_BASE}/pricing-value/items/${item._id}/warranty`, { months: months === "" ? null : Number(months), type, terms },
+        { headers: { Authorization: `Bearer ${token}` } });
+      onSaved(res.data.item);
+      toast({ type: "success", title: "Warranty saved", message: `${item.code}: ${warrantyText(res.data.item.warranty)}` });
+    } catch (err: any) {
+      toast({ type: "error", title: "Not saved", message: err?.response?.data?.message || "Could not save the warranty" });
+    } finally { setSaving(false); }
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">Warranty</h2>
+            <p className="text-sm text-gray-500">{item.code} · {item.name}</p>
+          </div>
+          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600" aria-label="Close"><X className="h-5 w-5" /></button>
+        </div>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium text-gray-700">Months</span>
+          <input type="number" min={0} max={120} step={1} value={months} onChange={(e) => setMonths(e.target.value)}
+            className="w-32 rounded-lg border border-gray-300 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-orange-400" />
+          <span className="block text-xs text-gray-500">0 = no warranty. Counted from delivery ("Reached Safely").</span>
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium text-gray-700">What it covers</span>
+          <select value={type} onChange={(e) => setType(e.target.value)} className="w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5">
+            {WARRANTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium text-gray-700">Terms <span className="font-normal text-gray-400">(optional)</span></span>
+          <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={3} maxLength={500} placeholder="e.g. Wear parts and mishandling not covered"
+            className="w-full rounded-lg border border-gray-300 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-orange-400" />
+        </label>
+        <p className="text-xs text-gray-500">Applies to deals won from now on. A deal already won keeps the warranty agreed then.</p>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100">Cancel</button>
+          <button type="button" onClick={save} disabled={saving} className="flex items-center gap-1.5 rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-50">
+            <Save className="h-3.5 w-3.5" />{saving ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 const money = (n?: number) =>
@@ -37,6 +111,10 @@ export default function PricingValue() {
   const token = localStorage.getItem("token");
   const { hasFeatureAccess } = usePermissions();
   const canEdit = hasFeatureAccess("hrms", "pricingValue", "edit");
+  // Feature 43: only the Company Admin sets warranty (the server checks the same).
+  const { user } = useAuth() as any;
+  const canSetWarranty = ["Company Admin", "Super Admin", "Superadmin"].includes(user?.role);
+  const [warrantyItem, setWarrantyItem] = useState<PricingItem | null>(null);
 
   const [items, setItems] = useState<PricingItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,7 +226,10 @@ export default function PricingValue() {
           as 0% — MRP and Sale Price simply show cost.{" "}
           <span className="font-medium text-gray-700">Bill Amount %</span> controls the Sales Order Form: for
           this item, the Bill Amt entered there must exceed its BOM material cost by more than this percent
-          (default 10%).
+          (default 10%).{" "}
+          <span className="font-medium text-gray-700">Warranty</span> is set here by the Company Admin: months (0 = none),
+          what it covers, and terms. Sales sees it at Deal Won, the deal keeps it, and the machine's warranty runs from delivery.
+          "(default)" means it was never set: 12 months, Comprehensive.
         </p>
       </div>
 
@@ -189,6 +270,7 @@ export default function PricingValue() {
                 <th className="px-4 py-3 text-center">Bill Amount %</th>
                 <th className="px-4 py-3 text-right">MRP</th>
                 <th className="px-4 py-3 text-right">Sale Price (MSP)</th>
+                <th className="px-4 py-3 text-left">Warranty</th>
                 <th className="px-4 py-3 text-center">Action</th>
               </tr>
             </thead>
@@ -246,6 +328,15 @@ export default function PricingValue() {
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-gray-800">{money(item.mrp)}</td>
                     <td className="px-4 py-3 text-right font-medium text-gray-800">{money(item.salePrice)}</td>
+                    <td className="px-4 py-3">
+                      <button type="button" disabled={!canSetWarranty} onClick={() => setWarrantyItem(item)}
+                        title={canSetWarranty ? "Set this product's warranty" : "Set by the Company Admin"}
+                        className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-xs ${canSetWarranty ? "hover:bg-orange-50" : "cursor-default"} ${item.warranty?.setAt ? "font-medium text-gray-800" : "text-gray-400"}`}>
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                        {warrantyText(item.warranty)}
+                        {!item.warranty?.setAt && <span className="italic">(default)</span>}
+                      </button>
+                    </td>
                     <td className="px-4 py-3 text-center">
                       {canEdit && (
                         <button
@@ -287,6 +378,10 @@ export default function PricingValue() {
           </div>
         )}
       </div>
+      {warrantyItem && (
+        <WarrantyDialog item={warrantyItem} onClose={() => setWarrantyItem(null)}
+          onSaved={(updated) => { setItems((prev) => prev.map((it) => (it._id === updated._id ? updated : it))); setWarrantyItem(null); }} />
+      )}
     </div>
   );
 }

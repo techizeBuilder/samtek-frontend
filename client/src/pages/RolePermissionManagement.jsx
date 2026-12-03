@@ -96,6 +96,16 @@ export default function RolePermissionManagement() {
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  // Feature 39 (1 Dec 2026): the Company Admin's only people page now (Employee Management is HR's), so
+  // the filters they use: department (set, or from the role), designation, operating unit, and the
+  // Heads waiting for their approval. All filtered and paged on the server.
+  const [deptFilter, setDeptFilter] = useState('all');
+  const [desigFilter, setDesigFilter] = useState('all');
+  const [unitFilter, setUnitFilter] = useState('all');
+  // Feature 42 (2 Dec 2026): the Company Admin's dashboard links here with ?headWaiting=1.
+  const [waitingOnly, setWaitingOnly] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('headWaiting') === '1'; } catch { return false; }
+  });
 
   const [formData, setFormData] = useState({
     username: '',
@@ -113,13 +123,18 @@ export default function RolePermissionManagement() {
 
   // Fetch users with pagination and filtering
   const { data: usersResponse, isLoading } = useQuery({
-    queryKey: ['/api/users', currentPage, pageSize, debouncedSearchTerm, roleFilter, statusFilter],
+    queryKey: ['/api/users', currentPage, pageSize, debouncedSearchTerm, roleFilter, statusFilter, deptFilter, desigFilter, unitFilter, waitingOnly],
     queryFn: () => {
       const params = new URLSearchParams({
         page: currentPage.toString(),
         limit: pageSize.toString(),
-        // Someone with no login has no permissions to set.
-        login: 'yes',
+        // Someone with no login has no permissions to set. (A Give Login request waiting for approval
+        // has none yet, so "Waiting for my approval" lists everyone waiting.)
+        ...(!waitingOnly && { login: 'yes' }),
+        ...(deptFilter !== 'all' && { departmentId: deptFilter }),
+        ...(desigFilter !== 'all' && { designationId: desigFilter }),
+        ...(unitFilter !== 'all' && { unitName: unitFilter }),
+        ...(waitingOnly && { headWaiting: '1' }),
         // Every role these people have, for the role filter (not just the Heads).
         withRoles: 'yes',
         ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
@@ -138,6 +153,16 @@ export default function RolePermissionManagement() {
     // loading state) while a new debounced search/filter is in flight.
     placeholderData: keepPreviousData
   });
+
+  // Feature 39: the lists behind the filters (the caller's own company's).
+  const { data: deptList } = useQuery({ queryKey: ['/api/departments', 'rp-filter'], queryFn: () => apiRequest('GET', '/api/departments'), refetchOnMount: 'always' });
+  const { data: desigList } = useQuery({ queryKey: ['/api/designations', 'rp-filter'], queryFn: () => apiRequest('GET', '/api/designations'), refetchOnMount: 'always' });
+  const { data: unitList } = useQuery({ queryKey: ['/api/users/unit-names'], queryFn: () => apiRequest('GET', '/api/users/unit-names'), refetchOnMount: 'always' });
+  const asList = (d) => (Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : []);
+  const departmentsForFilter = asList(deptList).filter((d) => d && d._id).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const designationsForFilter = asList(desigList).filter((d) => d && d._id).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const unitsForFilter = unitList?.units || [];
+  const nameOf = (list, id) => list.find((x) => String(x._id) === String(id))?.name || '';
 
   // Fetch companies for dropdown
   const { data: companiesResponse, isLoading: companiesLoading } = useQuery({
@@ -222,7 +247,7 @@ export default function RolePermissionManagement() {
   // Reset pagination when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearchTerm, roleFilter, statusFilter]);
+  }, [debouncedSearchTerm, roleFilter, statusFilter, deptFilter, desigFilter, unitFilter, waitingOnly]);
 
   // Update user mutation
   const updateUserMutation = useMutation({
@@ -654,7 +679,50 @@ export default function RolePermissionManagement() {
                 </Select>
               </div>
             </div>
-            {(searchTerm || (roleFilter && roleFilter !== 'all') || (statusFilter && statusFilter !== 'all')) && (
+            {/* Feature 39: department (set on the person, or from their role), designation, operating unit, waiting */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div>
+                <Label className="text-sm font-medium">Filter by Department</Label>
+                <Select value={deptFilter} onValueChange={setDeptFilter}>
+                  <SelectTrigger className="mt-1"><SelectValue placeholder="All departments" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All departments</SelectItem>
+                    {departmentsForFilter.map((d) => <SelectItem key={d._id} value={String(d._id)}>{d.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-sm font-medium">Filter by Designation</Label>
+                <Select value={desigFilter} onValueChange={setDesigFilter}>
+                  <SelectTrigger className="mt-1"><SelectValue placeholder="All designations" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All designations</SelectItem>
+                    {designationsForFilter.map((d) => <SelectItem key={d._id} value={String(d._id)}>{d.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              {unitsForFilter.length > 1 && (
+                <div>
+                  <Label className="text-sm font-medium">Filter by Operating Unit</Label>
+                  <Select value={unitFilter} onValueChange={setUnitFilter}>
+                    <SelectTrigger className="mt-1"><SelectValue placeholder="All units" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All units</SelectItem>
+                      {unitsForFilter.map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {(isCompanyAdmin || isSuperAdmin) && (
+                <div className="flex items-end">
+                  <label className="flex h-10 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm">
+                    <input type="checkbox" checked={waitingOnly} onChange={(e) => setWaitingOnly(e.target.checked)} />
+                    Waiting for my approval
+                  </label>
+                </div>
+              )}
+            </div>
+            {(searchTerm || (roleFilter && roleFilter !== 'all') || (statusFilter && statusFilter !== 'all') || deptFilter !== 'all' || desigFilter !== 'all' || unitFilter !== 'all' || waitingOnly) && (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm text-muted-foreground">Active filters:</span>
                 {searchTerm && (
@@ -683,6 +751,19 @@ export default function RolePermissionManagement() {
                     </Button>
                   </Badge>
                 )}
+                {[
+                  [deptFilter !== 'all', `Department: ${nameOf(departmentsForFilter, deptFilter)}`, () => setDeptFilter('all')],
+                  [desigFilter !== 'all', `Designation: ${nameOf(designationsForFilter, desigFilter)}`, () => setDesigFilter('all')],
+                  [unitFilter !== 'all', `Unit: ${unitFilter}`, () => setUnitFilter('all')],
+                  [waitingOnly, 'Waiting for my approval', () => setWaitingOnly(false)],
+                ].filter(([on]) => on).map(([, label, clear]) => (
+                  <Badge key={label} variant="secondary" className="gap-1">
+                    {label}
+                    <Button variant="ghost" size="sm" className="h-auto p-0 text-muted-foreground hover:text-foreground" onClick={clear}>
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </Badge>
+                ))}
                 {statusFilter && statusFilter !== 'all' && (
                   <Badge variant="secondary" className="gap-1">
                     Status: {statusFilter}
@@ -704,6 +785,10 @@ export default function RolePermissionManagement() {
                     setDebouncedSearchTerm('');
                     setRoleFilter('all');
                     setStatusFilter('all');
+                    setDeptFilter('all');
+                    setDesigFilter('all');
+                    setUnitFilter('all');
+                    setWaitingOnly(false);
                   }}
                   className="text-muted-foreground hover:text-foreground"
                 >

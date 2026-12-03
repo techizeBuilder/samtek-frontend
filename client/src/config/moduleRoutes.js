@@ -443,7 +443,8 @@ const employeeSelfServiceItems = ({ skipExpenses = false } = {}) =>
 
 const companyAdminMenuItems = [
   { label: 'Dashboard', path: '/hrms/CompanyAdmin/dashboard', icon: LayoutDashboard, module: 'hrms', feature: 'dashboard' },
-  { label: 'Employee Management', path: '/hrms/CompanyAdmin/employees', icon: Users, module: 'hrms', feature: 'employeeManagement' },
+  // Feature 39 (1 Dec 2026): no Employee Management for the Company Admin (it's HR's work); their people
+  // page is Roles & Permissions. The employeeManagement switch stays: it allows their add / edit / delete there.
   { label: 'My Company', path: '/hrms/CompanyAdmin/companies', icon: Building2, module: 'hrms', feature: 'myCompany' },
   { label: 'Pricing Value', path: '/hrms/CompanyAdmin/pricing-value', icon: Calculator, module: 'hrms', feature: 'pricingValue' },
   { label: 'Operating Units', path: '/hrms/CompanyAdmin/branches', icon: Building, module: 'hrms', feature: 'operatingUnits' },

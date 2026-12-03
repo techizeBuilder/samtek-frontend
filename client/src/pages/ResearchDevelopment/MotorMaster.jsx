@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
+import WarrantyCell from '@/components/warranty/WarrantyCell'; // feature 43
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -487,15 +488,16 @@ export default function MotorMaster() {
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Motor Type</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">HP / KWH</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Source</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider" title="Set by the Company Admin on Pricing Value">Warranty</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading ? (
-                  <tr><td colSpan={7} className="text-center py-10 text-slate-400">Loading...</td></tr>
+                  <tr><td colSpan={8} className="text-center py-10 text-slate-400">Loading...</td></tr>
                 ) : motors.length === 0 ? (
-                  <tr><td colSpan={7} className="text-center py-10 text-slate-400">No motors found.</td></tr>
+                  <tr><td colSpan={8} className="text-center py-10 text-slate-400">No motors found.</td></tr>
                 ) : motors.map(m => (
                   <tr key={m._id} className="border-b border-slate-50 hover:bg-slate-50">
                     <td className="px-5 py-3.5 font-mono text-xs font-semibold text-blue-700">{m.code}</td>
@@ -503,6 +505,8 @@ export default function MotorMaster() {
                     <td className="px-5 py-3.5 text-slate-600 text-xs">{m.motorDetails?.motorType || m.motorType || '—'}</td>
                     <td className="px-5 py-3.5 text-slate-600 text-xs">{m.motorDetails?.hp ? `${m.motorDetails.hp} HP` : '—'}{m.motorDetails?.kwh ? ` / ${m.motorDetails.kwh} KW` : ''}</td>
                     <td className="px-5 py-3.5 text-xs">{m.purchase ? 'Purchase' : m.internalManufacturing ? 'In House' : '—'}</td>
+                    {/* Feature 43: read-only; the Company Admin sets it on Pricing Value */}
+                    <td className="px-5 py-3.5 text-xs whitespace-nowrap" title="Set by the Company Admin on Pricing Value"><WarrantyCell w={m.warranty} /></td>
                     <td className="px-5 py-3.5">
                       {m.isDiscontinued
                         ? <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-600 border border-red-200">Discontinued</span>

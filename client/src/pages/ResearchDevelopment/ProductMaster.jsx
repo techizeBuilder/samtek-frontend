@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { provisionalNote } from '@/utils/priceProvisional';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
+import WarrantyCell from '@/components/warranty/WarrantyCell'; // feature 43
 import { useRD } from '@/contexts/RDContext';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -1215,15 +1216,16 @@ export default function ProductMaster() {
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Type</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Design Status</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Release</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider" title="Set by the Company Admin on Pricing Value">Warranty</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Last Updated</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {machinesListLoading ? (
-                  <tr><td colSpan={8} className="text-center py-12 text-slate-400">Loading...</td></tr>
+                  <tr><td colSpan={9} className="text-center py-12 text-slate-400">Loading...</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={8} className="text-center py-12 text-slate-400">No machines found matching the filters.</td></tr>
+                  <tr><td colSpan={9} className="text-center py-12 text-slate-400">No machines found matching the filters.</td></tr>
                 ) : filtered.map(m => (
                   <tr key={m._id} className="border-b border-slate-50 hover:bg-slate-50 transition-colors">
                     <td className="px-5 py-3.5 font-mono text-xs font-semibold text-blue-700 bg-blue-50/30">{m.code}</td>
@@ -1240,6 +1242,10 @@ export default function ProductMaster() {
                     </td>
                     <td className="px-5 py-3.5">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${releaseStatusBadge(m.releaseStatus)}`}>{m.releaseStatus}</span>
+                    </td>
+                    {/* Feature 43 (2 Dec 2026): read-only here; the Company Admin sets it on Pricing Value. */}
+                    <td className="px-5 py-3.5 text-xs whitespace-nowrap" title="Set by the Company Admin on Pricing Value">
+                      <WarrantyCell w={m.warranty} />
                     </td>
                     <td className="px-5 py-3.5 text-slate-500 text-xs">{m.updatedAt}</td>
                     <td className="px-5 py-3.5">
@@ -1304,7 +1310,7 @@ export default function ProductMaster() {
                 <label className="text-xs font-semibold text-slate-600 mb-1 block">Product Code *</label>
                 <div className="flex gap-2">
                   <Input className="bg-white flex-1" placeholder="e.g. CM-009" value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value }))} />
-                  <Button type="button" variant="outline" size="sm" onClick={() => suggestProductCode(form, setForm)} title="Suggest a free code from Name + Metrology + Variant">Generate</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => suggestProductCode(form, setForm)} title="Suggest a free code from Name + Metallurgy + Variant">Generate</Button>
                 </div>
                 {codeNote && <p className={`text-xs mt-1 ${/already exists/.test(codeNote) ? "text-red-600 font-medium" : "text-amber-700"}`}>{codeNote}</p>}
               </div>
@@ -1319,7 +1325,7 @@ export default function ProductMaster() {
                 <label className="text-xs font-semibold text-slate-600 mb-1 block">Product Size</label>
                 <Input className="bg-white" placeholder="e.g. 500x300x200mm" value={form.size} onChange={e => setForm(f => ({ ...f, size: e.target.value }))} />
               </div>
-              {renderDeletableDropdown('Metrology', 'Metrology', 'metrology', masterOptions.Metrology, form, setForm, { required: false })}
+              {renderDeletableDropdown('Metallurgy', 'Metrology', 'metrology', masterOptions.Metrology, form, setForm, { required: false })}
               {renderDeletableDropdown('Material Grade', 'MaterialGrade', 'materialGrade', masterOptions.MaterialGrade, form, setForm, { required: false })}
             </div>
 
@@ -1435,7 +1441,7 @@ export default function ProductMaster() {
                 <label className="text-xs font-semibold text-slate-600 mb-1 block">Product Code *</label>
                 <div className="flex gap-2">
                   <Input className="bg-white flex-1" value={editForm.code} onChange={e => setEditForm(f => ({ ...f, code: e.target.value }))} />
-                  <Button type="button" variant="outline" size="sm" onClick={() => suggestProductCode(editForm, setEditForm, selected?._id)} title="Suggest a free code from Name + Metrology + Variant">Generate</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => suggestProductCode(editForm, setEditForm, selected?._id)} title="Suggest a free code from Name + Metallurgy + Variant">Generate</Button>
                 </div>
                 {codeNote && <p className={`text-xs mt-1 ${/already exists/.test(codeNote) ? "text-red-600 font-medium" : "text-amber-700"}`}>{codeNote}</p>}
               </div>
@@ -1450,7 +1456,7 @@ export default function ProductMaster() {
                 <label className="text-xs font-semibold text-slate-600 mb-1 block">Product Size</label>
                 <Input className="bg-white" placeholder="e.g. 500x300x200mm" value={editForm.size} onChange={e => setEditForm(f => ({ ...f, size: e.target.value }))} />
               </div>
-              {renderDeletableDropdown('Metrology', 'Metrology', 'metrology', masterOptions.Metrology, editForm, setEditForm, { required: false })}
+              {renderDeletableDropdown('Metallurgy', 'Metrology', 'metrology', masterOptions.Metrology, editForm, setEditForm, { required: false })}
               {renderDeletableDropdown('Material Grade', 'MaterialGrade', 'materialGrade', masterOptions.MaterialGrade, editForm, setEditForm, { required: false })}
             </div>
 
@@ -1584,7 +1590,7 @@ export default function ProductMaster() {
                 </div>
 
                 <div className="bg-slate-50 rounded-lg p-3">
-                  <p className="text-xs text-slate-500 mb-1">Metrology</p>
+                  <p className="text-xs text-slate-500 mb-1">Metallurgy</p>
                   <p className="text-sm font-medium text-slate-800">{selected.metrology || 'N/A'}</p>
                 </div>
                 <div className="bg-slate-50 rounded-lg p-3">

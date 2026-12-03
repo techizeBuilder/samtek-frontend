@@ -20,11 +20,16 @@ export const adminSettingsApi = {
   // Full settings
   getAll: () => apiFetch('/'),
 
-  // SMTP (platform-wide, Super Admin only)
-  getGlobalSmtp: () => apiFetch('/global-smtp'),
-  addSmtp: (body) => apiFetch('/global-smtp', { method: 'POST', body: JSON.stringify(body) }),
-  updateSmtp: (id, body) => apiFetch(`/global-smtp/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  deleteSmtp: (id) => apiFetch(`/global-smtp/${id}`, { method: 'DELETE' }),
+  // Feature 37 (1 Dec 2026): the company's own mailboxes (Company Admin; passwords never come back)
+  getSmtp: () => apiFetch('/smtp'),
+  addSmtp: (body) => apiFetch('/smtp', { method: 'POST', body: JSON.stringify(body) }),
+  updateSmtp: (id, body) => apiFetch(`/smtp/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteSmtp: (id) => apiFetch(`/smtp/${id}`, { method: 'DELETE' }),
+
+  // Feature 37: the company's own integrations (lead sources + WhatsApp), one source saved at a time
+  getIntegrations: () => apiFetch('/integrations'),
+  saveIntegration: (channel, body) => apiFetch(`/integrations/${channel}`, { method: 'PUT', body: JSON.stringify(body) }),
+  revealIntegrationKey: (key, account) => apiFetch(`/integrations/reveal?key=${encodeURIComponent(key)}${account ? `&account=${encodeURIComponent(account)}` : ''}`),
 
   // Lead Stages
   addLeadStage: (body) => apiFetch('/lead-stages', { method: 'POST', body: JSON.stringify(body) }),

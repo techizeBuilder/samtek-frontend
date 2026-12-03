@@ -46,7 +46,7 @@ import SuperAdminOrders from "@/pages/super-admin/SuperAdminOrders";
 import SuperAdminSales from "@/pages/super-admin/SuperAdminSales";
 import SuperAdminCustomers from "@/pages/super-admin/SuperAdminCustomers";
 import SuperAdminSettings from "@/pages/super-admin/SuperAdminSettings";
-import SuperAdminApiSettings from "@/pages/super-admin/SuperAdminApiSettings";
+// Feature 37 (1 Dec 2026): SuperAdminApiSettings removed (integrations are each company's own now).
 import AdminSettings from "@/pages/admin/AdminSettings";
 import SuperAdminCompanies from "@/pages/super-admin/SuperAdminCompanies";
 import SuperAdminCompanyReport from "@/pages/super-admin/SuperAdminCompanyReport";
@@ -638,7 +638,9 @@ function Router() {
         <ProtectedRoute requiredRole="Company Admin">
           <Switch>
             <Route exact path="/hrms/CompanyAdmin/dashboard" component={CompanyAdminDashboard} />
-            <Route exact path="/hrms/CompanyAdmin/employees" component={HRMSEmployees} />
+            {/* Feature 39 (1 Dec 2026): Employee Management is HR's work; the Company Admin's people page is
+                Roles & Permissions. The old address (bookmarks, older bells) opens it. */}
+            <Route exact path="/hrms/CompanyAdmin/employees"><Redirect to="/hrms/CompanyAdmin/user-management" replace /></Route>
             <Route exact path="/hrms/CompanyAdmin/companies" component={MyCompany} />
             <Route exact path="/hrms/CompanyAdmin/pricing-value" component={PricingValue} />
             <Route exact path="/hrms/CompanyAdmin/branches" component={HRMSBranches} />
@@ -1017,11 +1019,6 @@ function Router() {
       <Route path="/super-admin/settings">
         <ProtectedRoute requiredRole="Super Admin">
           <SuperAdminSettings />
-        </ProtectedRoute>
-      </Route>
-      <Route path="/super-admin/api-settings">
-        <ProtectedRoute requiredRole="Super Admin">
-          <SuperAdminApiSettings />
         </ProtectedRoute>
       </Route>
       <Route path="/admin/settings">
