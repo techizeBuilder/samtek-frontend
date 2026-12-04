@@ -262,16 +262,16 @@ export default function PricingValue() {
           <table className="w-full text-sm">
             <thead className="sticky top-16 z-10 bg-gray-50 text-xs text-gray-500 uppercase">
               <tr>
-                <th className="px-4 py-3 text-left">Item Code</th>
-                <th className="px-4 py-3 text-left">Item Name</th>
-                <th className="px-4 py-3 text-right">Cost</th>
-                <th className="px-4 py-3 text-center">Profit %</th>
-                <th className="px-4 py-3 text-center">Discount %</th>
-                <th className="px-4 py-3 text-center">Bill Amount %</th>
-                <th className="px-4 py-3 text-right">MRP</th>
-                <th className="px-4 py-3 text-right">Sale Price (MSP)</th>
-                <th className="px-4 py-3 text-left">Warranty</th>
-                <th className="px-4 py-3 text-center">Action</th>
+                <th className="px-2 py-3 text-left">Item Code</th>
+                <th className="px-2 py-3 text-left">Item Name</th>
+                <th className="px-2 py-3 text-right">Cost</th>
+                <th className="px-2 py-3 text-center">Profit %</th>
+                <th className="px-2 py-3 text-center">Discount %</th>
+                <th className="px-2 py-3 text-center">Bill Amount %</th>
+                <th className="px-2 py-3 text-right">MRP</th>
+                <th className="px-2 py-3 text-right">Sale Price (MSP)</th>
+                <th className="px-2 py-3 text-left">Warranty</th>
+                <th className="px-2 py-3 text-center">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -280,8 +280,8 @@ export default function PricingValue() {
                 const draft = drafts[item._id] || { profitPercent: "", discountPercent: "", billAmountPercent: "10" };
                 return (
                   <tr key={item._id} className="border-t border-gray-100">
-                    <td className="px-4 py-3 font-medium text-gray-800">{item.code}</td>
-                    <td className="px-4 py-3 text-gray-600">
+                    <td className="px-2 py-3 font-medium text-gray-800">{item.code}</td>
+                    <td className="px-2 py-3 text-gray-600">
                       {item.name}
                       {!cost && (
                         <span className="block text-[11px] text-gray-400 italic mt-0.5">
@@ -289,8 +289,8 @@ export default function PricingValue() {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right text-gray-600">{cost != null ? money(cost) : "—"}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-2 py-3 text-right text-gray-600">{cost != null ? money(cost) : "—"}</td>
+                    <td className="px-2 py-3">
                       <input
                         type="number"
                         min={0}
@@ -299,10 +299,10 @@ export default function PricingValue() {
                         value={draft.profitPercent}
                         onChange={(e) => setDraft(item._id, "profitPercent", e.target.value)}
                         disabled={!canEdit}
-                        className="w-20 border border-gray-300 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-16 border border-gray-300 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-50 disabled:cursor-not-allowed"
                       />
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-2 py-3">
                       <input
                         type="number"
                         min={0}
@@ -311,10 +311,10 @@ export default function PricingValue() {
                         value={draft.discountPercent}
                         onChange={(e) => setDraft(item._id, "discountPercent", e.target.value)}
                         disabled={!canEdit}
-                        className="w-20 border border-gray-300 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-16 border border-gray-300 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-50 disabled:cursor-not-allowed"
                       />
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-2 py-3">
                       <input
                         type="number"
                         min={0}
@@ -323,12 +323,12 @@ export default function PricingValue() {
                         value={draft.billAmountPercent}
                         onChange={(e) => setDraft(item._id, "billAmountPercent", e.target.value)}
                         disabled={!canEdit}
-                        className="w-20 border border-gray-300 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-16 border border-gray-300 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-50 disabled:cursor-not-allowed"
                       />
                     </td>
-                    <td className="px-4 py-3 text-right font-medium text-gray-800">{money(item.mrp)}</td>
-                    <td className="px-4 py-3 text-right font-medium text-gray-800">{money(item.salePrice)}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-2 py-3 text-right font-medium text-gray-800">{money(item.mrp)}</td>
+                    <td className="px-2 py-3 text-right font-medium text-gray-800">{money(item.salePrice)}</td>
+                    <td className="px-2 py-3">
                       <button type="button" disabled={!canSetWarranty} onClick={() => setWarrantyItem(item)}
                         title={canSetWarranty ? "Set this product's warranty" : "Set by the Company Admin"}
                         className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-xs ${canSetWarranty ? "hover:bg-orange-50" : "cursor-default"} ${item.warranty?.setAt ? "font-medium text-gray-800" : "text-gray-400"}`}>
@@ -337,7 +337,7 @@ export default function PricingValue() {
                         {!item.warranty?.setAt && <span className="italic">(default)</span>}
                       </button>
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-2 py-3 text-center">
                       {canEdit && (
                         <button
                           onClick={() => saveItem(item)}

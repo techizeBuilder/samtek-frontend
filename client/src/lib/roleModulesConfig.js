@@ -105,6 +105,9 @@ export const MODULES = [
       // buying work is its own 'purchase' module below; Accounts keeps the money side.
       { key: 'vendorPayments', label: 'Vendor Payments (bills, payments, ageing, refunds)' },
       { key: 'tenderExpenses', label: 'Tender Expenses' },
+      // Security row 7, A2 / A4 (3 Dec 2026): the Accounts → Expenses page (company expenses + paying employees'
+      // approved expense claims) needs this switch, and the server now checks it. It was missing here, so HR couldn't give it.
+      { key: 'expenses', label: 'Expenses (company expenses, pay employee claims)' },
       { key: 'gstAndTds', label: 'GST & TDS' },
       { key: 'damageAndExpiry', label: 'Damage & Expiry' },
       { key: 'salesmanSettlement', label: 'Salesman Settlement' },
