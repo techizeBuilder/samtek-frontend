@@ -241,7 +241,10 @@ export default function QCInspection() {
   // Reject qty only matters when the job still holds more than 1 unit — for a
   // single-unit job, Fail always rejects that one unit, same as before.
   // (The breakdown replaces these three for purchase / store QC.)
-  const showRejectQtyInput = decision === 'Fail' && !breakdown && !serialMode && !multiSize && lineQty > 1;
+  // A job Production built is rejected whole (feature 44 decision L, 5 Dec 2026): it goes back to the same order for
+  // Production to fix and resubmit. The job doesn't record which unit failed, so a part-reject can't reopen one.
+  const builtJob = !!job && !['Purchase', 'Store', 'SubChildPartJobWork'].includes(job.source);
+  const showRejectQtyInput = decision === 'Fail' && !breakdown && !serialMode && !multiSize && lineQty > 1 && !builtJob;
   const showSerialPicker = decision === 'Fail' && !breakdown && serialMode;
   const showSizeRejects = decision === 'Fail' && !breakdown && !serialMode && multiSize;
   const parsedRejectQty = breakdown ? breakdownTotal : showSerialPicker ? rejectSerials.length : showSizeRejects ? sizeRejectTotal : showRejectQtyInput ? Number(rejectQty) : lineQty;
@@ -733,6 +736,11 @@ export default function QCInspection() {
                 </div>
               )}
 
+              {decision === 'Fail' && builtJob && (
+                <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+                  {lineQty > 1 ? `All ${lineQty} ${job.unit || 'units'} go back to Production. ` : ''}Production fixes it on the same order and sends it back to QC.
+                </p>
+              )}
               {showRejectQtyInput && (
                 <div>
                   <Label>Reject Quantity <span className="text-red-500">*</span></Label>

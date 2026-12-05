@@ -92,16 +92,6 @@ export function ProductionProvider({ children }) {
     onSuccess: invalidateOrders,
   });
 
-  const decideReworkMutation = useMutation({
-    mutationFn: (id) => apiRequest('PUT', `${BASE}/orders/${id}/decide-rework`),
-    onSuccess: invalidateOrders,
-  });
-
-  const decideRepairMutation = useMutation({
-    mutationFn: (id) => apiRequest('PUT', `${BASE}/orders/${id}/decide-repair`),
-    onSuccess: invalidateOrders,
-  });
-
   // ── Material mutations ─────────────────────────────────────────────────────
   const addMaterialDemandMutation = useMutation({
     mutationFn: ({ orderId, demand }) => apiRequest('POST', `${BASE}/orders/${orderId}/materials`, demand),
@@ -202,8 +192,6 @@ export function ProductionProvider({ children }) {
   const verifyBOM = useCallback((id) => verifyBOMMutation.mutateAsync(id), []);
   const verifyDesign = useCallback((id) => verifyDesignMutation.mutateAsync(id), []);
   const markMaterialIssued = useCallback((id) => markMaterialIssuedMutation.mutateAsync(id), []);
-  const decideRework = useCallback((id) => decideReworkMutation.mutateAsync(id), []);
-  const decideRepair = useCallback((id) => decideRepairMutation.mutateAsync(id), []);
   const addMaterialDemand = useCallback((orderId, demand) => addMaterialDemandMutation.mutateAsync({ orderId, demand }), []);
   const updateMaterialStatus = useCallback((orderId, materialId, status) => updateMaterialStatusMutation.mutate({ orderId, materialId, status }), []);
   const addTeam = useCallback((data) => addTeamMutation.mutate(data), []);
@@ -354,8 +342,6 @@ export function ProductionProvider({ children }) {
       teamsLoading,
       verifyBOM,
       verifyDesign,
-      decideRework,
-      decideRepair,
       addMaterialDemand,
       updateMaterialStatus,
       markMaterialIssued,

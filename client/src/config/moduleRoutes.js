@@ -36,7 +36,6 @@ const productionMenuItems = [
   { label: 'Task Management', path: '/production/task-management', icon: CheckSquare, module: 'production', feature: 'taskManagement' },
   { label: 'My Task', path: '/production/my-task', icon: CheckSquare, module: 'production' },
   { label: 'Orders', path: '/production/orders', icon: ClipboardList, module: 'production', feature: 'orders' },
-  { label: 'Repair Production', path: '/production/repair', icon: ShieldAlert, module: 'production', feature: 'repairProduction' },
   { label: 'Work Planning', path: '/production/work-planning', icon: Calendar, module: 'production', feature: 'workPlanning' },
   { label: 'Process & QC', path: '/production/process-execution', icon: Cog, module: 'production', feature: 'processQc' },
   { label: 'Manpower', path: '/production/manpower', icon: Users, module: 'production', feature: 'manpower' },

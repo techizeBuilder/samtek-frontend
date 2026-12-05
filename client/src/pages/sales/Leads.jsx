@@ -27,6 +27,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import LeadRequirement from '@/components/sales/LeadRequirement';
 import {
   Dialog,
   DialogContent,
@@ -2160,9 +2161,8 @@ const assignableUsers = (usersData?.users || []).filter(
                       <p className="text-sm text-gray-600 mt-1">
                         <span className="font-bold">Product Required:</span> {lead.productRequired}
                       </p>
-                      <p className="text-xs text-gray-500 mt-1 line-clamp-1">
-                        {lead.describeRequirements || "I'm interested in buying this product. Kindly send us the details."}
-                      </p>
+                      {/* The requirement (hover / click for all of it) + the website form's details (5 Dec 2026) */}
+                      <LeadRequirement lead={lead} />
                     </div>
                   </div>
 

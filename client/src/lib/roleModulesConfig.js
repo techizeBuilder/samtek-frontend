@@ -71,7 +71,6 @@ export const MODULES = [
     label: 'Production',
     features: [
       { key: 'orders', label: 'Orders' },
-      { key: 'repairProduction', label: 'Repair Production' },
       { key: 'workPlanning', label: 'Work Planning' },
       { key: 'processQc', label: 'Process & QC' },
       { key: 'manpower', label: 'Manpower' },
@@ -504,7 +503,6 @@ const roleDefaultModules = (role) => {
           dashboard: true,
           features: [
             createFeaturePermissions('production', 'orders', { view: true, add: true, edit: true, delete: true, alter: true }),
-            createFeaturePermissions('production', 'repairProduction', { view: true, add: true, edit: true, delete: true, alter: true }),
             createFeaturePermissions('production', 'workPlanning', { view: true, add: true, edit: true, delete: true, alter: true }),
             createFeaturePermissions('production', 'processQc', { view: true, add: true, edit: true, delete: true, alter: true }),
             createFeaturePermissions('production', 'manpower', { view: true, add: true, edit: true, delete: true, alter: true }),

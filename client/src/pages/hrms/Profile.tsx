@@ -100,7 +100,6 @@ const ROLE_MODULES_CONFIG: Record<string, { moduleName: string; features: { key:
     features: [
       { key: "dashboard", label: "Dashboard" },
       { key: "orders", label: "Orders" },
-      { key: "repairProduction", label: "Repair Production" },
       { key: "workPlanning", label: "Work Planning" },
       { key: "processQc", label: "Process & QC" },
       { key: "manpower", label: "Manpower" },
