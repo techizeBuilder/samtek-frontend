@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useSearch } from 'wouter';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { sendWhatsApp } from '@/lib/whatsapp';
@@ -460,11 +461,15 @@ const Leads = () => {
   // themselves stay plain names, same as before, for the backend regex query.
   const [filterStateIso, setFilterStateIso] = useState('');
 
+  // The search box asks the server only after a pause in typing (4 Dec
+  // 2026): it sent one request per key.
+  const debouncedSearch = useDebouncedValue(searchTerm.trim(), 400);
+
   // Jump back to page 1 whenever any filter/search/sort/page-size changes —
   // otherwise you could land on, say, page 4 of a now much smaller result set.
   useEffect(() => {
     setPage(1);
-  }, [activeTab, searchTerm, limit, sortBy, appliedFilters]);
+  }, [activeTab, debouncedSearch, limit, sortBy, appliedFilters]);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -1043,16 +1048,18 @@ const assignableUsers = (usersData?.users || []).filter(
 
   // Fetch leads
   const { data: leadsData, isLoading, refetch } = useQuery({
-    queryKey: ['leads', activeTab, searchTerm, limit, sortBy, appliedFilters, page],
+    queryKey: ['leads', activeTab, debouncedSearch, limit, sortBy, appliedFilters, page],
     queryFn: () => leadApi.getAll({
       status: activeTab,
-      search: searchTerm,
+      search: debouncedSearch,
       limit,
       sortBy,
       page,
       ...appliedFilters
     }),
-    keepPreviousData: true,
+    // v5 form: keep the current list on screen while the next one loads
+    // (`keepPreviousData: true` is ignored by React Query v5).
+    placeholderData: keepPreviousData,
   });
 
   const leads = leadsData?.leads || [];

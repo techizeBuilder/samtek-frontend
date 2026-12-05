@@ -16,11 +16,9 @@ import {
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { InfoTip, ActionCard, Tile as KitTile, Banner, PeriodSelect, PERIOD_LABEL } from "@/components/dashboard/DashboardKit";
 
-const LANG_KEY = "samtek.caDashboardLang";
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
-const daysSince = (d) => (d ? Math.max(0, Math.floor((Date.now() - new Date(d).getTime()) / 86400000)) : null);
 
 // ─── "How it's worked out" (English / Hinglish, remembered) ────────────────────
 const EXPLAIN = {
@@ -39,11 +37,11 @@ const EXPLAIN = {
   billed: ["Real Pakka bills (Bill + GST) dated in the period, minus approved returns. The same Net Sales as Accounts → Financial Summary. Compared with the same days of the period before.", "Period mein bane asli Pakka bill (Bill + GST), approved returns ghata ke. Accounts → Financial Summary ki Net Sales jaisa hi. Pichhle period ke utne hi dinon se tulna."],
   billedCash: ["Billed (Pakka bills − returns) plus the cash on the order forms submitted in the period. The difference from Billed is the cash.", "Billed (Pakka bills − returns) aur period mein submit hue order forms ka cash. Billed se jitna zyada, utna cash."],
   cashToCollect: ["Cash on submitted order forms that Accounts hasn't marked received yet (all open orders, not just this period).", "Submitted order forms ka cash jise Accounts ne abhi received mark nahi kiya (saare khule orders, sirf is period ke nahi)."],
-  orders: ["Orders approved in the period (approved, in production or completed now).", "Period mein approve hue orders (abhi approved, production mein ya completed)."],
+  orders: ["Orders whose deal the Service team verified in the period (Deal Verifications, after Sales marks the lead Deal Won). It isn't the Order Form or the advance payment. Counted whether the order is still open or already billed.", "Period mein jin orders ki deal Service team ne verify ki (Deal Verifications, Sales ke lead ko Deal Won karne ke baad). Order Form ya advance payment se nahi. Order abhi khula ho ya bill ho chuka, dono gine jaate hain."],
   leads: ["New = leads created in the period. Converted = orders made from a lead in the period. Conversion = converted ÷ new.", "New = period mein bani leads. Converted = period mein lead se bane orders. Conversion = converted ÷ new."],
   received: ["Customer payments Accounts verified in the period (billed side).", "Period mein Accounts ne customer ke jo payments verify kiye (billed side)."],
   customersOwe: ["What customers owe today: each customer's outstanding (Bill + GST − advance).", "Aaj customers ka bakaya: har customer ka outstanding (Bill + GST − advance)."],
-  completed: ["Orders marked completed in the period.", "Period mein complete hue orders."],
+  completed: ["Orders Accounts billed in the period: a Pakka or Kachha bill made from the order closes it as completed. Billed, not necessarily delivered (delivery is tracked separately).", "Period mein jin orders ka Accounts ne bill banaya: order se Pakka ya Kachha bill bante hi order completed ho jaata hai. Bill bana hai, delivery zaroori nahi hui (delivery alag track hoti hai)."],
   late: ["Open orders not delivered whose delivery date has passed (today's figure).", "Khule orders jo deliver nahi hue aur delivery date nikal gayi (aaj ka figure)."],
   vendorsOwed: ["What we owe vendors now and how much of it is overdue: the same figures as Purchase Approvals → Dashboard.", "Vendors ko abhi kitna dena hai aur usme kitna overdue: Purchase Approvals → Dashboard jaise hi figures."],
   attendance: ["(Present + half of Half days) ÷ (Present + Half day + Absent) of the period's attendance records. The change is in points.", "(Present + Half day ka aadha) ÷ (Present + Half day + Absent), period ke attendance records se. Badlav points mein."],
@@ -51,28 +49,8 @@ const EXPLAIN = {
   lateOrders: ["The oldest late orders first: open, not delivered, delivery date passed.", "Sabse purane late orders pehle: khule, deliver nahi hue, delivery date nikal gayi."],
   lowStock: ["Items whose stock is below their minimum stock, the biggest shortfall first (fabrication items are counted by size on their own page).", "Jin items ka stock minimum se kam hai, sabse zyada kami pehle (fabrication items size-wise apne page par)."],
 };
-function InfoTip({ k }) {
-  const [lang, setLang] = useState(() => { try { return localStorage.getItem(LANG_KEY) === "hi" ? 1 : 0; } catch { return 0; } });
-  const pick = (l) => { setLang(l); try { localStorage.setItem(LANG_KEY, l ? "hi" : "en"); } catch { /* private window */ } };
-  if (!EXPLAIN[k]) return null;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button type="button" aria-label="How it's worked out" className="text-gray-400 hover:text-gray-600" onClick={(e) => e.stopPropagation()}>
-          <Info className="h-3.5 w-3.5" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-72 text-xs leading-relaxed" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-2 flex gap-1">
-          {["English", "Hinglish"].map((l, i) => (
-            <button key={l} type="button" onClick={() => pick(i)} className={`rounded px-2 py-0.5 ${lang === i ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-600"}`}>{l}</button>
-          ))}
-        </div>
-        <p className="text-gray-700">{EXPLAIN[k][lang]}</p>
-      </PopoverContent>
-    </Popover>
-  );
-}
+// The ⓘ, cards, tiles and ▲/▼ come from the shared dashboard kit (feature 44, 5 Dec 2026); the texts stay here.
+const Tip = ({ k }) => <InfoTip text={EXPLAIN[k]} />;
 
 // ─── Waiting for you ──────────────────────────────────────────────────────────
 const QUEUE = {
@@ -88,55 +66,11 @@ const QUEUE = {
 function QueueCard({ q }) {
   const meta = QUEUE[q.key];
   if (!meta) return null;
-  const Icon = meta.icon;
-  const age = daysSince(q.oldestAt);
-  const zero = !q.count;
-  return (
-    <Link href={meta.href} className={`group flex items-start gap-3 rounded-xl border p-4 transition-shadow hover:shadow-md ${zero ? "border-gray-100 bg-gray-50/60" : "border-amber-200 bg-white"}`}>
-      <div className={`rounded-lg p-2 ${zero ? "bg-gray-100 text-gray-400" : "bg-amber-50 text-amber-600"}`}><Icon className="h-5 w-5" /></div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <p className={`truncate text-sm font-medium ${zero ? "text-gray-400" : "text-gray-800"}`}>{meta.label}</p>
-          <InfoTip k={q.key} />
-        </div>
-        <p className={`text-2xl font-bold ${zero ? "text-gray-300" : "text-gray-900"}`}>{q.count}</p>
-        {!zero && meta.sub && <p className="text-xs text-gray-500">{meta.sub(q)}</p>}
-        {!zero && age != null && (
-          <p className={`text-xs ${age > 3 ? "font-medium text-red-600" : "text-gray-500"}`}>oldest {age === 0 ? "today" : `${age} day${age === 1 ? "" : "s"}`}</p>
-        )}
-      </div>
-    </Link>
-  );
+  return <ActionCard label={meta.label} icon={meta.icon} href={meta.href} count={q.count} oldestAt={q.oldestAt} sub={meta.sub ? meta.sub(q) : null} text={EXPLAIN[q.key]} />;
 }
 
-function Tile({ k, icon: Icon, title, value, sub, tone = "blue", change = undefined, points = false, onDoubleClick = undefined, href = undefined }) {
-  const tones = { blue: "bg-blue-50 text-blue-600", green: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", purple: "bg-purple-50 text-purple-600", red: "bg-red-50 text-red-600", slate: "bg-slate-100 text-slate-600" };
-  const body = (
-    <div className="flex h-full items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm" onDoubleClick={onDoubleClick}>
-      <div className={`rounded-lg p-2 ${tones[tone]}`}><Icon className="h-5 w-5" /></div>
-      <div className="min-w-0 select-none">
-        <div className="flex items-center gap-1.5"><p className="text-sm text-gray-500">{title}</p><InfoTip k={k} /></div>
-        <p className="text-2xl font-bold text-gray-900">{value}</p>
-        {change !== undefined && <Change value={change} points={points} />}
-        {sub && <p className="text-xs text-gray-500">{sub}</p>}
-      </div>
-    </div>
-  );
-  return href ? <Link href={href} className="block">{body}</Link> : body;
-}
+const Tile = ({ k, ...rest }) => <KitTile text={EXPLAIN[k]} {...rest} />;
 
-/** ▲ / ▼ against the same stretch of the period before; "—" when there's nothing to compare with. */
-function Change({ value, points = false }) {
-  if (value == null) return <p className="text-xs text-gray-400">— vs before</p>;
-  const up = value > 0, flat = value === 0;
-  return (
-    <p className={`text-xs font-medium ${flat ? "text-gray-500" : up ? "text-emerald-600" : "text-red-600"}`}>
-      {flat ? "=" : up ? "▲" : "▼"} {Math.abs(value)}{points ? " pts" : "%"} <span className="font-normal text-gray-400">vs before</span>
-    </p>
-  );
-}
-
-const PERIOD_LABEL = { month: "This month", lastMonth: "Last month", "3m": "Last 3 months", year: "This year" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthName = (k) => `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(2, 4)}`;
 const short = (n) => (n >= 1e7 ? `₹${(n / 1e7).toFixed(1)}Cr` : n >= 1e5 ? `₹${(n / 1e5).toFixed(1)}L` : n >= 1e3 ? `₹${Math.round(n / 1e3)}k` : `₹${Math.round(n)}`);
@@ -148,7 +82,7 @@ function BilledChart({ rows, valueKey, title, onDoubleClick }) {
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm" onDoubleClick={onDoubleClick}>
       <div className="mb-2 flex items-center gap-1.5 select-none">
-        <p className="text-sm font-medium text-gray-700">{title}, last 6 months</p><InfoTip k="chart" />
+        <p className="text-sm font-medium text-gray-700">{title}, last 6 months</p><Tip k="chart" />
       </div>
       <div className="h-52" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
@@ -230,18 +164,12 @@ export default function CompanyAdminDashboard() {
 
       {/* 1. Waiting for you */}
       <section className="space-y-3">
-        {isLoading ? (
-          <div className="h-12 animate-pulse rounded-xl bg-gray-100" />
-        ) : waiting?.total ? (
-          <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
-            <AlertTriangle className="h-5 w-5" />
-            <p className="font-semibold">{waiting.total} thing{waiting.total === 1 ? " is" : "s are"} waiting for you</p>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-800">
-            <CheckCircle2 className="h-5 w-5" /><p className="font-semibold">All clear: nothing is waiting for you</p>
-          </div>
-        )}
+        <div>
+          <h2 className="text-lg font-semibold text-gray-900">Waiting for your approval</h2>
+          <p className="text-xs text-gray-500">Click a card to open its approvals; the ⓘ explains what it counts.</p>
+        </div>
+        <Banner total={waiting?.total} loading={isLoading} clearText="All clear: nothing is waiting for you"
+          waitingText={(n) => `${n} thing${n === 1 ? " is" : "s are"} waiting for you`} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {(waiting?.items || []).map((q) => <QueueCard key={q.key} q={q} />)}
         </div>
@@ -264,9 +192,7 @@ export default function CompanyAdminDashboard() {
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-gray-900">{PERIOD_LABEL[period]}</h2>
-          <select value={period} onChange={(e) => changePeriod(e.target.value)} className="h-8 rounded-md border border-gray-300 bg-white px-2 text-sm">
-            {Object.entries(PERIOD_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </select>
+          <PeriodSelect value={period} onChange={changePeriod} />
         </div>
         {month && (
           <>
@@ -303,7 +229,7 @@ export default function CompanyAdminDashboard() {
           <h2 className="text-lg font-semibold text-gray-900">Needs attention</h2>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
             <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-              <div className="mb-2 flex items-center gap-1.5"><Clock3 className="h-4 w-4 text-red-500" /><p className="text-sm font-medium text-gray-700">Late orders ({month.attention.lateOrders.count})</p><InfoTip k="lateOrders" /></div>
+              <div className="mb-2 flex items-center gap-1.5"><Clock3 className="h-4 w-4 text-red-500" /><p className="text-sm font-medium text-gray-700">Late orders ({month.attention.lateOrders.count})</p><Tip k="lateOrders" /></div>
               {month.attention.lateOrders.rows.length === 0 ? <p className="text-sm text-gray-400">None late.</p> : (
                 <ul className="divide-y divide-gray-50 text-sm">
                   {month.attention.lateOrders.rows.map((o) => (
@@ -316,7 +242,7 @@ export default function CompanyAdminDashboard() {
               )}
             </div>
             <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-              <div className="mb-2 flex items-center gap-1.5"><PackageX className="h-4 w-4 text-amber-500" /><p className="text-sm font-medium text-gray-700">Low stock ({month.attention.lowStock.count})</p><InfoTip k="lowStock" /></div>
+              <div className="mb-2 flex items-center gap-1.5"><PackageX className="h-4 w-4 text-amber-500" /><p className="text-sm font-medium text-gray-700">Low stock ({month.attention.lowStock.count})</p><Tip k="lowStock" /></div>
               {month.attention.lowStock.rows.length === 0 ? <p className="text-sm text-gray-400">Nothing below its minimum.</p> : (
                 <ul className="divide-y divide-gray-50 text-sm">
                   {month.attention.lowStock.rows.map((i) => (
@@ -329,7 +255,7 @@ export default function CompanyAdminDashboard() {
               )}
             </div>
             <Link href="/hrms/CompanyAdmin/purchase-approvals" className="block rounded-xl border border-gray-200 bg-white p-4 shadow-sm hover:shadow-md">
-              <div className="mb-2 flex items-center gap-1.5"><ShoppingCart className="h-4 w-4 text-blue-500" /><p className="text-sm font-medium text-gray-700">Vendor payments</p><InfoTip k="vendorsOwed" /></div>
+              <div className="mb-2 flex items-center gap-1.5"><ShoppingCart className="h-4 w-4 text-blue-500" /><p className="text-sm font-medium text-gray-700">Vendor payments</p><Tip k="vendorsOwed" /></div>
               <p className="text-sm text-gray-700">{month.attention.purchase.overdue ? <><span className="font-semibold text-red-600">{inr(month.attention.purchase.overdue)}</span> overdue on {month.attention.purchase.overdueBills} bill{month.attention.purchase.overdueBills === 1 ? "" : "s"}</> : "Nothing overdue."}</p>
               <p className="mt-1 text-xs text-blue-600">Open the Purchase dashboard →</p>
             </Link>

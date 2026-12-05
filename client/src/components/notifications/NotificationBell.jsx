@@ -284,8 +284,10 @@ export const NotificationBell = () => {
       <DropdownMenuTrigger asChild>
         {/* Feature 41 (2 Dec 2026, the client): a bigger bell (24 px, was 20) and count (22 px, 13 px bold, was
             20 px / 12 px), a pill that widens for "12" / "99+", with a white ring to stand off the bell. Sits off the
-            bell's top-right corner (-top-2 -right-3), so the bell stays fully visible (browser test, 2 Dec). */}
-        <Button variant="ghost" size="sm" className="relative h-10 w-10 p-0 text-slate-600 hover:text-slate-800" aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
+            bell's top-right corner (-top-2 -right-3), so the bell stays fully visible (browser test, 2 Dec).
+            5 Dec: the shared Button forces every icon inside it to 16 px ([&_svg]:size-4), which beat the bell's own
+            h-6 w-6, so only the button's box had grown. [&_svg]:size-6 replaces that rule here (cn / tailwind-merge). */}
+        <Button variant="ghost" size="sm" className="relative h-10 w-10 p-0 text-slate-600 hover:text-slate-800 [&_svg]:size-6" aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
           <Bell className="h-6 w-6" />
           {unreadCount > 0 && (
             <Badge

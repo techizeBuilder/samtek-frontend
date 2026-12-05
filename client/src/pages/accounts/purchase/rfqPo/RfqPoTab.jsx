@@ -147,19 +147,22 @@ export default function RfqPoTab({ focusItemId = null, onPOCreated }) {
   }, [prs, board.groups, catalogById]);
 
   // Filters / search never hide a card — matches move to the top.
-  const subFieldFor = { Inventory: 'itemCategories', 'Product Master': 'category' };
+  // The second filter: Inventory items by Item Type, Product Master by
+  // category. 4 Dec 2026: Inventory used Item Category (itemCategories),
+  // which the client removed from the Inventory form on 3 Dec.
+  const subFieldFor = { Inventory: 'itemType', 'Product Master': 'category' };
   const categoriesOf = (meta) => {
     const field = subFieldFor[meta?.source];
     if (!field) return [];
-    const raw = field === 'itemCategories' ? (meta[field] || []) : [meta[field]];
-    return raw.map(v => String(v || '').trim()).filter(Boolean);
+    return [String(meta[field] || '').trim()].filter(Boolean);
   };
   const sourceOptions = useMemo(() => ['Inventory', 'Product Master', 'Motor Master'].filter(s => cards.some(c => c.meta?.source === s)), [cards]);
   const categoryOptions = useMemo(() => {
     if (!subFieldFor[filters.source]) return [];
-    const set = new Set();
-    cards.filter(c => c.meta?.source === filters.source).forEach(c => categoriesOf(c.meta).forEach(v => set.add(v)));
-    return [...set].sort((a, b) => a.localeCompare(b));
+    // One option per value, whatever its letter case ("RAW MATERIAL" = "Raw Material").
+    const byKey = new Map();
+    cards.filter(c => c.meta?.source === filters.source).forEach(c => categoriesOf(c.meta).forEach(v => { if (!byKey.has(pad(v))) byKey.set(pad(v), v); }));
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b));
   }, [cards, filters.source]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The search box updates as you type, but the cards re-sort only after a

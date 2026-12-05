@@ -53,7 +53,7 @@ export const formatTotalWeight = (mat) => {
 
 export const CATALOG_KEY_TO_MATERIAL_FIELD = {
   itemType: 'inventoryItemType', name: 'item', code: 'code', modelNumber: 'modelNumber',
-  brand: 'brand', itemCategories: 'itemCategories', sourceType: 'sourceType', itemSourceType: 'itemSourceType',
+  brand: 'brand', sourceType: 'sourceType', itemSourceType: 'itemSourceType',
   metrology: 'metrology', materialGrade: 'materialGrade',
   unit: 'unit', dimensions: 'dimensions', description: 'description',
 };
@@ -137,9 +137,6 @@ export const formatUnitWeight = (mat) => {
 export const formatCatalogFieldValue = (catalogKey, mat) => {
   const fieldKey = CATALOG_KEY_TO_MATERIAL_FIELD[catalogKey];
   const raw = mat[fieldKey];
-  if (catalogKey === 'itemCategories') {
-    return Array.isArray(raw) && raw.length ? raw.join(', ') : '—';
-  }
   if (catalogKey === 'dimensions') {
     // "Dimensions" stays a shared column used by every material — for a
     // Fabrication Master material, or any non-fabrication material entered

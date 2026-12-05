@@ -264,7 +264,7 @@ export default function RfqItemList({
           </select>
           {categoryOptions.length > 0 && (
             <select value={filters.category} onChange={e => set({ category: e.target.value })} className="border rounded-md px-2 py-1 text-xs bg-white">
-              <option value="">All categories</option>
+              <option value="">{filters.source === 'Inventory' ? 'All item types' : 'All categories'}</option>
               {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           )}

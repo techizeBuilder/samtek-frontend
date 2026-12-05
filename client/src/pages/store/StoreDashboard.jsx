@@ -54,13 +54,11 @@ const StoreDashboard = () => {
 
   // --- Inventory derived values ---
   const invStats = inventoryResponse?.stats || {};
-  // Real classification breakdown (2026-09-29) — plain Inventory items by
-  // their actual Item Category (itemCategories, the client's real
-  // multi-select field, per /r&d/inventory's own create form), plus Child
-  // Part / Sub Child Part as their own buckets (they never carry an Item
-  // Category — created via BOM Management, not this form). Replaces the
-  // old breakdown by `type` (Material/Product/Spares/Assemblies), an
-  // internal system field, not how Store actually categorizes stock.
+  // Real classification breakdown — plain Inventory items by their Item
+  // Type (Raw Material / Tool / …; 4 Dec 2026, it was Item Category, which
+  // the client removed from the Inventory form on 3 Dec), plus Child Part /
+  // Sub Child Part as their own buckets (made in BOM Management). The
+  // server sends the bars (inventoryController, inventoryBreakdown).
   const inventoryBreakdown = inventoryResponse?.inventoryBreakdown || [];
 
   // Build inventory overview bars from real data

@@ -53,7 +53,6 @@ import SuperAdminCompanyReport from "@/pages/super-admin/SuperAdminCompanyReport
 import SuperAdminDispatches from "@/pages/super-admin/SuperAdminDispatches";
 import ProductionDashboard from "@/pages/production/ProductionDashboard";
 import ProductionModule from "@/components/production/ProductionModule";
-import ProductionShift from "@/pages/production/ProductionShift";
 import PackingDashboard from "@/pages/PackingDashboard";
 import PackingSheet from "@/pages/PackingSheet";
 import PackingHistory from "@/pages/packing/PackingHistory";
