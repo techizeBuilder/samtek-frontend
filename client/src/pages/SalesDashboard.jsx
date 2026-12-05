@@ -192,7 +192,7 @@ const SalesDashboard = () => {
               <p className="text-2xl font-bold text-gray-900">
                 {leadStatsLoading ? '...' : leadStats.total}
               </p>
-              <p className="text-sm font-medium text-gray-600">Total Leads</p>
+              <p className="text-sm font-medium text-gray-600">Active Leads</p>
             </CardContent>
           </Card>
 

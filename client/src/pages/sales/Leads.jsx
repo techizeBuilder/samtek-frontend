@@ -1002,6 +1002,20 @@ const Leads = () => {
     'Dealer'
   ];
 
+  // Each tab's count (5 Dec 2026): the same server counts as the Sales Dashboard cards, each with its tab's own
+  // rule. Under the 'leads' key, so every change on this page (assign, status, disqualify …) refreshes them too.
+  const { data: tabCountsData } = useQuery({
+    queryKey: ['leads', 'tab-counts'],
+    queryFn: () => leadApi.getDashboardStats(),
+    staleTime: 30 * 1000,
+  });
+  const TAB_COUNT_KEY = {
+    'All Active Leads': 'total', 'Unassigned Leads': 'unassigned', 'New Leads': 'newLeads',
+    "Today's Follow-up": 'todayFollowUp', 'Pending Follow-up': 'pendingFollowUp', 'Upcoming Follow-up': 'upcomingFollowUp',
+    'Won': 'won', 'Disqualified': 'disqualified', 'Lead Observer': 'observer', 'Customer': 'customer', 'Dealer': 'dealer',
+  };
+  const tabCount = (tab) => tabCountsData?.stats?.[TAB_COUNT_KEY[tab]];
+
   // Fetch assignable users
   const { data: usersData } = useQuery({
     queryKey: ['assignable-users'],
@@ -1905,6 +1919,14 @@ const assignableUsers = (usersData?.users || []).filter(
               )}>
                 {tab}
               </span>
+              {tabCount(tab) != null && (
+                <span className={cn(
+                  "rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none",
+                  activeTab === tab ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-500"
+                )}>
+                  {Number(tabCount(tab)).toLocaleString('en-IN')}
+                </span>
+              )}
             </div>
           ))}
         </div>
@@ -2174,7 +2196,7 @@ const assignableUsers = (usersData?.users || []).filter(
                           <p className="text-sm font-bold text-gray-800">From: {lead.contactPerson}</p>
                           <p className="text-xs text-gray-500 mt-1">Mobile: {lead.mobile}</p>
                           <p className="text-xs text-gray-500">Email: {lead.email}</p>
-                          <p className="text-xs text-gray-500">Location: {lead.city}, {lead.state}, {lead.country}</p>
+                          <p className="text-xs text-gray-500">Location: {[lead.city, lead.state, lead.country].map(v => String(v || '').trim()).filter(Boolean).join(', ') || 'N/A'}</p>
                           <p className="text-xs text-gray-500">Buyer Type: {lead.customerType || 'N/A'}</p>
                         </div>
                         {canEditLead && (
@@ -4751,8 +4773,8 @@ const assignableUsers = (usersData?.users || []).filter(
                     <h4 className="text-sm font-bold text-gray-800 mb-2">{item.action}</h4>
                     <div className="flex flex-wrap gap-x-6 gap-y-1.5 text-xs text-gray-600 font-semibold mb-3">
                       <div><span className="font-bold text-gray-700">Date:</span> {formatHistoryDate(item.timestamp)}</div>
-                      <div><span className="font-bold text-gray-700">Updated By:</span> {item.performedBy?.fullName || 'System'}</div>
-                      <div><span className="font-bold text-gray-700">IP:</span> 157.49.28.56</div>
+                      {/* 5 Dec 2026: a name when there's no user (lines from the old system). The "IP" shown here was a fixed made-up number on every line; no IP is recorded, so it's gone. */}
+                      <div><span className="font-bold text-gray-700">Updated By:</span> {item.performedBy?.fullName || item.byName || 'System'}</div>
                       <div><span className="font-bold text-gray-700">Source:</span> {historyLead.source || 'Website'}</div>
                     </div>
                     <div className="text-xs text-gray-700 leading-relaxed font-semibold">
