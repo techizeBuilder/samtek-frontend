@@ -11,7 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   RefreshCw, CheckCircle2, UserCheck, ShoppingCart, Truck, Store, Timer, Award, AlertTriangle, ClipboardList,
   Users, PackageCheck, IndianRupee, Factory, Info, ShieldCheck, Building2, Briefcase, Settings,
-  TrendingUp, Receipt, Wallet, CalendarCheck, Target, PackageX, Clock3,
+  TrendingUp, Receipt, Wallet, CalendarCheck, Target, PackageX, Clock3, Megaphone,
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useAuth } from "@/hooks/useAuth";
@@ -30,6 +30,7 @@ const EXPLAIN = {
   incentives: ["Incentives HR approved or gave above the cap. Above the cap, only you decide.", "HR ne cap se upar incentive diya ya approve kiya. Cap se upar ka faisla sirf aapka."],
   warnings: ["Conduct warnings HR sent up for immediate action.", "HR ne conduct warning turant action ke liye aapko bheji."],
   leadSettings: ["The Sales Head's requests to change Lead & Quotation settings.", "Sales Head ki Lead & Quotation settings badalne ki requests."],
+  campaignBudgets: ["Campaign budgets the Marketing Head set or changed, waiting for your approval (the approved budget applies meanwhile).", "Marketing Head ne campaign ka budget set ya badla, aapki approval ka intezaar (tab tak purana approved budget chalta hai)."],
   people: ["Active people of your company. Present = punched in today (Present or Half day). On leave = an approved leave covering today. Not in yet = everyone else.", "Company ke active log. Present = aaj punch kiya (Present ya Half day). Leave = aaj ki approved leave. Abhi nahi aaye = baaki sab."],
   deliveries: ["Open orders not yet delivered whose delivery date is today, and those due within the next 7 days (today included).", "Khule orders jo deliver nahi hue aur jinki delivery date aaj hai, aur agle 7 din mein (aaj milake)."],
   moneyIn: ["Customer payments Accounts verified today (billed side).", "Aaj Accounts ne customer ke jo payments verify kiye (billed side)."],
@@ -62,6 +63,7 @@ const QUEUE = {
   incentives: { label: "Incentives above the cap", icon: Award, href: "/hrms/CompanyAdmin/employee-performance?tab=requests" },
   warnings: { label: "Immediate-action warnings", icon: AlertTriangle, href: "/hrms/CompanyAdmin/employee-performance?tab=notes" },
   leadSettings: { label: "Lead & Quotation settings", icon: ClipboardList, href: "/hrms/CompanyAdmin/lead-settings" },
+  campaignBudgets: { label: "Campaign budgets", icon: Megaphone, href: "/hrms/CompanyAdmin/campaigns" }, // feature 47 slice 4
 };
 function QueueCard({ q }) {
   const meta = QUEUE[q.key];

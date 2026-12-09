@@ -200,6 +200,7 @@ import AdminDashboard from "@/pages/lms/AdminDashboard";
 
 import CompanyAdminDashboard from "@/pages/hrms/CompanyAdmin/CompanyAdminDashboard";
 import SalesFunnel from "@/pages/sales/SalesFunnel"; // feature 47 slice 2
+import Campaigns from "@/pages/marketing/Campaigns"; // feature 47 slice 3
 import CompanyAdminLayout from "@/pages/hrms/CompanyAdmin/CompanyAdminLayout";
 import LeadSettingRequests from "@/pages/hrms/CompanyAdmin/LeadSettingRequests";
 import PurchaseVendorApprovals from "@/pages/hrms/CompanyAdmin/PurchaseVendorApprovals";
@@ -639,6 +640,7 @@ function Router() {
           <Switch>
             <Route exact path="/hrms/CompanyAdmin/dashboard" component={CompanyAdminDashboard} />
             <Route exact path="/hrms/CompanyAdmin/sales-funnel" component={SalesFunnel} />
+            <Route exact path="/hrms/CompanyAdmin/campaigns" component={Campaigns} />
             {/* Feature 39 (1 Dec 2026): Employee Management is HR's work; the Company Admin's people page is
                 Roles & Permissions. The old address (bookmarks, older bells) opens it. */}
             <Route exact path="/hrms/CompanyAdmin/employees"><Redirect to="/hrms/CompanyAdmin/user-management" replace /></Route>
@@ -907,6 +909,12 @@ function Router() {
       <Route path="/marketing/funnel">
         <ProtectedRoute>
           <SalesFunnel />
+        </ProtectedRoute>
+      </Route>
+      {/* Feature 47 slice 3: Campaigns; the server decides who may open it (the Campaigns tick). */}
+      <Route path="/marketing/campaigns">
+        <ProtectedRoute>
+          <Campaigns />
         </ProtectedRoute>
       </Route>
       <Route path="/sales/order-tracking">

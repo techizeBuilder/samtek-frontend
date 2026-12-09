@@ -25,7 +25,7 @@ import {
 const BASE = '/api/marketing/expenses';
 const todayStr = () => new Date().toISOString().split('T')[0];
 
-const emptyForm = () => ({ category: '', amount: '', date: todayStr(), notes: '' });
+const emptyForm = () => ({ category: '', amount: '', date: todayStr(), notes: '', campaignId: '' });
 
 export default function MarketingExpenses() {
   const { user } = useAuth();
@@ -45,6 +45,8 @@ export default function MarketingExpenses() {
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   // ── Categories (single source of truth from backend) ──
+  // Feature 47 slice 3: an expense may belong to a campaign (it is then that campaign's spend).
+  const campaignOptions = useQuery({ queryKey: ['campaigns', 'options'], queryFn: () => apiRequest('GET', '/api/campaigns/options'), staleTime: 5 * 60 * 1000 }).data?.campaigns || [];
   const { data: categoriesRes } = useQuery({
     queryKey: ['mkt-expense-categories'],
     queryFn: () => apiRequest('GET', `${BASE}/categories`),
@@ -104,6 +106,7 @@ export default function MarketingExpenses() {
       amount: String(exp.amount),
       date: exp.date ? exp.date.split('T')[0] : todayStr(),
       notes: exp.notes || '',
+      campaignId: exp.campaignId?._id || exp.campaignId || '', // feature 47 slice 3
     });
     setFormOpen(true);
   };
@@ -119,7 +122,7 @@ export default function MarketingExpenses() {
       toast({ title: 'Invalid amount', description: 'Amount must be greater than 0.', variant: 'destructive' });
       return;
     }
-    const payload = { category: form.category, amount: Number(form.amount), date: form.date, notes: form.notes };
+    const payload = { category: form.category, amount: Number(form.amount), date: form.date, notes: form.notes, campaignId: form.campaignId || null };
     if (editing) updateMut.mutate({ id: editing._id, data: payload });
     else createMut.mutate(payload);
   };
@@ -240,6 +243,7 @@ export default function MarketingExpenses() {
                     </TableCell>
                     <TableCell className="font-bold text-slate-900">₹{exp.amount.toLocaleString()}</TableCell>
                     <TableCell className="max-w-[220px] truncate text-sm text-slate-600" title={exp.notes}>
+                      {exp.campaignId?.name && <span className="mr-1.5 rounded bg-purple-50 px-1.5 py-0.5 text-[11px] text-purple-700" title="Campaign">{exp.campaignId.name}</span>}
                       {exp.notes || <span className="text-slate-300">—</span>}
                     </TableCell>
                     <TableCell className="text-sm font-medium text-slate-700">
@@ -331,6 +335,16 @@ export default function MarketingExpenses() {
                 />
               </div>
             </div>
+
+            {campaignOptions.length > 0 && (
+              <div className="space-y-2">
+                <Label>Campaign (optional): this expense then counts as the campaign's spend</Label>
+                <select className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm" value={form.campaignId} onChange={(e) => setForm(f => ({ ...f, campaignId: e.target.value }))}>
+                  <option value="">No campaign (general marketing cost)</option>
+                  {campaignOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label>Notes (optional)</Label>

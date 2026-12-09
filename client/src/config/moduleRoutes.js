@@ -444,6 +444,7 @@ const employeeSelfServiceItems = ({ skipExpenses = false } = {}) =>
 const companyAdminMenuItems = [
   { label: 'Dashboard', path: '/hrms/CompanyAdmin/dashboard', icon: LayoutDashboard, module: 'hrms', feature: 'dashboard' },
   { label: 'Sales Funnel', path: '/hrms/CompanyAdmin/sales-funnel', icon: TrendingUp, module: 'hrms' }, // feature 47 slice 2
+  { label: 'Campaigns', path: '/hrms/CompanyAdmin/campaigns', icon: Megaphone, module: 'hrms' }, // feature 47 slice 3
   // Feature 39 (1 Dec 2026): no Employee Management for the Company Admin (it's HR's work); their people
   // page is Roles & Permissions. The employeeManagement switch stays: it allows their add / edit / delete there.
   { label: 'My Company', path: '/hrms/CompanyAdmin/companies', icon: Building2, module: 'hrms', feature: 'myCompany' },
@@ -574,6 +575,7 @@ const marketingMenuItems = [
   { label: 'Marketing Expenses', path: '/marketing/expenses', icon: Receipt, module: 'marketing', feature: 'expenses' },
   { label: 'Reports', path: '/marketing/reports', icon: BarChart, module: 'marketing', feature: 'reports' },
   { label: 'Sales Funnel', path: '/marketing/funnel', icon: TrendingUp, module: 'marketing', feature: 'salesFunnel' }, // feature 47 slice 2
+  { label: 'Campaigns', path: '/marketing/campaigns', icon: Megaphone, module: 'marketing', feature: 'campaigns' }, // feature 47 slice 3
   { label: 'Audit Logs', path: '/marketing/audit-logs', icon: History, module: 'marketing', feature: 'auditLogs' },
   { label: 'Notifications', path: '/marketing/notifications', icon: Bell, module: 'marketing', feature: 'notifications' },
 ];

@@ -96,7 +96,7 @@ import { cn } from '@/lib/utils';
 import OrderFormModal from '@/components/sales/OrderFormModal';
 import DeliveryEstimatorModal from '@/components/sales/DeliveryEstimatorModal';
 // Feature 47 slice 1 (8 Dec 2026): lead discipline (result, reassign reason, qualification, team panel).
-import { LeadResultDialog, ReassignDialog, QualificationDialog, TeamFollowups, LeadResultLine, useLeadDiscipline, resultOf } from '@/components/leads/leadDiscipline';
+import { LeadResultDialog, ReassignDialog, QualificationDialog, TeamFollowups, LeadResultLine, LeadCampaignLine, useLeadDiscipline, resultOf } from '@/components/leads/leadDiscipline';
 import SendEmailModal from '@/components/email/SendEmailModal';
 import LeadSettingsRequestPanel from '@/components/sales/LeadSettingsRequestPanel';
 import QuotationHistoryModal from '@/components/sales/QuotationHistoryModal';
@@ -2082,6 +2082,7 @@ const assignableUsers = (usersData?.users || []).filter(
                     </div>
 
                     <LeadResultLine lead={lead} reasons={RESULT_REASONS} />
+                    <LeadCampaignLine lead={lead} role={user?.role} />
                     {/* Action Icons Row */}
                     <div className="flex items-center gap-4 mt-2 mb-3 px-1 border-b border-gray-100 pb-2">
                       {/* Star Button - Active when status has been changed */}

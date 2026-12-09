@@ -1,13 +1,81 @@
 // Feature 47 slice 2, part B (9 Dec 2026): the Sales Funnel's management dashboard — Today, This month, Team, the
 // last 6 months. Server: GET /api/sales-funnel/dashboard (services/salesFunnel/dashboard.js).
 // A tile opens the matching Leads tab when the person can open Leads; otherwise it is a plain figure.
-import React from "react";
-import { useQuery } from "@tanstack/react-query";
+import React, { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { apiRequest } from "@/lib/queryClient";
 import { usePermissions } from "@/hooks/usePermissions";
 import { InfoTip, Tile } from "@/components/dashboard/DashboardKit";
-import { UserPlus, Hourglass, UserX, CalendarClock, AlertTriangle, Send, Trophy, Wallet, FileText, BadgeCheck, Users } from "lucide-react";
+import { UserPlus, Hourglass, UserX, CalendarClock, AlertTriangle, Send, Trophy, Wallet, FileText, BadgeCheck, Users, Flag } from "lucide-react";
+
+// Feature 47 slice 4 (decision D): a figure against its monthly target — "52% of 100 · ahead".
+const tsub = (x, money = false) => (x ? `${x.pct == null ? "–" : `${x.pct}%`} of ${money ? inr(x.target) : x.target.toLocaleString("en-IN")} · ${x.ahead ? "ahead" : "behind"}` : undefined);
+const TARGET_TIP = ["Of target = achieved ÷ the month's target. Ahead / behind compares with where the month should be by today (target × days passed ÷ days in the month).", "Of target = ab tak ÷ mahine ka target. Ahead / behind: aaj tak jitna hona chahiye (target × beete din ÷ mahine ke din) usse tulna."];
+
+function TargetsDialog({ open, onClose, team }) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const month = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 7);
+  const q = useQuery({ queryKey: ["sales-funnel", "targets", month], queryFn: () => apiRequest("GET", `/api/sales-funnel/targets?month=${month}`), enabled: open });
+  const [co, setCo] = useState({});
+  const [people, setPeople] = useState({});
+  useEffect(() => {
+    if (!q.data) return;
+    setCo(q.data.company || {});
+    setPeople(Object.fromEntries((q.data.people || []).map((p) => [String(p.person), { ordersWon: p.ordersWon ?? "", billed: p.billed ?? "" }])));
+  }, [q.data]);
+  const done = (what) => { qc.invalidateQueries({ queryKey: ["sales-funnel"] }); toast({ title: what }); };
+  const fail = (e) => toast({ title: "Not saved", description: e.message, variant: "destructive" });
+  const saveCompany = () => apiRequest("PUT", "/api/sales-funnel/targets/company", { month, figures: co }).then(() => done("Company targets saved")).catch(fail);
+  const savePeople = () => apiRequest("PUT", "/api/sales-funnel/targets/people", { month, people: Object.entries(people).map(([person, v]) => ({ person, ...v })) }).then(() => done("Salespeople's targets saved")).catch(fail);
+  const copy = () => apiRequest("POST", "/api/sales-funnel/targets/copy", { month }).then(() => { q.refetch(); done("Last month's targets copied"); }).catch(fail);
+  const d = q.data;
+  const rows = (team || []).filter((r) => r.person !== "none");
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-2xl">
+        <DialogTitle>Targets for {month}</DialogTitle>
+        {!d ? <p className="text-sm text-gray-400">Loading…</p> : (
+          <div className="max-h-[70vh] space-y-4 overflow-auto">
+            <div>
+              <p className="mb-2 text-sm font-semibold text-gray-700">Company {d.canSetCompany ? "" : "(set by the Company Admin)"}</p>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+                {[["leads", "New leads"], ["qualified", "Qualified"], ["ordersWon", "Orders won"], ["billed", "Billed ₹ (Pakka)"], ["collected", "Collected ₹"]].map(([k, l]) => (
+                  <label key={k} className="space-y-1 text-xs text-gray-600"><span>{l}</span><Input type="number" min={0} disabled={!d.canSetCompany} value={co[k] ?? ""} onChange={(e) => setCo({ ...co, [k]: e.target.value })} /></label>
+                ))}
+              </div>
+              {d.canSetCompany && <Button size="sm" className="mt-2" onClick={saveCompany}>Save company targets</Button>}
+            </div>
+            {d.canSetPeople && (
+              <div>
+                <p className="mb-2 text-sm font-semibold text-gray-700">Salespeople</p>
+                <table className="w-full text-sm">
+                  <thead><tr className="text-[11px] uppercase text-gray-500"><th className="text-left">Salesperson</th><th className="text-right">Orders won</th><th className="text-right">Billed ₹</th></tr></thead>
+                  <tbody>
+                    {rows.map((r) => {
+                      const v = people[r.person] || { ordersWon: "", billed: "" };
+                      const setV = (k) => (e) => setPeople({ ...people, [r.person]: { ...v, [k]: e.target.value } });
+                      return <tr key={r.person}><td className="py-1">{r.name}</td><td className="pl-2"><Input type="number" min={0} value={v.ordersWon} onChange={setV("ordersWon")} /></td><td className="pl-2"><Input type="number" min={0} value={v.billed} onChange={setV("billed")} /></td></tr>;
+                    })}
+                  </tbody>
+                </table>
+                <p className="mt-1 text-xs text-gray-500">People with open leads or a target this month are listed.</p>
+                <Button size="sm" className="mt-2" onClick={savePeople}>Save salespeople's targets</Button>
+              </div>
+            )}
+            <div className="border-t pt-3"><Button size="sm" variant="outline" onClick={copy}>Copy last month's targets</Button></div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
 const minText = (m) => (m == null ? "–" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
@@ -32,12 +100,15 @@ const T = {
 
 export default function FunnelDashboard({ stamp = 0 }) {
   const { hasFeatureAccess } = usePermissions();
+  const { user } = useAuth();
+  const [targetsOpen, setTargetsOpen] = useState(false);
+  const setsTargets = ["Company Admin", "Sales Head", "Super Admin", "Superadmin"].includes(user?.role);
   const canLeads = hasFeatureAccess("sales", "leads", "view");
   const leadsTab = (tab) => (canLeads ? `/sales/leads?tab=${encodeURIComponent(tab)}` : undefined);
   const q = useQuery({ queryKey: ["sales-funnel", "dashboard", stamp], queryFn: () => apiRequest("GET", "/api/sales-funnel/dashboard"), staleTime: 60 * 1000 });
   if (q.isLoading) return <div className="h-64 animate-pulse rounded-xl bg-gray-100" />;
   if (q.isError) return <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{q.error?.message || "The dashboard could not be loaded."}</p>;
-  const { today: t, month: m, team, chart, firstContactHours } = q.data;
+  const { today: t, month: m, team, chart, firstContactHours, targets: tg = {} } = q.data;
   const chartRows = chart.map((c) => ({ ...c, label: `${MONTHS[+c.month.slice(5, 7) - 1]} ${c.month.slice(2, 4)}` }));
 
   return (
@@ -57,14 +128,18 @@ export default function FunnelDashboard({ stamp = 0 }) {
       </div>
 
       <div>
-        <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">This month</p>
+        <div className="mb-2 flex items-center gap-2">
+          <p className="text-sm font-semibold uppercase tracking-wide text-gray-500">This month</p>
+          {(tg.leads || tg.billed || tg.ordersWon) && <InfoTip text={TARGET_TIP} />}
+          {setsTargets && <Button size="sm" variant="outline" className="ml-auto h-7 gap-1.5" onClick={() => setTargetsOpen(true)}><Flag className="h-3.5 w-3.5" />Targets</Button>}
+        </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-          <Tile icon={UserPlus} tone="blue" title="New leads" value={m.newLeads.cur} change={m.newLeads.change} text={T.monthLeads} />
-          <Tile icon={BadgeCheck} tone="purple" title="Qualified" value={m.qualifiedPct.cur == null ? "–" : `${m.qualifiedPct.cur}%`} change={m.qualifiedPct.change} points text={T.qualified} />
+          <Tile icon={UserPlus} tone="blue" title="New leads" value={m.newLeads.cur} change={m.newLeads.change} sub={tsub(tg.leads)} text={T.monthLeads} />
+          <Tile icon={BadgeCheck} tone="purple" title="Qualified" value={m.qualifiedPct.cur == null ? "–" : `${m.qualifiedPct.cur}%`} change={m.qualifiedPct.change} points sub={tg.qualified ? `${tg.qualified.achieved} · ${tsub(tg.qualified)}` : undefined} text={T.qualified} />
           <Tile icon={Send} tone="blue" title="Quotations sent" value={m.quotationsSent.cur} change={m.quotationsSent.change} text={T.quotes} />
-          <Tile icon={Trophy} tone="green" title="Orders won" value={m.ordersWon.cur} change={m.ordersWon.change} text={T.orders} />
-          <Tile icon={FileText} tone="blue" title="Billed (Pakka)" value={inr(m.billed.cur)} change={m.billed.change} text={T.billed} />
-          <Tile icon={Wallet} tone="green" title="Collected" value={inr(m.collected.cur)} change={m.collected.change} text={T.collected} />
+          <Tile icon={Trophy} tone="green" title="Orders won" value={m.ordersWon.cur} change={m.ordersWon.change} sub={tsub(tg.ordersWon)} text={T.orders} />
+          <Tile icon={FileText} tone="blue" title="Billed (Pakka)" value={inr(m.billed.cur)} change={m.billed.change} sub={tsub(tg.billed, true)} text={T.billed} />
+          <Tile icon={Wallet} tone="green" title="Collected" value={inr(m.collected.cur)} change={m.collected.change} sub={tsub(tg.collected, true)} text={T.collected} />
         </div>
       </div>
 
@@ -75,7 +150,7 @@ export default function FunnelDashboard({ stamp = 0 }) {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead><tr className="bg-gray-50 text-[11px] uppercase text-gray-500">
-                  {["Salesperson", "Open", "Overdue", "Today", "No date", "Not contacted", "First response (month)", "Quotations", "Orders"].map((h, i) => <th key={h} className={`px-2 py-1.5 ${i ? "text-right" : "text-left"}`}>{h}</th>)}
+                  {["Salesperson", "Open", "Overdue", "Today", "No date", "Not contacted", "First response (month)", "Quotations", "Orders", "Billed (month)"].map((h, i) => <th key={h} className={`px-2 py-1.5 ${i ? "text-right" : "text-left"}`}>{h}</th>)}
                 </tr></thead>
                 <tbody>
                   {team.map((r) => (
@@ -88,7 +163,8 @@ export default function FunnelDashboard({ stamp = 0 }) {
                       <td className={`px-2 text-right tabular-nums ${r.lateContact ? "font-semibold text-red-600" : r.notContacted ? "text-amber-700" : ""}`}>{r.notContacted}</td>
                       <td className="px-2 text-right tabular-nums">{r.responseCount ? `${minText(r.responseMedian)} (${r.responseCount})` : "–"}</td>
                       <td className="px-2 text-right tabular-nums">{r.quotations}</td>
-                      <td className="px-2 text-right tabular-nums">{r.ordersWon}</td>
+                      <td className="px-2 text-right tabular-nums">{r.ordersWon}{r.targetOrders != null && <span className={`text-xs ${r.ordersWon >= r.targetOrders ? "text-emerald-600" : "text-gray-400"}`}> / {r.targetOrders}</span>}</td>
+                      <td className="px-2 text-right tabular-nums">{r.billedMonth ? inr(r.billedMonth) : "–"}{r.targetBilled != null && <span className={`text-xs ${r.billedMonth >= r.targetBilled ? "text-emerald-600" : "text-gray-400"}`}> / {inr(r.targetBilled)}</span>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -122,6 +198,7 @@ export default function FunnelDashboard({ stamp = 0 }) {
           </div>
         </div>
       </div>
+      {setsTargets && <TargetsDialog open={targetsOpen} onClose={() => setTargetsOpen(false)} team={team} />}
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { InfoTip, Tile } from "@/components/dashboard/DashboardKit";
 import FunnelDashboard from "@/components/salesFunnel/FunnelDashboard";
 import {
-  Filter, RefreshCw, Download, PhoneCall, BadgeCheck, FileText, Trophy, Percent, Timer, Copy, Target, CalendarClock,
+  Filter, RefreshCw, Download, PhoneCall, BadgeCheck, FileText, Trophy, Percent, Timer, Copy, Target, CalendarClock, Wallet, TrendingUp,
 } from "lucide-react";
 
 export const inr = (n) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
@@ -39,10 +39,19 @@ export const TEXT = {
   capacity: ["kg/hr from the lead's qualification, else a capacity written in the product (\"100 Kg/hr …\"). A weight without a time is not a capacity.", "Lead ki qualification se kg/hr, warna product mein likhi capacity (\"100 Kg/hr …\"). Bina time ka weight capacity nahi."],
   lostReasons: ["This period's lost leads per reason. Older leads: the reason is their status.", "Is period ki lost leads, reason ke hisaab se. Purani leads mein reason unka status hai."],
   duplicates: ["Same customer = the same last 10 digits of the mobile. Nothing is merged or changed.", "Same customer = mobile ke aakhri 10 ank same. Kuch merge ya badla nahi jaata."],
+  // Slice 3: campaigns and spend.
+  spend: ["Marketing expenses tied to a campaign, dated in the period. A month's spend counts whole, so early in a month the per-lead figures look high.", "Campaign se judi marketing expenses jo is period mein hain. Mahine ka poora spend gina jaata hai, isliye mahine ki shuruaat mein per-lead figure zyada dikhte hain."],
+  cpl: ["Spend ÷ leads (the total: all campaign spend ÷ all the period's leads).", "Spend ÷ leads (total: poora campaign spend ÷ period ki saari leads)."],
+  costPerOrder: ["Spend ÷ won leads.", "Spend ÷ won leads."],
+  roas: ["Pakka bills (Bill + GST) of these leads' orders ÷ spend. Cash is never included, so deals with a cash part show a lower return than the real one.", "In leads ke orders ke Pakka bill (Bill + GST) ÷ spend. Cash kabhi nahi juda, isliye cash wale deal mein return asal se kam dikhta hai."],
+  campaign: ["The lead's campaign: set automatically by its source (and ad id) within the campaign's dates, or picked by hand. Spend is the campaign's marketing expenses in the period.", "Lead ka campaign: source (aur ad id) se campaign ki dates mein apne aap, ya haath se chuna. Spend = period mein campaign ki marketing expenses."],
 };
 
 const PERIODS = { month: "This month", lastMonth: "Last month", "3m": "Last 3 months", fy: "This financial year", custom: "From – to" };
-const DIMS = [["source", "Source"], ["product", "Product"], ["capacity", "Capacity (kg/hr)"], ["region", "Region"], ["industry", "Industry"], ["salesperson", "Salesperson"]];
+const DIMS = [["source", "Source"], ["product", "Product"], ["capacity", "Capacity (kg/hr)"], ["region", "Region"], ["industry", "Industry"], ["salesperson", "Salesperson"], ["campaign", "Campaign"], ["platform", "Platform"]];
+const MONEY_DIMS = ["campaign", "platform"]; // slice 3: these rows carry spend, CPL, cost per order, ROAS
+const roasText = (v) => (v == null ? "–" : `${v}×`);
+const inrOrDash = (v) => (v == null ? "–" : inr(v));
 
 const exportCSV = (rows, filename) => {
   if (!rows.length) return;
@@ -103,16 +112,17 @@ function Breakdown({ rep, query }) {
   const csv = () => exportCSV([...rows, { label: "Total", leads: f.leads, contacted: f.contacted, qualified: f.qualified, quotation: f.quotation, won: f.won, leadToOrder: rep.kpis.leadToOrder, billed: f.billed, collected: f.collected }].map((r) => ({
     [DIMS.find((d) => d[0] === dim)[1]]: r.label, Leads: r.leads, Contacted: r.contacted, Qualified: r.qualified, Quotation: r.quotation, Won: r.won,
     "Lead-to-order %": r.leadToOrder ?? "", "Billed (Pakka)": Math.round(r.billed || 0), Collected: Math.round(r.collected || 0), "Top lost reason": r.topLostReason ? `${r.topLostReason.reason} (${r.topLostReason.count})` : "",
+    ...(MONEY_DIMS.includes(dim) ? { Spend: r.spend ?? "", CPL: r.cpl ?? "", "Cost per order": r.costPerOrder ?? "", ROAS: r.roas ?? "" } : {}),
   })), `sales-funnel-by-${dim}`);
   return (
-    <Section title="Breakdown" tip={dim === "capacity" ? TEXT.capacity : TEXT.breakdown} right={<Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={csv}><Download className="h-3.5 w-3.5" />Download CSV</Button>}>
+    <Section title="Breakdown" tip={dim === "capacity" ? TEXT.capacity : MONEY_DIMS.includes(dim) ? TEXT.campaign : TEXT.breakdown} right={<Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={csv}><Download className="h-3.5 w-3.5" />Download CSV</Button>}>
       <div className="mb-3 flex flex-wrap gap-1">
         {DIMS.map(([k, l]) => <button key={k} type="button" onClick={() => { setDim(k); setOpenState(null); }} className={`rounded-md px-3 py-1 text-sm ${dim === k ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>{l}</button>)}
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr className="bg-gray-50 text-[11px] uppercase text-gray-500">
-            {["", "Leads", "Contacted", "Qualified", "Quotation", "Won", "Lead → order", "Billed", "Collected", "Lost (top reason)"].map((h, i) => <th key={i} className={`px-2 py-1.5 ${i ? "text-right" : "text-left"}`}>{h}</th>)}
+            {["", "Leads", "Contacted", "Qualified", "Quotation", "Won", "Lead → order", "Billed", "Collected", "Lost (top reason)", ...(MONEY_DIMS.includes(dim) ? ["Spend", "CPL", "Cost / order", "ROAS"] : [])].map((h, i) => <th key={i} className={`px-2 py-1.5 ${i ? "text-right" : "text-left"}`}>{h}</th>)}
           </tr></thead>
           <tbody>
             {rows.map((r) => (
@@ -124,6 +134,12 @@ function Breakdown({ rep, query }) {
                   <td className="px-2 text-right tabular-nums">{r.billed ? inr(r.billed) : "–"}</td>
                   <td className="px-2 text-right tabular-nums">{r.collected ? inr(r.collected) : "–"}</td>
                   <td className="px-2 text-right text-xs text-gray-500">{r.topLostReason ? `${r.lost} · ${r.topLostReason.reason}` : r.lost || "–"}</td>
+                  {MONEY_DIMS.includes(dim) && <>
+                    <td className="px-2 text-right tabular-nums">{inrOrDash(r.spend)}</td>
+                    <td className="px-2 text-right tabular-nums">{inrOrDash(r.cpl)}</td>
+                    <td className="px-2 text-right tabular-nums">{inrOrDash(r.costPerOrder)}</td>
+                    <td className="px-2 text-right font-semibold tabular-nums">{roasText(r.roas)}</td>
+                  </>}
                 </tr>
                 {openState === r.label && <tr><td colSpan={10}><Cities query={query} state={r.label} /></td></tr>}
               </React.Fragment>
@@ -135,6 +151,12 @@ function Breakdown({ rep, query }) {
               <td className="px-2 text-right tabular-nums">{inr(f.billed)}</td>
               <td className="px-2 text-right tabular-nums">{inr(f.collected)}</td>
               <td className="px-2 text-right tabular-nums">{f.lost}</td>
+              {MONEY_DIMS.includes(dim) && <>
+                <td className="px-2 text-right tabular-nums">{rep.kpis.spend ? inr(rep.kpis.spend) : "–"}</td>
+                <td className="px-2 text-right tabular-nums">{inrOrDash(rep.kpis.cpl)}</td>
+                <td className="px-2 text-right tabular-nums">{inrOrDash(rep.kpis.costPerOrder)}</td>
+                <td className="px-2 text-right tabular-nums">{roasText(rep.kpis.roas)}</td>
+              </>}
             </tr>
           </tbody>
         </table>
@@ -201,6 +223,15 @@ function Report({ query }) {
         <Tile icon={Timer} tone="purple" title="First response" value={minText(k.response.median)} sub={k.response.count ? `${pctText(k.response.withinPct)} within ${rep.settings.firstContactHours} h (${k.response.count} leads)` : "no leads with a time yet"} text={TEXT.response} />
         <Tile icon={Copy} tone="red" title="Repeat leads" value={pctText(dq.data?.totals?.repeatPct)} sub={dq.data ? `${dq.data.totals.repeats.toLocaleString("en-IN")} of ${dq.data.totals.leads.toLocaleString("en-IN")}` : ""} text={TEXT.repeat} />
       </div>
+      {k.spend > 0 && (
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Tile icon={Wallet} tone="blue" title="Campaign spend" value={inr(k.spend)} sub={rep.generalSpend ? `+ ${inr(rep.generalSpend)} other marketing cost` : ""} text={TEXT.spend} />
+          <Tile icon={Target} tone="purple" title="Cost per lead" value={inrOrDash(k.cpl)} text={TEXT.cpl} />
+          <Tile icon={Trophy} tone="green" title="Cost per order" value={inrOrDash(k.costPerOrder)} text={TEXT.costPerOrder} />
+          <Tile icon={TrendingUp} tone="green" title="ROAS" value={roasText(k.roas)} text={TEXT.roas} />
+        </div>
+      )}
+      {rep.spendHidden && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Spend, cost per lead and ROAS are left out while filtered by source, product, state, industry, salesperson or old leads: a campaign's spend can't be split that way. Filter by Campaign instead.</p>}
       <Breakdown rep={rep} query={query} />
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="Lost reasons" tip={TEXT.lostReasons}>
@@ -231,7 +262,8 @@ export default function SalesFunnel() {
   const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
   const [from, setFrom] = useState(today.slice(0, 8) + "01");
   const [to, setTo] = useState(today);
-  const [flt, setFlt] = useState({ source: "", product: "", state: "", industry: "", owner: "" });
+  const [flt, setFlt] = useState({ source: "", product: "", state: "", industry: "", owner: "", campaign: "" });
+  const camps = useQuery({ queryKey: ["campaigns", "options"], queryFn: () => apiRequest("GET", "/api/campaigns/options"), staleTime: 5 * 60 * 1000 }).data?.campaigns || [];
   const [hideOld, setHideOld] = useState(false);
   const [stamp, setStamp] = useState(0);
   const periodQuery = period === "custom" ? `period=custom&from=${from}&to=${to}` : `period=${period}`;
@@ -285,8 +317,9 @@ export default function SalesFunnel() {
             {sel("state", "State", o.states)}
             {sel("industry", "Industry", o.industries)}
             {sel("owner", "Salesperson", o.salespeople)}
+            {camps.length > 0 && sel("campaign", "Campaign", [...camps.map((c) => ({ id: c.id, name: c.name })), { id: "none", name: "No campaign" }])}
             <label className="flex items-center gap-1.5 text-sm text-gray-600"><input type="checkbox" checked={hideOld} onChange={(e) => setHideOld(e.target.checked)} />Leave out old-system leads</label>
-            {anyFilter && <Button size="sm" variant="ghost" onClick={() => { setFlt({ source: "", product: "", state: "", industry: "", owner: "" }); setHideOld(false); }}>Clear</Button>}
+            {anyFilter && <Button size="sm" variant="ghost" onClick={() => { setFlt({ source: "", product: "", state: "", industry: "", owner: "", campaign: "" }); setHideOld(false); }}>Clear</Button>}
           </div>
           <Report query={query} />
         </>

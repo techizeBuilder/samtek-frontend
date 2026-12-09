@@ -46,6 +46,46 @@ export function LeadResultLine({ lead, reasons }) {
   );
 }
 
+// Feature 47 slice 3 (9 Dec 2026): the lead's campaign — automatic (source + dates + ad id) or picked by a head.
+const CAMPAIGN_PICKERS = ['Company Admin', 'Sales Head', 'Marketing Head', 'Super Admin', 'Superadmin'];
+export function useCampaignOptions() {
+  return useQuery({ queryKey: ['campaigns', 'options'], queryFn: () => apiRequest('GET', '/api/campaigns/options'), staleTime: 5 * 60 * 1000 });
+}
+export function LeadCampaignLine({ lead, role }) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const opts = useCampaignOptions().data?.campaigns || [];
+  const [editing, setEditing] = useState(false);
+  const canPick = CAMPAIGN_PICKERS.includes(role);
+  if (!opts.length && !lead.campaignId) return null; // the company has no campaigns yet
+  const name = lead.campaignId ? opts.find((c) => c.id === String(lead.campaignId))?.name || 'a removed campaign' : null;
+  const pick = async (value) => {
+    try {
+      await apiRequest('PUT', `/api/leads/${lead._id}/campaign`, { campaignId: value || null });
+      qc.invalidateQueries({ queryKey: ['leads'] });
+      toast({ title: 'Campaign saved', description: value ? opts.find((c) => c.id === value)?.name : 'No campaign' });
+      setEditing(false);
+    } catch (e) { toast({ title: 'Not saved', description: e.message, variant: 'destructive' }); }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[11px] px-1 mb-2 text-gray-600">
+      <span className="text-gray-400">Campaign:</span>
+      {editing ? (
+        <select autoFocus className="h-6 max-w-[260px] rounded border border-gray-300 px-1 text-[11px]" defaultValue={lead.campaignId ? String(lead.campaignId) : ''} onChange={(e) => pick(e.target.value)} onBlur={() => setEditing(false)}>
+          <option value="">No campaign</option>
+          {opts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      ) : (
+        <>
+          <span className="font-medium text-gray-700">{name || 'none'}</span>
+          {name && <span className="text-gray-400">({lead.campaignBy === 'hand' ? 'by hand' : 'automatic'})</span>}
+          {canPick && <button type="button" className="text-blue-600 hover:underline" onClick={() => setEditing(true)}>change</button>}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Mark as Lost / Nurture, or (Sales Head) Reopen. Replaces the old Disqualify dialog. */
 export function LeadResultDialog({ lead, open, onClose, reasons = [], role }) {
   const { toast } = useToast();
@@ -269,6 +309,13 @@ export function LeadDisciplineSettings() {
       </div>
       {field('industriesText', 'Industries (comma separated)')}
       {/* Feature 47 slice 2: the Sales Funnel's "Contacted" and "Quotation" steps, and its product groups. */}
+      {/* Feature 47 slice 4: the campaign bells. */}
+      <p className="font-semibold text-gray-800 pt-2">Campaign bells</p>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {field('campaignNoLeadDays', 'A campaign with no new lead for (days)', { type: 'number', min: 1, max: 90 })}
+        {field('cplJumpPct', 'Cost per lead jumped by (%) over the 3 months before', { type: 'number', min: 10, max: 500 })}
+        {field('cplJumpMinLeads', '…only with at least (leads that month)', { type: 'number', min: 1, max: 1000 })}
+      </div>
       <p className="font-semibold text-gray-800 pt-2">Sales Funnel report</p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {[['contactStage', '"Contacted" from stage', d.settings.contactStage], ['quotationStage', '"Quotation" from stage', d.settings.quotationStage]].map(([k, label, found]) => (

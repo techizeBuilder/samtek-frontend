@@ -246,6 +246,7 @@ export const MODULES = [
       { key: 'lms', label: 'LMS' },
       { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' }, // feature 46
       { key: 'salesFunnel', label: 'Sales Funnel (report + dashboard)' }, // feature 47 slice 2
+      { key: 'campaigns', label: 'Campaigns (register, spend, results)' }, // feature 47 slice 3
     ]
   },
   {
@@ -457,7 +458,7 @@ const roleDefaultModules = (role) => {
   // Least-privilege default for Employee-tier roles: can view and add, not
   // edit/delete. The admin creating them can adjust any toggle before saving.
   // Feature 47 slice 2: pages only heads get by default (decision H); the Company Admin can still tick them for anyone.
-  const HEAD_ONLY_FEATURES = ['salesFunnel'];
+  const HEAD_ONLY_FEATURES = ['salesFunnel', 'campaigns'];
   const employeeDefaultFeatures = (moduleName) =>
     (MODULES.find(m => m.name === moduleName)?.features || []).filter(f => !HEAD_ONLY_FEATURES.includes(f.key)).map(f => ({
       key: f.key,
@@ -595,6 +596,7 @@ const roleDefaultModules = (role) => {
             { key: 'eventFlyer', view: true, add: true, edit: true, delete: true, alter: true },
             { key: 'salesRequests', view: true, add: false, edit: true, delete: false, alter: false },
             { key: 'salesFunnel', view: true, add: false, edit: false, delete: false, alter: false }, // feature 47 slice 2
+            { key: 'campaigns', view: true, add: true, edit: true, delete: true, alter: true }, // feature 47 slice 3
             { key: 'lms', label: 'LMS', view: true, add: false, edit: false, delete: false, alter: false }
           ]
         },
