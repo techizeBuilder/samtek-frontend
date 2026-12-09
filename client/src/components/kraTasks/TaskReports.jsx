@@ -41,7 +41,7 @@ export default function TaskReports() {
         )}
         <div className="relative ml-auto"><Search className="h-4 w-4 text-slate-400 absolute left-2.5 top-2.5" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search a person" className="pl-8 h-9 w-56" /></div>
       </div>
-      <p className="text-xs text-slate-500">{d ? resultPeriod(d) : ''} · Finished = accepted in the period. On time = first submitted by the due date + grace. First time right counts routine items too. Open past due = due and not submitted (or sent back). These are the same rules the scorecard uses.</p>
+      <p className="text-xs text-slate-500">{d ? resultPeriod(d) : ''} · Finished = accepted in the period. On time = first submitted by the due date + grace. First time right counts routine items too; a daily duty waiting for review counts as done, and is judged only once reviewed. Open past due = due and not submitted (or sent back). These are the same rules the scorecard uses.</p>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr className="bg-slate-50 text-xs text-slate-500 uppercase">

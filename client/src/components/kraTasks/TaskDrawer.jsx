@@ -186,7 +186,7 @@ export default function TaskDrawer({ id, onClose }) {
           {/* Routine item (slice 3) */}
           {t.type === 'routine' && (
             <div className="rounded-md border border-slate-200 p-2 space-y-2 text-xs">
-              <p className="text-slate-600">Routine duty for <b>{t.routine?.day}</b>, due by <b>{fmtTime(t.dueAt)}</b>{t.routine?.needsFile ? ' · needs a file' : ''}.
+              <p className="text-slate-600">Routine duty for <b>{t.routine?.day}</b>, due by <b>{fmtTime(t.dueAt)}</b>{t.routine?.needsFile ? ' · needs a file' : ''}{t.routine?.needsReview ? ' · is reviewed' : ''}.
                 {t.doneAt && <> Done {fmtWhen(t.doneAt)}{t.late ? ' (late)' : ''}.</>}
                 {t.status === 'Missed' && ' Not done by the end of its day: missed.'}
                 {t.status === 'Rework' && t.routine?.redoBy && ` Sent back: redo it by ${t.routine.redoBy}.`}
@@ -201,6 +201,7 @@ export default function TaskDrawer({ id, onClose }) {
                   }}>Mark done</Button>
                 </div>
               )}
+              {can.review && mode !== 'sendBack' && <Button size="sm" className="mr-2" disabled={busy} onClick={() => call('POST', '/review', { decision: 'Accepted' })}>Accept</Button>}
               {can.sendBack && mode !== 'sendBack' && <Button size="sm" variant="outline" className="text-red-600" disabled={busy} onClick={() => { setForm({}); setMode('sendBack'); }}>Send back</Button>}
               {mode === 'sendBack' && (
                 <div className="space-y-2">
@@ -232,7 +233,7 @@ export default function TaskDrawer({ id, onClose }) {
             {can.block && <Button size="sm" variant="outline" className="text-red-600" disabled={busy} onClick={() => { setForm({}); setMode('block'); }}>I'm blocked</Button>}
             {can.work && t.status === 'Assigned' && !t.steps?.length && <Button size="sm" variant="outline" disabled={busy} onClick={() => call('POST', '/start')}>Start</Button>}
             {can.work && <Button size="sm" disabled={busy} onClick={() => setMode('submit')}>Submit for review</Button>}
-            {can.review && <Button size="sm" disabled={busy} onClick={() => setMode('review')}>Review</Button>}
+            {can.review && t.type !== 'routine' && <Button size="sm" disabled={busy} onClick={() => setMode('review')}>Review</Button>}
             {can.edit && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setForm({ title: t.title, description: t.description || '', priority: t.priority, effortHours: t.effortHours, steps: (t.steps || []).map((s) => ({ stepId: s.stepId, title: s.title, effortHours: s.effortHours, due: toLocalInput(s.dueAt), done: s.done })) }); setMode('edit'); }}>Edit</Button>}
             {can.manage && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setForm({ due: toLocalInput(t.dueAt) }); setMode('due'); }}>Move due date</Button>}
             {can.manage && <Button size="sm" variant="outline" className="text-red-600" disabled={busy} onClick={() => setMode('cancel')}>Cancel task</Button>}
@@ -312,7 +313,7 @@ export default function TaskDrawer({ id, onClose }) {
           {(t.reviews?.length > 0 || t.dueChanges?.length > 0 || t.submissions?.length > 0 || t.blockers?.length > 0) && (
             <div className="rounded-md bg-slate-50 p-2 space-y-1 text-xs text-slate-600">
               {t.submissions.map((s, i) => <p key={`s${i}`}>📤 Submitted {fmtWhen(s.at)}{s.byName ? ` by ${s.byName}` : ''}{s.note ? `: ${s.note}` : ''} {s.file?.file && <a href={fileHref(s.file.file)} target="_blank" rel="noreferrer" className="text-blue-600">({s.file.name})</a>}</p>)}
-              {t.reviews.map((r, i) => <p key={`r${i}`}>{r.decision === 'Accepted' ? `✅ Accepted · ${r.rating}` : `↩️ Rework (${r.severity})`} by {r.byName}, {fmtWhen(r.at)}{r.note ? `: ${r.note}` : ''}</p>)}
+              {t.reviews.map((r, i) => <p key={`r${i}`}>{r.decision === 'Accepted' ? `✅ Accepted${r.rating ? ` · ${r.rating}` : ''}` : `↩️ Rework (${r.severity})`} by {r.byName}, {fmtWhen(r.at)}{r.note ? `: ${r.note}` : ''}</p>)}
               {t.dueChanges.map((d, i) => <p key={`d${i}`}>📅 Due moved {fmtDue(d.from)} → {fmtDue(d.to)} by {d.byName}: {d.reason}</p>)}
               {(t.blockers || []).map((b, i) => <p key={`b${i}`}>⛔ Blocked {fmtWhen(b.at)} ({b.byName}): {b.reason}{b.clearedAt ? ` — cleared ${fmtWhen(b.clearedAt)} by ${b.clearedByName}${b.clearNote ? `: ${b.clearNote}` : ''}` : ''}</p>)}
               {t.status === 'Cancelled' && <p>✖ Cancelled: {t.cancelReason}</p>}

@@ -33,7 +33,7 @@ export default function KraItemsView({ items = [], compact = false }) {
                   <span className="font-medium text-slate-700">{d.title}</span>
                   <span className="text-slate-400 flex items-center gap-0.5"><Clock className="h-3 w-3" /> {dutyWhen(d)}</span>
                   {d.track
-                    ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">tracked daily in My tasks{d.needsFile ? ' · file needed' : ''}</span>
+                    ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">tracked daily in My tasks{d.needsFile ? ' · file needed' : ''}{d.needsReview ? ' · reviewed' : ''}</span>
                     : <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">described only</span>}
                 </li>
               ))}

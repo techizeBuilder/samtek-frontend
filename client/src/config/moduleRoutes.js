@@ -120,6 +120,7 @@ const packagingDispatchMenuItems = [
 const salesMenuItems = [
   { label: 'Dashboard', path: '/sales-dashboard', icon: LayoutDashboard, module: 'sales', feature: 'dashboard' },
   { label: 'Leads', path: '/sales/leads', icon: Target, module: 'sales', feature: 'leads' },
+  { label: 'Sales Funnel', path: '/sales/funnel', icon: TrendingUp, module: 'sales', feature: 'salesFunnel' }, // feature 47 slice 2
   { label: 'Payment Requests', path: '/sales/payment-requests', icon: Receipt, module: 'sales', feature: 'paymentRequests' },
   { label: 'My Customers', path: '/sales/my-customers', icon: Users, module: 'sales', feature: 'myCustomers' },
   { label: 'My Orders', path: '/sales/orders', icon: ShoppingCart, module: 'sales', feature: 'orders' },
@@ -442,6 +443,7 @@ const employeeSelfServiceItems = ({ skipExpenses = false } = {}) =>
 
 const companyAdminMenuItems = [
   { label: 'Dashboard', path: '/hrms/CompanyAdmin/dashboard', icon: LayoutDashboard, module: 'hrms', feature: 'dashboard' },
+  { label: 'Sales Funnel', path: '/hrms/CompanyAdmin/sales-funnel', icon: TrendingUp, module: 'hrms' }, // feature 47 slice 2
   // Feature 39 (1 Dec 2026): no Employee Management for the Company Admin (it's HR's work); their people
   // page is Roles & Permissions. The employeeManagement switch stays: it allows their add / edit / delete there.
   { label: 'My Company', path: '/hrms/CompanyAdmin/companies', icon: Building2, module: 'hrms', feature: 'myCompany' },
@@ -537,6 +539,9 @@ const rdMenuItems = [
 
 const complaintHeadMenuItems = [
   { label: 'Dashboard', path: '/complaints/dashboard', icon: LayoutDashboard, module: 'complaints', feature: 'dashboard' },
+  // Feature 46 (8 Dec 2026): Complaint and Marketing had neither task page.
+  { label: 'Task Management', path: '/complaints/task-management', icon: CheckSquare, module: 'complaints', feature: 'taskManagement' },
+  { label: 'My Task', path: '/complaints/my-task', icon: CheckSquare, module: 'complaints' },
   { label: 'Support Management', path: '/complaints/support', icon: MessageSquare, module: 'complaints', feature: 'supportManagement' },
   { label: 'Technicians', path: '/complaints/technicians', icon: User, module: 'complaints', feature: 'technicians' },
   { label: 'Customer Records', path: '/complaints/customer-records', icon: Users, module: 'complaints', feature: 'customerRecords' },
@@ -550,6 +555,7 @@ const complaintHeadMenuItems = [
 
 const complaintAgentMenuItems = [
   { label: 'Service Requests', path: '/complaints/service', icon: MessageSquare, module: 'complaints' },
+  { label: 'My Task', path: '/complaints/my-task', icon: CheckSquare, module: 'complaints' },
   { label: 'Deal Verifications', path: '/complaints/deal-verifications', icon: CheckCircle, module: 'complaints' },
   { label: 'Order Tracking', path: '/complaints/order-tracking', icon: Truck, module: 'complaints', feature: 'orderTracking' },
   { label: 'Delivery Confirmation', path: '/complaints/delivery-confirmation', icon: CheckCircle, module: 'complaints' },
@@ -560,11 +566,14 @@ const complaintAgentMenuItems = [
 
 const marketingMenuItems = [
   { label: 'Dashboard', path: '/marketing/dashboard', icon: LayoutDashboard, module: 'marketing' },
+  { label: 'Task Management', path: '/marketing/task-management', icon: CheckSquare, module: 'marketing', feature: 'taskManagement' },
+  { label: 'My Task', path: '/marketing/my-task', icon: CheckSquare, module: 'marketing' },
   { label: 'Upload Content', path: '/marketing/upload', icon: Upload, module: 'marketing', feature: 'upload' },
   { label: 'Event Flyer', path: '/marketing/events', icon: Image, module: 'marketing', feature: 'eventFlyer' },
   { label: 'Sales Requests', path: '/marketing/sales-requests', icon: Inbox, module: 'marketing', feature: 'salesRequests' },
   { label: 'Marketing Expenses', path: '/marketing/expenses', icon: Receipt, module: 'marketing', feature: 'expenses' },
   { label: 'Reports', path: '/marketing/reports', icon: BarChart, module: 'marketing', feature: 'reports' },
+  { label: 'Sales Funnel', path: '/marketing/funnel', icon: TrendingUp, module: 'marketing', feature: 'salesFunnel' }, // feature 47 slice 2
   { label: 'Audit Logs', path: '/marketing/audit-logs', icon: History, module: 'marketing', feature: 'auditLogs' },
   { label: 'Notifications', path: '/marketing/notifications', icon: Bell, module: 'marketing', feature: 'notifications' },
 ];
@@ -572,6 +581,7 @@ const marketingMenuItems = [
 // Marketing Employee has a narrower scope than Marketing Head — logging
 // expenses and publishing event flyers, no access to content library/upload.
 const marketingEmployeeMenuItems = [
+  { label: 'My Task', path: '/marketing/my-task', icon: CheckSquare, module: 'marketing' },
   { label: 'Event Flyer', path: '/marketing/events', icon: Image, module: 'marketing', feature: 'eventFlyer' },
   { label: 'Marketing Expenses', path: '/marketing/expenses', icon: Receipt, module: 'marketing', feature: 'expenses' },
 ];

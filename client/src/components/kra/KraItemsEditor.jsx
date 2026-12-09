@@ -79,11 +79,14 @@ export default function KraItemsEditor({ items, onChange, minDate, allowStepWork
                   )}
                   {d.frequency === 'daily' && <span className="hidden md:block md:col-span-2" />}
                   <Input type="time" className="col-span-4 md:col-span-1 h-8 text-xs px-1" value={d.dueTime} onChange={(e) => setDuty(i, k, { dueTime: e.target.value })} title="Due by" />
-                  <label className="col-span-6 md:col-span-2 flex items-center gap-1 text-[11px] text-slate-700" title="On: the system creates it in My tasks on its days and it's scored. Off: only written on the KRA.">
-                    <input type="checkbox" checked={d.track} onChange={(e) => setDuty(i, k, { track: e.target.checked })} /> Track daily in My tasks
-                  </label>
-                  <label className="col-span-4 md:col-span-1 flex items-center gap-1 text-[11px] text-slate-600"><input type="checkbox" checked={d.needsFile} disabled={!d.track} onChange={(e) => setDuty(i, k, { needsFile: e.target.checked })} /> File</label>
-                  <button type="button" className="col-span-2 md:col-span-1 text-slate-400 hover:text-red-600 justify-self-end" title="Remove" onClick={() => set(i, { routine: it.routine.filter((_, j) => j !== k) })}><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button type="button" className="col-span-2 md:col-span-3 text-slate-400 hover:text-red-600 justify-self-end" title="Remove" onClick={() => set(i, { routine: it.routine.filter((_, j) => j !== k) })}><Trash2 className="h-3.5 w-3.5" /></button>
+                  <div className="col-span-12 flex flex-wrap items-center gap-x-4 gap-y-1 pb-1">
+                    <label className="flex items-center gap-1 text-[11px] text-slate-700" title="On: the system creates it in My tasks on its days and it's scored. Off: only written on the KRA.">
+                      <input type="checkbox" checked={d.track} onChange={(e) => setDuty(i, k, { track: e.target.checked })} /> Track daily in My tasks
+                    </label>
+                    <label className="flex items-center gap-1 text-[11px] text-slate-600"><input type="checkbox" checked={d.needsFile} disabled={!d.track} onChange={(e) => setDuty(i, k, { needsFile: e.target.checked })} /> File</label>
+                    <label className="flex items-center gap-1 text-[11px] text-slate-600" title="On: after it is marked done, the head, reporting manager or HR accepts it or sends it back. Off: marked done is done."><input type="checkbox" checked={!!d.needsReview} disabled={!d.track} onChange={(e) => setDuty(i, k, { needsReview: e.target.checked })} /> Needs review</label>
+                  </div>
                 </div>
               ))}
               <Button type="button" variant="ghost" size="sm" className="h-7 text-xs text-blue-600" onClick={() => set(i, { routine: [...it.routine, blankDuty()] })}><Plus className="h-3.5 w-3.5 mr-1" /> Add a routine duty</Button>

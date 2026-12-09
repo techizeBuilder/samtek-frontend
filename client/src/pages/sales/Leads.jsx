@@ -88,12 +88,15 @@ import {
   Check,
   ChevronsUpDown,
   CreditCard,
-  DollarSign
+  DollarSign,
+  ClipboardCheck
 } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import OrderFormModal from '@/components/sales/OrderFormModal';
 import DeliveryEstimatorModal from '@/components/sales/DeliveryEstimatorModal';
+// Feature 47 slice 1 (8 Dec 2026): lead discipline (result, reassign reason, qualification, team panel).
+import { LeadResultDialog, ReassignDialog, QualificationDialog, TeamFollowups, LeadResultLine, useLeadDiscipline, resultOf } from '@/components/leads/leadDiscipline';
 import SendEmailModal from '@/components/email/SendEmailModal';
 import LeadSettingsRequestPanel from '@/components/sales/LeadSettingsRequestPanel';
 import QuotationHistoryModal from '@/components/sales/QuotationHistoryModal';
@@ -626,6 +629,8 @@ const Leads = () => {
   const [selectedStage, setSelectedStage] = useState('');
 
   const [isDisqualifyModalOpen, setIsDisqualifyModalOpen] = useState(false);
+  const [qualLead, setQualLead] = useState(null); // feature 47
+  const [reassign, setReassign] = useState(null); // feature 47: { lead, to, toName }
   const [disqualifyLead, setDisqualifyLead] = useState(null);
   const [selectedDisqualify, setSelectedDisqualify] = useState('');
 
@@ -996,7 +1001,8 @@ const Leads = () => {
     'Pending Follow-up',
     'Upcoming Follow-up',
     'Won',
-    'Disqualified',
+    'Lost', // feature 47 (was "Disqualified")
+    'Nurture',
     'Lead Observer',
     'Customer',
     'Dealer'
@@ -1012,7 +1018,7 @@ const Leads = () => {
   const TAB_COUNT_KEY = {
     'All Active Leads': 'total', 'Unassigned Leads': 'unassigned', 'New Leads': 'newLeads',
     "Today's Follow-up": 'todayFollowUp', 'Pending Follow-up': 'pendingFollowUp', 'Upcoming Follow-up': 'upcomingFollowUp',
-    'Won': 'won', 'Disqualified': 'disqualified', 'Lead Observer': 'observer', 'Customer': 'customer', 'Dealer': 'dealer',
+    'Won': 'won', 'Lost': 'lost', 'Nurture': 'nurture', 'Lead Observer': 'observer', 'Customer': 'customer', 'Dealer': 'dealer',
   };
   const tabCount = (tab) => tabCountsData?.stats?.[TAB_COUNT_KEY[tab]];
 
@@ -1040,6 +1046,8 @@ const Leads = () => {
   const dynDocTypes     = adminSettingsData?.settings?.documentTypes?.map(d => d.name) || null;
   const dynRejectReasons = adminSettingsData?.settings?.leadRejectReasons?.map(r => r.label) || null;
   const DISQUALIFY_REASONS = (dynRejectReasons && dynRejectReasons.length) ? dynRejectReasons : DISQUALIFY_REASONS_FALLBACK;
+  const discipline = useLeadDiscipline().data; // feature 47
+  const RESULT_REASONS = discipline?.reasons?.length ? discipline.reasons : DISQUALIFY_REASONS;
   const salesChecklistConfig = adminSettingsData?.settings?.salesChecklist || [];
 
 const assignableUsers = (usersData?.users || []).filter(
@@ -1898,6 +1906,8 @@ const assignableUsers = (usersData?.users || []).filter(
         </div>
       </div>
 
+      {isSalesHead && <TeamFollowups />}
+
       {/* Tabs Section */}
       <div className="bg-white rounded-lg p-4 shadow-sm border border-gray-100 mb-6">
         <div className="flex flex-wrap gap-4 items-center">
@@ -2071,6 +2081,7 @@ const assignableUsers = (usersData?.users || []).filter(
                       </div>
                     </div>
 
+                    <LeadResultLine lead={lead} reasons={RESULT_REASONS} />
                     {/* Action Icons Row */}
                     <div className="flex items-center gap-4 mt-2 mb-3 px-1 border-b border-gray-100 pb-2">
                       {/* Star Button - Active when status has been changed */}
@@ -2120,18 +2131,22 @@ const assignableUsers = (usersData?.users || []).filter(
                         onClick={() => handleOpenDisqualifyModal(lead)} 
                         className={cn(
                           "transition-colors",
-                          DISQUALIFY_REASONS.includes(lead.status)
+                          resultOf(lead, RESULT_REASONS) === 'Lost'
                             ? "text-red-600 hover:text-red-700"
                             : "text-gray-400 hover:text-red-600"
                         )}
-                        title="Disqualify Lead"
+                        title="Mark as Lost / Nurture / Reopen"
                       >
                         <ThumbsDown className={cn(
                           "h-5 w-5",
-                          DISQUALIFY_REASONS.includes(lead.status)
+                          resultOf(lead, RESULT_REASONS) === 'Lost'
                             ? "fill-red-600 text-red-600"
                             : "text-gray-400"
                         )} />
+                      </button>
+                      {/* Feature 47: qualification fields */}
+                      <button onClick={() => setQualLead(lead)} className={cn("transition-colors", (lead.qualification?.capacity || lead.capacity) ? "text-blue-600" : "text-gray-400 hover:text-blue-600")} title="Qualification: capacity, timeline, budget …">
+                        <ClipboardCheck className="h-5 w-5" />
                       </button>
                       
                       {/* Notes Button with green badge */}
@@ -2498,6 +2513,12 @@ const assignableUsers = (usersData?.users || []).filter(
                         value={lead.assignedTo?._id || lead.assignedTo || ''}
                         onChange={(e) => {
                           const val = e.target.value;
+                          // Feature 47: moving a lead that has an owner needs a reason.
+                          if ((lead.assignedTo?._id || lead.assignedTo) && val) {
+                            const u = assignableUsers.find((x) => x._id === val);
+                            setReassign({ lead, to: val, toName: u?.fullName || u?.username });
+                            return;
+                          }
                           updateLeadMutation.mutate(
                             { id: lead._id, data: { assignedTo: val || null } },
                             {
@@ -3269,7 +3290,7 @@ const assignableUsers = (usersData?.users || []).filter(
                 Cancel
               </Button>
               <Button 
-                onClick={() => updateLeadMutation.mutate({ id: editingLeadId, data: formData })} 
+                onClick={() => updateLeadMutation.mutate({ id: editingLeadId, data: Object.fromEntries(['email', 'mobile', 'contactPerson', 'companyName', 'country', 'state', 'city', 'designation', 'alternateMobile', 'address', 'pincode', 'website', 'gstNumber', 'pan', 'customerType', 'productRequired', 'source', 'assignedTo'].map((k) => [k, formData[k]])) })} 
                 className="bg-blue-600 hover:bg-blue-700 text-white h-9 px-10 text-xs font-bold uppercase tracking-wider shadow-sm"
                 disabled={updateLeadMutation.isPending}
               >
@@ -4616,54 +4637,11 @@ const assignableUsers = (usersData?.users || []).filter(
       </Dialog>
 
       {/* Disqualify Lead Modal */}
-      <Dialog open={isDisqualifyModalOpen} onOpenChange={setIsDisqualifyModalOpen}>
-        <DialogContent className="max-w-md p-0 overflow-hidden rounded-xl border border-gray-100 shadow-xl">
-          <div className="px-6 py-4 border-b flex justify-between items-center bg-white sticky top-0 z-10">
-            <DialogTitle className="text-lg font-bold text-gray-800">
-              Disqualify Lead
-            </DialogTitle>
-            <button onClick={() => setIsDisqualifyModalOpen(false)} className="hover:bg-gray-100 p-1.5 rounded-full transition-colors text-gray-400">
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-
-          <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto scrollbar-thin">
-            {DISQUALIFY_REASONS.map((reasonOption) => (
-              <div 
-                key={reasonOption} 
-                className="flex items-center gap-3 py-1 cursor-pointer"
-                onClick={() => setSelectedDisqualify(reasonOption)}
-              >
-                <input
-                  type="radio"
-                  id={`disqualify-${reasonOption}`}
-                  name="disqualifyReason"
-                  value={reasonOption}
-                  checked={selectedDisqualify === reasonOption}
-                  onChange={() => setSelectedDisqualify(reasonOption)}
-                  className="h-4.5 w-4.5 text-blue-600 focus:ring-blue-500 border-gray-300 cursor-pointer"
-                />
-                <label 
-                  htmlFor={`disqualify-${reasonOption}`} 
-                  className="text-sm font-semibold text-gray-700 cursor-pointer flex-1"
-                >
-                  {reasonOption}
-                </label>
-              </div>
-            ))}
-          </div>
-
-          <div className="px-6 pb-6 pt-2 bg-white flex justify-end">
-            <Button
-              className="bg-blue-600 hover:bg-blue-700 px-8 py-2.5 text-sm font-bold rounded-lg shadow-md transition-all"
-              onClick={handleDisqualifySubmit}
-              disabled={updateLeadMutation.isPending}
-            >
-              {updateLeadMutation.isPending ? 'Submitting...' : 'Submit'}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Feature 47: Mark as Lost / Nurture / Reopen (was Disqualify), reassign reason, qualification */}
+      <LeadResultDialog lead={disqualifyLead} open={isDisqualifyModalOpen} onClose={() => setIsDisqualifyModalOpen(false)} reasons={RESULT_REASONS} role={user?.role} />
+      <ReassignDialog open={!!reassign} toName={reassign?.toName} busy={updateLeadMutation.isPending} onClose={() => setReassign(null)}
+        onSave={(reason) => updateLeadMutation.mutate({ id: reassign.lead._id, data: { assignedTo: reassign.to, assignReason: reason } }, { onSuccess: () => { toast({ title: 'Assigned', description: 'Lead moved' }); setReassign(null); } })} />
+      <QualificationDialog lead={qualLead} open={!!qualLead} onClose={() => setQualLead(null)} industries={discipline?.settings?.industries || []} />
 
       {/* Notes Modal */}
       <Dialog open={isNotesModalOpen} onOpenChange={setIsNotesModalOpen}>

@@ -17,7 +17,7 @@ import { StatusChip, Chips, Progress, fmtDue, fmtTime, todayIndia, isTopAdmin, i
 
 // Feature 33 (25 Nov 2026): the Task Management switch, in any module that has the page (the server
 // checks the same: services/kraTasks/taskAccess.js). The Company Admin and a Super Admin by role.
-const TASK_MODULES = ['hrms', 'production', 'packing', 'dispatches', 'sales', 'accounts', 'rnd', 'Store', 'store', 'quality-control'];
+const TASK_MODULES = ['hrms', 'production', 'packing', 'dispatches', 'sales', 'accounts', 'rnd', 'Store', 'store', 'quality-control', 'complaints', 'marketing'];
 
 export default function TaskBoard() {
   const { user } = useAuth();
@@ -25,8 +25,15 @@ export default function TaskBoard() {
   const role = user?.role;
   const byRole = role === 'Company Admin' || role === 'Super Admin' || role === 'Superadmin';
   const may = (action) => byRole || TASK_MODULES.some((m) => hasFeatureAccess(m, 'taskManagement', action));
-  const scopes = [...(isTopAdmin(role) ? [['all', 'Everyone']] : []), ...(isHead(role) ? [['team', 'My department']] : []), ['given', 'Given by me']];
-  const [scope, setScope] = useState(scopes[0]?.[0] || 'given');
+  // Feature 46: "My team" = the people whose reporting manager is me, in any department.
+  const team = useQuery({ queryKey: ['kra-tasks-my-team'], queryFn: () => apiRequest('GET', '/api/kra-tasks/my-team').then((r) => r?.data) });
+  const reports = team.data?.reports || 0;
+  const teamScope = reports ? [['reports', `My team (${reports} reporting to me)`]] : [];
+  // A Manager's own people come first; a department head still opens on the department.
+  const deptScope = isHead(role) ? [['team', 'My department']] : [];
+  const scopes = [...(isTopAdmin(role) ? [['all', 'Everyone']] : []), ...(role === 'Manager' ? [...teamScope, ...deptScope] : [...deptScope, ...teamScope]), ['given', 'Given by me']];
+  const [picked, setScope] = useState(null);
+  const scope = picked || scopes[0]?.[0] || 'given';
   if (!may('view')) {
     return (
       <div className="p-6 bg-slate-50 min-h-screen">
@@ -37,6 +44,7 @@ export default function TaskBoard() {
       </div>
     );
   }
+  if (team.isLoading) return <div className="p-6 text-sm text-slate-400">Loading…</div>;
   return <TaskList title="Task Management" subtitle="Every task is under one of the person's KRA items. Long work is split into small steps so it can be followed day by day."
     scope={scope} scopes={scopes} onScope={setScope} canCreate={canGive(role) && may('add')} showPerson withReports={canGive(role)} />;
 }
@@ -64,7 +72,7 @@ export function TaskList({ title, subtitle, scope, scopes = [], onScope, canCrea
     placeholderData: keepPreviousData, // on Today it only fills the tab counts
   });
   const d = list.data, c = d?.counts || {};
-  const routineTab = scope === 'team' || scope === 'all';
+  const routineTab = scope === 'team' || scope === 'all' || scope === 'reports';
   const tabs = (typeof tabsFor === 'function' ? tabsFor(c) : tabsFor) || [['open', `Open (${c.open ?? 0})`], ['review', `To review (${c.review ?? 0})`], ['overdue', `Overdue (${c.overdue ?? 0})`], ['noUpdate', `No update today (${c.noUpdate ?? 0})`], ['blocked', `Blocked (${c.blocked ?? 0})`], ...(routineTab ? [['routine', 'Routine']] : []), ['done', 'Done'], ['all', 'All'], ...(withReports ? [['reports', 'Reports']] : [])];
   useEffect(() => { if (tab === 'routine' && !routineTab && !tabsFor) setTab('open'); }, [routineTab]);
   const pages = (x) => Math.max(1, Math.ceil((x?.total || 0) / (x?.limit || 20)));

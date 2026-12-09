@@ -199,6 +199,7 @@ import QuizRunner from "@/pages/lms/QuizRunner";
 import AdminDashboard from "@/pages/lms/AdminDashboard";
 
 import CompanyAdminDashboard from "@/pages/hrms/CompanyAdmin/CompanyAdminDashboard";
+import SalesFunnel from "@/pages/sales/SalesFunnel"; // feature 47 slice 2
 import CompanyAdminLayout from "@/pages/hrms/CompanyAdmin/CompanyAdminLayout";
 import LeadSettingRequests from "@/pages/hrms/CompanyAdmin/LeadSettingRequests";
 import PurchaseVendorApprovals from "@/pages/hrms/CompanyAdmin/PurchaseVendorApprovals";
@@ -637,6 +638,7 @@ function Router() {
         <ProtectedRoute requiredRole="Company Admin">
           <Switch>
             <Route exact path="/hrms/CompanyAdmin/dashboard" component={CompanyAdminDashboard} />
+            <Route exact path="/hrms/CompanyAdmin/sales-funnel" component={SalesFunnel} />
             {/* Feature 39 (1 Dec 2026): Employee Management is HR's work; the Company Admin's people page is
                 Roles & Permissions. The old address (bookmarks, older bells) opens it. */}
             <Route exact path="/hrms/CompanyAdmin/employees"><Redirect to="/hrms/CompanyAdmin/user-management" replace /></Route>
@@ -733,6 +735,17 @@ function Router() {
       <Route path="/complaints/feedback-ratings">
         <ProtectedRoute requiredRole={["Complaint Management Head", "Complaint Management Employee"]}>
           <FeedbackRatings />
+        </ProtectedRoute>
+      </Route>
+      {/* Feature 46: task pages for Complaint */}
+      <Route path="/complaints/task-management">
+        <ProtectedRoute requiredRole={"Complaint Management Head"}>
+          <HRMSTaskManagement />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/complaints/my-task">
+        <ProtectedRoute requiredRole={["Complaint Management Head", "Complaint Management Employee"]}>
+          <EmployeeTasks />
         </ProtectedRoute>
       </Route>
       <Route path="/complaints/expenses">
@@ -883,6 +896,17 @@ function Router() {
       <Route path="/sales/my-customers">
         <ProtectedRoute>
           <MyCustomers />
+        </ProtectedRoute>
+      </Route>
+      {/* Feature 47 slice 2 (9 Dec 2026): the Sales Funnel; the server decides who may open it (the Sales Funnel tick). */}
+      <Route path="/sales/funnel">
+        <ProtectedRoute>
+          <SalesFunnel />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/marketing/funnel">
+        <ProtectedRoute>
+          <SalesFunnel />
         </ProtectedRoute>
       </Route>
       <Route path="/sales/order-tracking">
@@ -1614,6 +1638,17 @@ function Router() {
       </Route>
 
       {/* Marketing Module Routes */}
+      {/* Feature 46: task pages for Marketing */}
+      <Route path="/marketing/task-management">
+        <ProtectedRoute requiredRole={"Marketing Head"}>
+          <HRMSTaskManagement />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/marketing/my-task">
+        <ProtectedRoute requiredRole={["Marketing Head", "Marketing Employee"]}>
+          <EmployeeTasks />
+        </ProtectedRoute>
+      </Route>
       <Route path="/marketing/dashboard">
         <ProtectedRoute requiredRole={['Marketing Head', 'Sales', 'Sales Employee', 'Sales Head']}>
           <MarketingProvider><MarketingDashboard /></MarketingProvider>

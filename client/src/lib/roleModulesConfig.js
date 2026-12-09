@@ -43,6 +43,8 @@ export const MODULES = [
       { key: 'damages', label: 'Damages' },
       // Feature 12 (2026-11-14): the order tracker, view-only for Sales Head by default.
       { key: 'orderTracking', label: 'Order Tracking' },
+      // Feature 47 slice 2 (2026-12-09): the Sales Funnel page (report + dashboard). Heads by default, view only.
+      { key: 'salesFunnel', label: 'Sales Funnel (report + dashboard)' },
       { key: 'lms', label: 'LMS' },
       // Feature 33 (2026-11-25): the switch for the Task Management page (feature 25).
       { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' },
@@ -198,7 +200,8 @@ export const MODULES = [
       { key: 'deliveryConfirmation', label: 'Delivery Confirmation' },
       { key: 'installationSchedule', label: 'Installation Schedule' },
       { key: 'feedbackRatings', label: 'Feedback & Ratings' },
-      { key: 'expenses', label: 'Expenses' }
+      { key: 'expenses', label: 'Expenses' },
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' }, // feature 46
     ]
   },
   {
@@ -240,7 +243,9 @@ export const MODULES = [
       { key: 'expenses', label: 'Marketing Expenses' },
       { key: 'eventFlyer', label: 'Event Flyer' },
       { key: 'salesRequests', label: 'Sales Requests' },
-      { key: 'lms', label: 'LMS' }
+      { key: 'lms', label: 'LMS' },
+      { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' }, // feature 46
+      { key: 'salesFunnel', label: 'Sales Funnel (report + dashboard)' }, // feature 47 slice 2
     ]
   },
   {
@@ -451,8 +456,10 @@ const roleDefaultModules = (role) => {
 
   // Least-privilege default for Employee-tier roles: can view and add, not
   // edit/delete. The admin creating them can adjust any toggle before saving.
+  // Feature 47 slice 2: pages only heads get by default (decision H); the Company Admin can still tick them for anyone.
+  const HEAD_ONLY_FEATURES = ['salesFunnel'];
   const employeeDefaultFeatures = (moduleName) =>
-    (MODULES.find(m => m.name === moduleName)?.features || []).map(f => ({
+    (MODULES.find(m => m.name === moduleName)?.features || []).filter(f => !HEAD_ONLY_FEATURES.includes(f.key)).map(f => ({
       key: f.key,
       label: f.label,
       view: true,
@@ -525,6 +532,7 @@ const roleDefaultModules = (role) => {
             { key: 'myInvoices', view: true, add: false, edit: false, delete: false, alter: false },
             { key: 'refundReturn', view: true, add: true, edit: true, delete: true, alter: true },
             { key: 'orderTracking', view: true, add: false, edit: false, delete: false, alter: false },
+            { key: 'salesFunnel', view: true, add: false, edit: false, delete: false, alter: false }, // feature 47 slice 2
             { key: 'lms', label: 'LMS', view: true, add: false, edit: false, delete: false, alter: false }
           ]
         }
@@ -586,6 +594,7 @@ const roleDefaultModules = (role) => {
             { key: 'expenses', view: true, add: true, edit: true, delete: true, alter: true },
             { key: 'eventFlyer', view: true, add: true, edit: true, delete: true, alter: true },
             { key: 'salesRequests', view: true, add: false, edit: true, delete: false, alter: false },
+            { key: 'salesFunnel', view: true, add: false, edit: false, delete: false, alter: false }, // feature 47 slice 2
             { key: 'lms', label: 'LMS', view: true, add: false, edit: false, delete: false, alter: false }
           ]
         },

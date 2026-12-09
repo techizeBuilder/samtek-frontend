@@ -26,6 +26,12 @@ export default function KraPage() {
   const overview = useQuery({ queryKey: ['kra-roles'], queryFn: () => apiRequest('GET', '/api/kra/roles').then((r) => r?.data) });
   const deps = overview.data?.departments || [];
   useEffect(() => { if (!role && deps.length) setRole(deps[0]?.roles?.[0]?.role || null); }, [deps.length]);
+  const qc = useQueryClient();
+  const waiting = useQuery({ queryKey: ['kra-pending'], queryFn: () => apiRequest('GET', '/api/kra/pending').then((r) => r?.data) });
+  const pending = waiting.data?.items || [];
+  const canApprove = APPROVERS.includes(user?.role);
+  const [reviewing, setReviewing] = useState(null);
+  const decided = () => { setReviewing(null); ['kra-pending', 'kra-roles', 'kra-role', 'kra-person'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); };
 
   return (
     <div className="p-6 space-y-4 bg-slate-50 min-h-screen">
@@ -37,6 +43,8 @@ export default function KraPage() {
         </p>
       </div>
       <TaskSizesCard canEdit={canEdit} />
+      <WaitingCard items={pending} canApprove={canApprove} onOpen={setReviewing} />
+      {reviewing && <ApprovalDialog pending={reviewing} canApprove={canApprove} canEdit={canEdit} onClose={() => setReviewing(null)} onDone={decided} />}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-4 xl:col-span-3 bg-white rounded-xl shadow-sm p-3 space-y-3 max-h-[80vh] overflow-y-auto">
           {overview.isLoading && <p className="text-sm text-slate-400">Loading…</p>}
@@ -52,6 +60,7 @@ export default function KraPage() {
                     {' · '}{r.people} {r.people === 1 ? 'person' : 'people'}
                     {r.ownKra > 0 && ` · ${r.ownKra} with their own`}
                     {r.upcoming && <span className="text-blue-600"> · changes {dayText(r.upcoming.effectiveFrom)}</span>}
+                    {pending.some((p) => p.role === r.role) && <span className="text-amber-700 font-semibold"> · waiting for approval</span>}
                     {r.stepsNoStepWork && <span className="block text-amber-700" title="People in this role worked on production steps in the last 30 days, but Step work is not in its KRA, so those steps do not count in their score.">Did steps: add Step work?</span>}
                   </p>
                 </button>
@@ -110,6 +119,8 @@ function TaskSizesCard({ canEdit }) {
 
 function RolePanel({ role, canEdit, onSaved }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const canApprove = APPROVERS.includes(user?.role);
   const [tab, setTab] = useState('kra');
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -134,8 +145,9 @@ function RolePanel({ role, canEdit, onSaved }) {
   const save = async (people = []) => {
     setBusy(true);
     try {
-      await apiRequest('PUT', `/api/kra/role/${enc(role)}`, { items: itemsToSend(editing.items), effectiveFrom: editing.effectiveFrom, note: editing.note, people });
-      showSmartToast({ message: `${role}: KRA saved, from ${dayText(editing.effectiveFrom)}.` }, '');
+      const res = await apiRequest('PUT', `/api/kra/role/${enc(role)}`, { items: itemsToSend(editing.items), effectiveFrom: editing.effectiveFrom, note: editing.note, people });
+      showSmartToast({ message: res?.data?.pending ? `${role}: sent to the Company Admin for approval. The old KRA stays until then.` : `${role}: KRA saved, from ${dayText(editing.effectiveFrom)}.` }, '');
+      qc.invalidateQueries({ queryKey: ['kra-pending'] });
       setEditing(null); setAsking(null);
       qc.invalidateQueries({ queryKey: ['kra-role', role] });
       onSaved?.();
@@ -169,7 +181,8 @@ function RolePanel({ role, canEdit, onSaved }) {
 
       {tab === 'kra' && !editing && (
         <div className="space-y-3">
-          {canEdit && <Button size="sm" onClick={startEdit}><Pencil className="h-4 w-4 mr-1" /> {d?.current || d?.upcoming ? 'Change the KRA' : 'Set the KRA'}</Button>}
+          {d?.pending && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">A change by {d.pending.savedByName} is waiting for the Company Admin's approval (see the box above).{canApprove ? ' Saving your own change replaces it.' : ' Withdraw it to make a different one.'}</p>}
+          {canEdit && (canApprove || !d?.pending) && <Button size="sm" onClick={startEdit}><Pencil className="h-4 w-4 mr-1" /> {d?.current || d?.upcoming ? 'Change the KRA' : 'Set the KRA'}</Button>}
           {d?.upcoming && (
             <div className="rounded-md border border-blue-200 bg-blue-50 p-3">
               <p className="text-sm font-semibold text-blue-800">From {dayText(d.upcoming.effectiveFrom)} (version {d.upcoming.version}){d.upcoming.note ? `: ${d.upcoming.note}` : ''}</p>
@@ -193,7 +206,7 @@ function RolePanel({ role, canEdit, onSaved }) {
             </label>
           </div>
           <div className="flex gap-2">
-            <Button onClick={trySave} disabled={busy}>{busy ? 'Saving…' : 'Save as a new version'}</Button>
+            <Button onClick={trySave} disabled={busy}>{busy ? 'Saving…' : canApprove ? 'Save as a new version' : 'Send for approval'}</Button>
             <Button variant="outline" onClick={() => setEditing(null)} disabled={busy}>Cancel</Button>
           </div>
         </div>
@@ -206,7 +219,7 @@ function RolePanel({ role, canEdit, onSaved }) {
             {(d?.history || []).length === 0 && <tr><td colSpan={5} className="px-3 py-6 text-center text-xs text-slate-400">No versions yet.</td></tr>}
             {(d?.history || []).map((h) => (
               <tr key={h._id} className="border-t border-slate-100">
-                <td className="px-3 py-2 font-medium">v{h.version}</td>
+                <td className="px-3 py-2 font-medium">v{h.version}<ApprovalChip status={h.status} reason={h.reason} /></td>
                 <td className="px-3 py-2 text-xs">{dayText(h.effectiveFrom)}</td>
                 <td className="px-3 py-2 text-xs text-slate-600">{h.note || '–'}</td>
                 <td className="px-3 py-2 text-xs text-slate-500">{h.savedByName}</td>
@@ -271,6 +284,63 @@ function RolePanel({ role, canEdit, onSaved }) {
   );
 }
 
+// ── Feature 46 (8 Dec 2026): a change by HR applies only once the Company Admin approves it ──
+const APPROVERS = ['Company Admin', 'Super Admin', 'Superadmin'];
+const STATUS_CHIP = { pending: ['Waiting for approval', 'bg-amber-50 text-amber-700'], rejected: ['Rejected', 'bg-red-50 text-red-700'], withdrawn: ['Withdrawn', 'bg-slate-100 text-slate-500'] };
+function ApprovalChip({ status, reason }) {
+  const c = STATUS_CHIP[status];
+  if (!c) return null;
+  return <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded font-semibold ${c[1]}`} title={reason || ''}>{c[0]}{status === 'rejected' && reason ? `: ${reason}` : ''}</span>;
+}
+const targetOf = (p) => (p.scope === 'person' ? `${p.personName} (their own KRA)` : `${p.role} (role)`);
+
+function WaitingCard({ items, canApprove, onOpen }) {
+  if (!items.length) return null;
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1">
+      <p className="text-sm font-semibold text-amber-800">Waiting for the Company Admin's approval ({items.length})</p>
+      <p className="text-xs text-amber-700">The old KRA stays in force until it is approved.</p>
+      {items.map((p) => (
+        <div key={p._id} className="flex flex-wrap items-center gap-2 rounded-md bg-white border border-amber-100 px-3 py-1.5 text-sm">
+          <span className="font-medium text-slate-800">{targetOf(p)}</span>
+          <span className="text-xs text-slate-500">by {p.savedByName} · from {dayText(p.effectiveFrom)}{p.note ? ` · ${p.note}` : ''}</span>
+          <Button size="sm" variant="outline" className="ml-auto h-7 text-xs" onClick={() => onOpen(p)}>{canApprove ? 'Review' : 'Open'}</Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ApprovalDialog({ pending: p, canApprove, canEdit, onClose, onDone }) {
+  const [reason, setReason] = useState('');
+  const [rejecting, setRejecting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const act = async (what, body, message) => {
+    setBusy(true);
+    try { await apiRequest('POST', `/api/kra/version/${p._id}/${what}`, body); showSmartToast({ message }, ''); onDone(); }
+    catch (e) { showSmartToast(e, 'Not saved'); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>{targetOf(p)}</DialogTitle></DialogHeader>
+        <p className="text-xs text-slate-500">Changed by {p.savedByName}, to apply from {dayText(p.effectiveFrom)}.{p.note ? ` Why: ${p.note}` : ''}{p.followCount ? ` ${p.followCount} with their own KRA will follow the role.` : ''}</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div><p className="text-xs font-semibold text-slate-500 uppercase mb-1">Now</p>{p.current.length ? <KraItemsView items={p.current} compact /> : <p className="text-sm text-slate-400">No KRA yet.</p>}</div>
+          <div className="rounded-md border border-amber-200 p-2"><p className="text-xs font-semibold text-amber-700 uppercase mb-1">Proposed</p>{p.followsRole ? <p className="text-sm text-slate-600">Back to the role's KRA.</p> : <KraItemsView items={p.items} compact />}</div>
+        </div>
+        {rejecting && <Input placeholder="Why is it rejected?" value={reason} onChange={(e) => setReason(e.target.value)} />}
+        <DialogFooter>
+          {canEdit && !canApprove && <Button variant="outline" disabled={busy} onClick={() => act('withdraw', {}, 'Withdrawn.')}>Withdraw</Button>}
+          {canApprove && !rejecting && <Button variant="outline" className="text-red-600" disabled={busy} onClick={() => setRejecting(true)}>Reject</Button>}
+          {canApprove && rejecting && <Button variant="outline" className="text-red-600" disabled={busy || reason.trim().length < 3} onClick={() => act('reject', { reason }, 'Rejected.')}>Confirm reject</Button>}
+          {canApprove && <Button disabled={busy} onClick={() => act('approve', {}, 'Approved.')}>Approve</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function VersionDialog({ setId, onClose }) {
   const v = useQuery({ queryKey: ['kra-version', setId], queryFn: () => apiRequest('GET', `/api/kra/version/${setId}`).then((r) => r?.data) });
   const s = v.data;
@@ -288,6 +358,8 @@ function VersionDialog({ setId, onClose }) {
 /** One person: their KRA now (role's or their own), the next change, their own history; HR can give them their own or put them back on the role's. */
 function PersonKraDialog({ personId, canEdit, onClose, onSaved }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const canApprove = APPROVERS.includes(user?.role);
   const q = useQuery({ queryKey: ['kra-person', personId], queryFn: () => apiRequest('GET', `/api/kra/person/${personId}`).then((r) => r?.data) });
   const d = q.data;
   const [editing, setEditing] = useState(null);
@@ -297,8 +369,9 @@ function PersonKraDialog({ personId, canEdit, onClose, onSaved }) {
   const send = async (body) => {
     setBusy(true);
     try {
-      await apiRequest('PUT', `/api/kra/person/${personId}`, body);
-      showSmartToast({ message: `${d.person.name}: saved, from ${dayText(body.effectiveFrom)}.` }, '');
+      const res = await apiRequest('PUT', `/api/kra/person/${personId}`, body);
+      showSmartToast({ message: res?.data?.approval?.status === 'pending' ? `${d.person.name}: sent to the Company Admin for approval.` : `${d.person.name}: saved, from ${dayText(body.effectiveFrom)}.` }, '');
+      qc.invalidateQueries({ queryKey: ['kra-pending'] });
       setEditing(null); setFollow(null);
       qc.invalidateQueries({ queryKey: ['kra-person', personId] });
       onSaved?.();
@@ -314,8 +387,9 @@ function PersonKraDialog({ personId, canEdit, onClose, onSaved }) {
               {d.now ? (d.now.source === 'own' ? `Their own KRA, version ${d.now.set.version}, from ${dayText(d.now.set.effectiveFrom)}` : `The ${d.person.role} KRA (version ${d.now.set.version})`) : 'No KRA yet: their role has none set.'}
             </p>
             {d.upcoming && <p className="text-xs text-blue-700">Changes from {dayText(d.upcoming.effectiveFrom)}: {d.upcoming.followsRole ? 'back to the role\'s KRA' : d.upcoming.source === 'own' ? 'their own KRA' : `the role's version ${d.upcoming.version}`}.</p>}
+            {d.pending && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">A change by {d.pending.savedByName} is waiting for the Company Admin's approval.</p>}
             {d.now && <KraItemsView items={d.now.items} />}
-            {canEdit && (
+            {canEdit && (canApprove || !d.pending) && (
               <div className="flex gap-2 flex-wrap">
                 <Button size="sm" onClick={() => setEditing({ items: editableItems(d.now?.items || []), effectiveFrom: todayIndia(), note: '' })}>
                   <Pencil className="h-4 w-4 mr-1" /> {d.now?.source === 'own' ? 'Change their own KRA' : 'Give them their own KRA'}
@@ -328,7 +402,7 @@ function PersonKraDialog({ personId, canEdit, onClose, onSaved }) {
                 <p className="text-xs font-semibold text-slate-600 mb-1">Their own versions</p>
                 {d.ownHistory.map((h) => (
                   <button key={h._id} type="button" onClick={() => setViewSet(h._id)} className="block w-full text-left text-xs text-slate-600 hover:bg-slate-50 rounded px-2 py-1">
-                    v{h.version} · from {dayText(h.effectiveFrom)} · {h.followsRole ? 'back to the role\'s KRA' : `${h.items} KRAs`}{h.note ? ` · ${h.note}` : ''} · {h.savedByName}
+                    v{h.version} · from {dayText(h.effectiveFrom)} · {h.followsRole ? 'back to the role\'s KRA' : `${h.items} KRAs`}{h.note ? ` · ${h.note}` : ''} · {h.savedByName}<ApprovalChip status={h.status} reason={h.reason} />
                   </button>
                 ))}
               </div>
@@ -345,7 +419,7 @@ function PersonKraDialog({ personId, canEdit, onClose, onSaved }) {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditing(null)} disabled={busy}>Cancel</Button>
-              <Button disabled={busy || weightTotal(editing.items) !== 100} onClick={() => send({ items: itemsToSend(editing.items), effectiveFrom: editing.effectiveFrom, note: editing.note })}>{busy ? 'Saving…' : 'Save their KRA'}</Button>
+              <Button disabled={busy || weightTotal(editing.items) !== 100} onClick={() => send({ items: itemsToSend(editing.items), effectiveFrom: editing.effectiveFrom, note: editing.note })}>{busy ? 'Saving…' : canApprove ? 'Save their KRA' : 'Send for approval'}</Button>
             </DialogFooter>
           </div>
         )}

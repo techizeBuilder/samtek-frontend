@@ -95,7 +95,9 @@ export const getNavigationUrl = (notification, userRole = '') => {
                     : userRole?.includes('Research') || userRole?.includes('R&D') ? '/r&d'
                       : userRole?.includes('Store') ? '/store'
                         : userRole?.includes('QC') ? '/qc'
-                          : null;
+                          : userRole?.includes('Complaint') ? '/complaints' // feature 46
+                            : userRole?.includes('Marketing') ? '/marketing'
+                              : null;
     const board = data.view === 'board' && base;
     const page = board ? `${base}/task-management` : base ? `${base}/my-task` : '/hrms/Employee/my-task';
     return data.kraTaskId ? `${page}?task=${data.kraTaskId}` : page;

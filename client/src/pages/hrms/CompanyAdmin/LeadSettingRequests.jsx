@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { CheckCircle2, XCircle, Clock, RefreshCw, Settings2 } from 'lucide-react';
 import { buildQuotationNumber } from '@/utils/quotationNumber';
+import { LeadDisciplineSettings } from '@/components/leads/leadDiscipline'; // feature 47
 
 const FIELD_LABELS = {
   // Lead Settings
@@ -166,6 +167,8 @@ export default function LeadSettingRequests() {
       <p className="text-sm text-gray-500 mb-5">
         Changes to Lead settings (Stage / Source / Business Type / Document Type / Reject Reason / Sales Checklist) and Quotation settings (Terms &amp; Conditions / Additional Charges / Notes / Number Setting) proposed by your Sales Head — nothing goes live until approved here.
       </p>
+
+      <LeadDisciplineSettings />
 
       <div className="flex gap-1 mb-4 border-b border-gray-200">
         {TABS.map(t => (
