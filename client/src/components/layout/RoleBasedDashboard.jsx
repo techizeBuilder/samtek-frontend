@@ -21,7 +21,7 @@ import { QCProvider } from "@/contexts/QCContext";
 import QCDashboard from "@/pages/quality-control/Dashboard";
 import TechnicianWorkSapce from "@/pages/complaintsAndServices/TechnicianWorkSapce";
 import MISDashboard from "@/pages/mis/MISDashboard";
-import MarketingExpenses from "@/pages/marketing/Expenses";
+import MarketingDashboard from "@/pages/marketing/Dashboard";
 
 export default function RoleBasedDashboard() {
   const { user } = useAuth();
@@ -93,10 +93,10 @@ export default function RoleBasedDashboard() {
           setLocation('/qc/dashboard');
           return;
         case 'Marketing Head':
-          setLocation('/sales-dashboard');
+          setLocation('/marketing/dashboard'); // 9 Dec 2026: was the Sales Dashboard, which a Marketing Head can't open
           return;
         case 'Marketing Employee':
-          setLocation('/marketing/expenses');
+          setLocation('/marketing/dashboard'); // feature 59: was Marketing Expenses
           return;
         case 'MIS Admin':
           setLocation('/mis/dashboard');
@@ -156,9 +156,8 @@ export default function RoleBasedDashboard() {
     case 'QC Employee':
       return <QCProvider><QCDashboard /></QCProvider>;
     case 'Marketing Head':
-      return <SalesDashboard />;
     case 'Marketing Employee':
-      return <MarketingExpenses />;
+      return <MarketingDashboard />;
     case 'MIS Admin':
       return <MISDashboard />;
     case 'Complaint Management Employee':

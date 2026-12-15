@@ -445,6 +445,7 @@ const companyAdminMenuItems = [
   { label: 'Dashboard', path: '/hrms/CompanyAdmin/dashboard', icon: LayoutDashboard, module: 'hrms', feature: 'dashboard' },
   { label: 'Sales Funnel', path: '/hrms/CompanyAdmin/sales-funnel', icon: TrendingUp, module: 'hrms' }, // feature 47 slice 2
   { label: 'Campaigns', path: '/hrms/CompanyAdmin/campaigns', icon: Megaphone, module: 'hrms' }, // feature 47 slice 3
+  { label: 'Marketing Library', path: '/hrms/CompanyAdmin/library', icon: Image, module: 'hrms' }, // feature 60 slice 2: sees it, approves
   // Feature 39 (1 Dec 2026): no Employee Management for the Company Admin (it's HR's work); their people
   // page is Roles & Permissions. The employeeManagement switch stays: it allows their add / edit / delete there.
   { label: 'My Company', path: '/hrms/CompanyAdmin/companies', icon: Building2, module: 'hrms', feature: 'myCompany' },
@@ -569,7 +570,7 @@ const marketingMenuItems = [
   { label: 'Dashboard', path: '/marketing/dashboard', icon: LayoutDashboard, module: 'marketing' },
   { label: 'Task Management', path: '/marketing/task-management', icon: CheckSquare, module: 'marketing', feature: 'taskManagement' },
   { label: 'My Task', path: '/marketing/my-task', icon: CheckSquare, module: 'marketing' },
-  { label: 'Upload Content', path: '/marketing/upload', icon: Upload, module: 'marketing', feature: 'upload' },
+  { label: 'Library', path: '/marketing/library', icon: Image, module: 'marketing', feature: 'library' }, // feature 60 (was Upload Content)
   { label: 'Event Flyer', path: '/marketing/events', icon: Image, module: 'marketing', feature: 'eventFlyer' },
   { label: 'Sales Requests', path: '/marketing/sales-requests', icon: Inbox, module: 'marketing', feature: 'salesRequests' },
   { label: 'Marketing Expenses', path: '/marketing/expenses', icon: Receipt, module: 'marketing', feature: 'expenses' },
@@ -583,6 +584,8 @@ const marketingMenuItems = [
 // Marketing Employee has a narrower scope than Marketing Head — logging
 // expenses and publishing event flyers, no access to content library/upload.
 const marketingEmployeeMenuItems = [
+  { label: 'Library', path: '/marketing/library', icon: Image, module: 'marketing', feature: 'library' }, // feature 60
+  { label: 'Dashboard', path: '/marketing/dashboard', icon: LayoutDashboard, module: 'marketing' }, // feature 59: "My work"
   { label: 'My Task', path: '/marketing/my-task', icon: CheckSquare, module: 'marketing' },
   { label: 'Event Flyer', path: '/marketing/events', icon: Image, module: 'marketing', feature: 'eventFlyer' },
   { label: 'Marketing Expenses', path: '/marketing/expenses', icon: Receipt, module: 'marketing', feature: 'expenses' },

@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { CheckCircle2, XCircle, Clock, RefreshCw, Settings2 } from 'lucide-react';
 import { buildQuotationNumber } from '@/utils/quotationNumber';
 import { LeadDisciplineSettings } from '@/components/leads/leadDiscipline'; // feature 47
+import { AutoAssignCard } from '@/components/leads/AutoAssignSettings'; // feature 49
 
 const FIELD_LABELS = {
   // Lead Settings
@@ -169,6 +170,7 @@ export default function LeadSettingRequests() {
       </p>
 
       <LeadDisciplineSettings />
+      <AutoAssignCard />
 
       <div className="flex gap-1 mb-4 border-b border-gray-200">
         {TABS.map(t => (

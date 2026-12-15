@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
+import IntegrationHealthCard from '@/components/settings/IntegrationHealthCard'; // feature 50
 
 const SOURCES = [
   ['ivr', 'Acefone (calls)', PhoneCall],
@@ -120,6 +121,7 @@ export default function IntegrationsSettings() {
 
   return (
     <div className="space-y-4">
+      <IntegrationHealthCard />
       <p className="text-xs text-slate-500">Your company's own lead sources and WhatsApp. Leads from these come into your company only.</p>
       <div className="flex flex-wrap gap-1">
         {SOURCES.map(([k, label, Icon]) => (
@@ -142,7 +144,7 @@ export default function IntegrationsSettings() {
         </>)}
 
         {tab === 'indiamart' && (<>
-          <Toggle label="IndiaMART switched on" note="Leads are fetched every 10 minutes and arrive unassigned for the Cruncher" checked={f.indiamart.enabled} onChange={(v) => set('indiamart', { enabled: v })} />
+          <Toggle label="IndiaMART switched on" note="Leads are fetched every 10 minutes. They arrive unassigned, unless auto-assign is on (Lead Settings / the Sales Head's Leads page)" checked={f.indiamart.enabled} onChange={(v) => set('indiamart', { enabled: v })} />
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-slate-700">Accounts</p>
             <Button size="sm" variant="outline" onClick={() => set('indiamart', { accounts: [...f.indiamart.accounts, { apiName: '', sellerMobile: '', authKey: '', saved: false }] })}><Plus className="mr-1 h-3.5 w-3.5" />Add account</Button>

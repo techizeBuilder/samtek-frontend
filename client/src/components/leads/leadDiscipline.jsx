@@ -38,7 +38,7 @@ export function LeadResultLine({ lead, reasons }) {
   const fmt = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   return (
     <div className="flex flex-wrap items-center gap-2 text-[11px] px-1 mb-2">
-      <span className={`px-1.5 py-0.5 rounded font-semibold ${CHIP[r]}`}>{r}{r === 'Lost' && (lead.lostReason || lead.status) ? `: ${lead.lostReason || lead.status}` : ''}{r === 'Nurture' && lead.nurtureUntil ? ` until ${fmt(lead.nurtureUntil)}` : ''}</span>
+      <span className={`px-1.5 py-0.5 rounded font-semibold ${CHIP[r]}`}>{r}{r === 'Lost' && (lead.lostReason || lead.status) ? `: ${lead.lostReason || lead.status}` : ''}{r === 'Lost' && lead.lostNote ? ` · ${lead.lostNote}` : ''}{r === 'Nurture' && lead.nurtureUntil ? ` until ${fmt(lead.nurtureUntil)}` : ''}</span>
       {r === 'Open' && lead.assignedAt && (lead.firstContactAt
         ? <span className="text-gray-500">Contacted after {minutesText(lead.responseMinutes) || '0 min'} (office time)</span>
         : <span className="text-amber-700 font-semibold">Not contacted yet</span>)}
@@ -94,13 +94,14 @@ export function LeadResultDialog({ lead, open, onClose, reasons = [], role }) {
   const closed = current === 'Lost' || current === 'Nurture';
   const [mode, setMode] = useState('Lost');
   const [f, setF] = useState({});
+  const nurtureList = useLeadDiscipline().data?.settings?.nurtureReasons || ['Project on hold', 'Budget next year', 'Waiting for land / licence / loan']; // feature 54
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (open) { setMode(closed ? 'Open' : 'Lost'); setF({ nurtureUntil: plusDays(30), nextFollowUpDate: todayIndia() }); } }, [open, lead?._id]);
   if (!lead) return null;
   const mayReopen = current === 'Nurture' || canReopen(role);
   const send = async () => {
     const body = mode === 'Lost' ? { result: 'Lost', lostReason: f.lostReason, lostNote: f.lostNote }
-      : mode === 'Nurture' ? { result: 'Nurture', nurtureUntil: f.nurtureUntil, reason: f.reason }
+      : mode === 'Nurture' ? { result: 'Nurture', nurtureUntil: f.nurtureUntil, nurtureReason: f.nurtureReason, nurtureNote: f.nurtureNote }
         : { result: 'Open', reason: f.reason, nextFollowUpDate: f.nextFollowUpDate };
     setBusy(true);
     try {
@@ -111,7 +112,7 @@ export function LeadResultDialog({ lead, open, onClose, reasons = [], role }) {
     } catch (e) { toast({ title: 'Not saved', description: e.message, variant: 'destructive' }); } finally { setBusy(false); }
   };
   const ready = mode === 'Lost' ? !!f.lostReason && (f.lostReason !== OTHER || (f.lostNote || '').trim().length >= 3)
-    : mode === 'Nurture' ? !!f.nurtureUntil : (current !== 'Lost' || (f.reason || '').trim().length >= 3) && !!f.nextFollowUpDate;
+    : mode === 'Nurture' ? !!f.nurtureUntil && !!f.nurtureReason && (f.nurtureReason !== OTHER || (f.nurtureNote || '').trim().length >= 3) : (current !== 'Lost' || (f.reason || '').trim().length >= 3) && !!f.nextFollowUpDate;
   const modes = [...(current !== 'Lost' ? ['Lost'] : []), ...(current !== 'Lost' ? ['Nurture'] : []), ...(closed && mayReopen ? ['Open'] : [])];
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
@@ -123,20 +124,30 @@ export function LeadResultDialog({ lead, open, onClose, reasons = [], role }) {
               {modes.map((m) => <button key={m} type="button" onClick={() => setMode(m)} className={`px-3 py-1.5 rounded-md text-sm font-medium ${mode === m ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{m === 'Open' ? 'Reopen' : m === 'Lost' ? 'Mark as Lost' : 'Nurture (later)'}</button>)}
             </div>
             {mode === 'Lost' && (
-              <div className="space-y-1 max-h-[45vh] overflow-y-auto">
-                {[...reasons, OTHER].map((r) => (
-                  <label key={r} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer py-0.5">
-                    <input type="radio" name="lostReason" checked={f.lostReason === r} onChange={() => setF({ ...f, lostReason: r })} /> {r}
-                  </label>
-                ))}
-                {f.lostReason === OTHER && <Input placeholder="Short explanation (required)" value={f.lostNote || ''} onChange={(e) => setF({ ...f, lostNote: e.target.value })} />}
+              <div className="space-y-2">
+                <div className="space-y-1 max-h-[45vh] overflow-y-auto pr-1">
+                  {[...reasons, OTHER].map((r) => (
+                    <label key={r} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer py-0.5">
+                      <input type="radio" name="lostReason" checked={f.lostReason === r} onChange={() => setF({ ...f, lostReason: r })} /> {r}
+                    </label>
+                  ))}
+                </div>
+                {/* Browser test 9 Dec: outside the scrolling list, so its border isn't clipped and it stays in view. */}
+                {f.lostReason === OTHER && <Input autoFocus placeholder="Short explanation (required)" value={f.lostNote || ''} onChange={(e) => setF({ ...f, lostNote: e.target.value })} />}
               </div>
             )}
             {mode === 'Nurture' && (
               <div className="space-y-2">
                 <p className="text-xs text-gray-500">Not buying now. It comes back to the owner as an open lead on this date.</p>
                 <Input type="date" min={plusDays(1)} value={f.nurtureUntil || ''} onChange={(e) => setF({ ...f, nurtureUntil: e.target.value })} />
-                <Input placeholder="Why (optional)" value={f.reason || ''} onChange={(e) => setF({ ...f, reason: e.target.value })} />
+                {/* Feature 54: why it is parked (required), from the company's list. */}
+                <p className="text-xs font-medium text-gray-600">Why is it parked?</p>
+                {[...nurtureList, OTHER].map((r) => (
+                  <label key={r} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer py-0.5">
+                    <input type="radio" name="nurtureReason" checked={f.nurtureReason === r} onChange={() => setF({ ...f, nurtureReason: r })} /> {r}
+                  </label>
+                ))}
+                {f.nurtureReason === OTHER && <Input autoFocus placeholder="Short explanation (required)" value={f.nurtureNote || ''} onChange={(e) => setF({ ...f, nurtureNote: e.target.value })} />}
               </div>
             )}
             {mode === 'Open' && (
@@ -178,20 +189,37 @@ const Q_FIELDS = [
   ['decisionMaker', 'Decision maker', ['Owner', 'Purchase', 'Consultant']], ['readiness', 'Project readiness', ['Ready', 'In progress', 'Planning']],
   ['projectType', 'Plant', ['New plant', 'Expansion']],
 ];
+// Browser test 9 Dec (the user): "Other" opens a box to type the real value, which is what gets saved. Not for the
+// unit (the Sales Funnel converts the 4 units to kg/hr), the purchase timeline (the qualified-stage rule and the
+// ranges) or budget decided / not decided.
+const NO_OTHER = ['capacityUnit', 'timeline', 'budgetDecided'];
+const OTHER_CHOICE = 'Other';
 /** The qualification fields (slides 5, 6). Capacity and timeline are needed for the "Qualified" stage or later. */
 export function QualificationDialog({ lead, open, onClose, industries = [] }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [q, setQ] = useState({});
+  const [otherOn, setOtherOn] = useState({}); // fields where "Other" is picked (the typed value is in q)
   const [busy, setBusy] = useState(false);
+  const listOf = (kind) => (kind === 'industry' ? industries : Array.isArray(kind) ? kind : null);
   useEffect(() => {
-    if (open && lead) setQ({ capacity: lead.capacity || '', timeline: '', industry: lead.industry || '', budgetRange: lead.budget || '', ...(lead.qualification || {}) });
-  }, [open, lead?._id]);
+    if (!open || !lead) return;
+    const start = { capacity: lead.capacity || '', timeline: '', industry: lead.industry || '', budgetRange: lead.budget || '', ...(lead.qualification || {}) };
+    setQ(start);
+    // A saved value that isn't one of the choices was typed under "Other".
+    setOtherOn(Object.fromEntries(Q_FIELDS.filter(([k, , kind]) => {
+      const opts = listOf(kind);
+      return opts && !NO_OTHER.includes(k) && start[k] && !opts.filter((o) => o !== OTHER_CHOICE).includes(start[k]);
+    }).map(([k]) => [k, true])));
+  }, [open, lead?._id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!lead) return null;
   const save = async () => {
     setBusy(true);
     try {
-      await apiRequest('PUT', `/api/leads/${lead._id}`, { qualification: q });
+      // "Other" with nothing typed is saved as "Other".
+      const out = { ...q };
+      for (const k of Object.keys(otherOn)) if (otherOn[k] && !String(out[k] || '').trim()) out[k] = OTHER_CHOICE;
+      await apiRequest('PUT', `/api/leads/${lead._id}`, { qualification: out });
       toast({ title: 'Saved', description: 'Qualification saved' });
       qc.invalidateQueries({ queryKey: ['leads'] });
       onClose();
@@ -204,16 +232,25 @@ export function QualificationDialog({ lead, open, onClose, industries = [] }) {
         <p className="text-xs text-gray-500">Fill these during the call. Capacity and purchase timeline are needed before the lead moves to the qualified stage.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {Q_FIELDS.map(([k, label, kind]) => {
-            const opts = kind === 'industry' ? industries : Array.isArray(kind) ? kind : null;
+            const opts = listOf(kind);
+            if (!opts) return (
+              <label key={k} className="text-xs text-gray-600 space-y-1"><span>{label}</span><Input value={q[k] || ''} onChange={(e) => setQ({ ...q, [k]: e.target.value })} /></label>
+            );
+            const canOther = !NO_OTHER.includes(k);
+            const choices = canOther ? [...opts.filter((o) => o !== OTHER_CHOICE), OTHER_CHOICE] : [...new Set([...opts, ...(q[k] && !opts.includes(q[k]) ? [q[k]] : [])])];
+            const typing = canOther && otherOn[k];
+            const pick = (v) => {
+              if (canOther && v === OTHER_CHOICE) { setOtherOn({ ...otherOn, [k]: true }); setQ({ ...q, [k]: '' }); }
+              else { setOtherOn({ ...otherOn, [k]: false }); setQ({ ...q, [k]: v }); }
+            };
             return (
               <label key={k} className="text-xs text-gray-600 space-y-1">
                 <span>{label}</span>
-                {opts ? (
-                  <select className="w-full h-9 rounded-md border border-gray-200 px-2 text-sm" value={q[k] || ''} onChange={(e) => setQ({ ...q, [k]: e.target.value })}>
-                    <option value="">—</option>
-                    {[...new Set([...opts, ...(q[k] && !opts.includes(q[k]) ? [q[k]] : [])])].map((o) => <option key={o} value={o}>{o}</option>)}
-                  </select>
-                ) : <Input value={q[k] || ''} onChange={(e) => setQ({ ...q, [k]: e.target.value })} />}
+                <select className="w-full h-9 rounded-md border border-gray-200 px-2 text-sm" value={typing ? OTHER_CHOICE : q[k] || ''} onChange={(e) => pick(e.target.value)}>
+                  <option value="">—</option>
+                  {choices.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+                {typing && <Input autoFocus placeholder={`Type the ${label.toLowerCase()}`} maxLength={200} value={q[k] === OTHER_CHOICE ? '' : q[k] || ''} onChange={(e) => setQ({ ...q, [k]: e.target.value })} />}
               </label>
             );
           })}
@@ -273,16 +310,24 @@ export function LeadDisciplineSettings() {
     contactStage: d.settings.contactStageSet || '', quotationStage: d.settings.quotationStageSet || '',
     groups: (d.settings.productGroups || []).map((g) => ({ name: g.name, keywordsText: (g.keywords || []).join(', ') })),
     groupsTouched: false, groupsReset: false,
+    // Feature 54: the Nurture reasons as text, the lost-reason groups as a map; sent only when changed.
+    nurtureText: (d.settings.nurtureReasons || []).join(', '), nurtureTouched: false, nurtureReset: false,
+    lostMap: { ...(d.settings.lostGroups || {}) }, lostTouched: false, lostReset: false,
   };
   const setGroups = (groups) => setF({ ...s, groups, groupsTouched: true, groupsReset: false });
   const moveGroup = (i, by) => { const g = [...s.groups]; const [x] = g.splice(i, 1); g.splice(i + by, 0, x); setGroups(g); };
   const save = async () => {
     setBusy(true);
     try {
-      const { groups, groupsTouched, groupsReset, industriesText, productGroups, productGroupsDefault, contactStageSet, quotationStageSet, industries, ...rest } = s;
+      const { groups, groupsTouched, groupsReset, industriesText, productGroups, productGroupsDefault, contactStageSet, quotationStageSet, industries,
+        nurtureReasons, nurtureReasonsDefault, lostGroups, lostGroupsDefault, nurtureText, nurtureTouched, nurtureReset, lostMap, lostTouched, lostReset, ...rest } = s;
       const body = { ...rest, industries: String(industriesText || '').split(',').map((x) => x.trim()).filter(Boolean) };
       if (groupsReset) body.productGroups = null;
       else if (groupsTouched) body.productGroups = groups.map((g) => ({ name: g.name.trim(), keywords: g.keywordsText.split(',').map((k) => k.trim()).filter(Boolean) }));
+      if (nurtureReset) body.nurtureReasons = null;
+      else if (nurtureTouched) body.nurtureReasons = String(nurtureText || '').split(',').map((x) => x.trim()).filter(Boolean);
+      if (lostReset) body.lostGroups = null;
+      else if (lostTouched) body.lostGroups = Object.entries(lostMap).filter(([r]) => (d.reasons || []).includes(r)).map(([reason, group]) => ({ reason, group }));
       await apiRequest('PUT', '/api/leads/discipline', body);
       qc.invalidateQueries({ queryKey: ['lead-discipline'] });
       setF(null);
@@ -315,6 +360,38 @@ export function LeadDisciplineSettings() {
         {field('campaignNoLeadDays', 'A campaign with no new lead for (days)', { type: 'number', min: 1, max: 90 })}
         {field('cplJumpPct', 'Cost per lead jumped by (%) over the 3 months before', { type: 'number', min: 10, max: 500 })}
         {field('cplJumpMinLeads', '…only with at least (leads that month)', { type: 'number', min: 1, max: 1000 })}
+        {/* Feature 58: the monthly low lead quality bell. */}
+        {field('qualityFloorPct', 'Low lead quality: good leads below (%)', { type: 'number', min: 1, max: 90 })}
+        {field('qualityDropPct', '…or fallen by (%) against the 3 months before', { type: 'number', min: 5, max: 90 })}
+        {field('qualityMinLeads', '…only with at least (leads that month)', { type: 'number', min: 1, max: 1000 })}
+      </div>
+      {/* Feature 54: why leads are parked, and the lost reasons' groups (for the Sales Funnel's reports only). */}
+      <p className="font-semibold text-gray-800 pt-2">Nurture and lost reasons</p>
+      <label className="text-xs text-gray-600 space-y-1 block"><span>Nurture reasons (comma separated; "Other" is always there)</span>
+        <Input value={s.nurtureText} onChange={(e) => setF({ ...s, nurtureText: e.target.value, nurtureTouched: true, nurtureReset: false })} />
+      </label>
+      <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => setF({ ...s, nurtureText: 'Project on hold, Budget next year, Waiting for land / licence / loan', nurtureReset: true, nurtureTouched: false })}>Reset the Nurture reasons</button>
+      <div className="space-y-1">
+        <p className="text-xs text-gray-600">Lost reason groups: the Sales Funnel shows lost leads in these 4 groups (salespeople don't see them). A reason not grouped counts as Other.</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1 max-h-72 overflow-y-auto pr-1">
+          {(d.reasons || []).map((r) => (
+            <label key={r} className="flex items-center justify-between gap-2 text-xs text-gray-700">
+              <span className="truncate" title={r}>{r}</span>
+              <select className="h-7 rounded-md border border-gray-200 px-1 text-xs" value={s.lostMap[r] || 'Other'} onChange={(e) => setF({ ...s, lostMap: { ...s.lostMap, [r]: e.target.value }, lostTouched: true, lostReset: false })}>
+                {['Not qualified', 'No response', 'Lost to price / terms', 'Other'].map((g) => <option key={g}>{g}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+        <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => setF({ ...s, lostReset: true, lostTouched: false })}>Reset the groups to the defaults</button>
+      </div>
+      {/* Feature 50: the lead connections' bells (IndiaMART, website form, Google Ads, Facebook). */}
+      <p className="font-semibold text-gray-800 pt-2">Lead connections</p>
+      <p className="text-xs text-gray-500">The Company Admin, Sales Head and Marketing Head are told when a connection fails several times in a row, or one that usually brings leads goes quiet.</p>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {field('integrationFailRuns', '"Not working" after (failures in a row)', { type: 'number', min: 1, max: 10 })}
+        {field('integrationQuietHours', '"Quiet" after no lead for (hours)', { type: 'number', min: 12, max: 168 })}
+        {field('integrationQuietMinLeads', '…only if it brought at least (leads in 30 days)', { type: 'number', min: 1, max: 100 })}
       </div>
       <p className="font-semibold text-gray-800 pt-2">Sales Funnel report</p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

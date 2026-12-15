@@ -213,16 +213,16 @@ const SalesDashboard = () => {
 
           <Card
             className="cursor-pointer transition-shadow hover:shadow-md"
-            onClick={() => handleLeadCardClick('Disqualified')}
+            onClick={() => handleLeadCardClick('Lost')} // feature 47: the Disqualified tab is now Lost (browser test 9 Dec)
           >
             <CardContent className="p-6 text-center">
               <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-2">
                 <XCircle className="h-6 w-6 text-red-600" />
               </div>
               <p className="text-2xl font-bold text-red-600">
-                {leadStatsLoading ? '...' : leadStats.disqualified}
+                {leadStatsLoading ? '...' : (leadStats.lost ?? leadStats.disqualified)}
               </p>
-              <p className="text-sm font-medium text-gray-600">Disqualified</p>
+              <p className="text-sm font-medium text-gray-600">Lost</p>
             </CardContent>
           </Card>
 

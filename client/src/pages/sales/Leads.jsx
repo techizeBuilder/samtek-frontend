@@ -97,6 +97,12 @@ import OrderFormModal from '@/components/sales/OrderFormModal';
 import DeliveryEstimatorModal from '@/components/sales/DeliveryEstimatorModal';
 // Feature 47 slice 1 (8 Dec 2026): lead discipline (result, reassign reason, qualification, team panel).
 import { LeadResultDialog, ReassignDialog, QualificationDialog, TeamFollowups, LeadResultLine, LeadCampaignLine, useLeadDiscipline, resultOf } from '@/components/leads/leadDiscipline';
+import { AutoAssignButton } from '@/components/leads/AutoAssignSettings'; // feature 49
+import LeadMoney from '@/components/leads/LeadMoney'; // feature 57
+import { FailedLeadsButton } from '@/components/leads/FailedLeads'; // feature 50 (b)
+import { RepeatBadge, BuyerMatchList } from '@/components/leads/RepeatBuyer'; // feature 51
+// Feature 52: who may correct a lead's source / lead date (the server's services/leads/sourceLock.js SOURCE_HEADS).
+const SOURCE_HEADS = ['Company Admin', 'Sales Head', 'Super Admin', 'Superadmin'];
 import SendEmailModal from '@/components/email/SendEmailModal';
 import LeadSettingsRequestPanel from '@/components/sales/LeadSettingsRequestPanel';
 import QuotationHistoryModal from '@/components/sales/QuotationHistoryModal';
@@ -357,7 +363,8 @@ const Leads = () => {
   const canEditLead = hasFeatureAccess('sales', 'leads', 'edit');
   const [location, setLocation] = useLocation();
   const searchString = useSearch(); // e.g. "tab=Won" — set when navigating in from the Sales Dashboard's lead cards
-  const tabFromUrl = new URLSearchParams(searchString).get('tab');
+  const rawTab = new URLSearchParams(searchString).get('tab');
+  const tabFromUrl = rawTab === 'Disqualified' ? 'Lost' : rawTab; // feature 47: old links to the renamed tab
 
   // States
   const [activeTab, setActiveTab] = useState(tabFromUrl || 'All Active Leads');
@@ -627,6 +634,7 @@ const Leads = () => {
   const [isStageModalOpen, setIsStageModalOpen] = useState(false);
   const [stageLead, setStageLead] = useState(null);
   const [selectedStage, setSelectedStage] = useState('');
+  const [stageLabel, setStageLabel] = useState(''); // feature 55: Hot / Warm / Cold asked with the Contacted stage
 
   const [isDisqualifyModalOpen, setIsDisqualifyModalOpen] = useState(false);
   const [qualLead, setQualLead] = useState(null); // feature 47
@@ -653,6 +661,7 @@ const Leads = () => {
     setStageLead(lead);
     // Pre-select current stage (Hot/Warm/Cold/Pending/Star Lead/Followup)
     setSelectedStage(lead.stage && STAGES.includes(lead.stage) ? lead.stage : '');
+    setStageLabel('');
     setIsStageModalOpen(true);
   };
 
@@ -725,8 +734,19 @@ const Leads = () => {
     setIsStatusModalOpen(false);
   };
 
+  // Feature 55: moving to the Contacted stage or later asks once for Hot / Warm / Cold (the server checks it too).
+  const stageAsksLabel = () => {
+    const stages = discipline?.stages || [];
+    const from = stages.indexOf(discipline?.settings?.contactStage);
+    return !!stageLead && from > -1 && stages.indexOf(selectedStage) >= from && selectedStage !== 'Deal Won' && selectedStage !== stageLead.stage
+      && ['Open', 'Nurture'].includes(resultOf(stageLead, RESULT_REASONS))
+      && !stageLead.firstLabel && !['Hot', 'Warm', 'Cold', 'Star Lead'].includes(stageLead.status);
+  };
+
   const handleStageSubmit = () => {
     if (!stageLead || !selectedStage) return;
+    const asksLabel = stageAsksLabel();
+    if (asksLabel && !stageLabel) return;
     // 'Deal Won' stage follows the same payment-verification rule as the Deal Won button
     if (selectedStage === 'Deal Won' &&
         stageLead.paymentCheckStatus !== 'Paid' &&
@@ -744,7 +764,7 @@ const Leads = () => {
     updateLeadMutation.mutate(
       {
         id: stageLead._id,
-        data: { stage: selectedStage }
+        data: asksLabel ? { stage: selectedStage, status: stageLabel } : { stage: selectedStage }
       },
       {
         onSuccess: () => {
@@ -992,6 +1012,10 @@ const Leads = () => {
   // Tabs for status filtering — Cruncher sees Unassigned Leads tab
   const isCruncher = user?.designationId?.name === 'Cruncher' || user?.designation === 'Cruncher';
   const isSalesHead = ['Sales Head', 'Manager', 'Super Admin', 'Superadmin'].includes(user?.role);
+  // Who may give a lead to someone (the server checks it too). Browser test 14 Dec: Edit let a salesperson pick.
+  const canMoveLead = isCruncher || isSalesHead || user?.role === 'Company Admin';
+  // A cruncher passes on their own leads without giving a reason (the user, 14 Dec; the server has the same rule).
+  const passesOn = (ownerId) => isCruncher && !!ownerId && String(ownerId) === String(user?.id || user?._id);
 
   const tabs = [
     'All Active Leads',
@@ -1073,7 +1097,8 @@ const assignableUsers = (usersData?.users || []).filter(
   const { data: leadsData, isLoading, refetch } = useQuery({
     queryKey: ['leads', activeTab, debouncedSearch, limit, sortBy, appliedFilters, page],
     queryFn: () => leadApi.getAll({
-      status: activeTab,
+      // Browser test 9 Dec (the user): a search looks through every lead (all tabs), so no tab is sent with it.
+      status: debouncedSearch ? undefined : activeTab,
       search: debouncedSearch,
       limit,
       sortBy,
@@ -1464,6 +1489,9 @@ const assignableUsers = (usersData?.users || []).filter(
     });
   };
 
+  // Edit: did a head / Cruncher change the owner, and from somebody (then a reason is needed)?
+  const editMovesLead = canMoveLead && !!formData.assignedTo && formData.assignedTo !== formData.ownerBefore;
+  const editNeedsReason = editMovesLead && !!formData.ownerBefore && !passesOn(formData.ownerBefore);
   const handleEditBuyerClick = (lead) => {
     setEditingLeadId(lead._id);
     setFormData({
@@ -1485,7 +1513,13 @@ const assignableUsers = (usersData?.users || []).filter(
       customerType: lead.customerType || '',
       productRequired: lead.productRequired || '',
       source: lead.source || 'Direct Visit',
-      assignedTo: lead.assignedTo?._id || lead.assignedTo || user?._id || ''
+      // Feature 52: the lead date as an India day, for the heads' correction.
+      leadDateDay: lead.leadDate ? new Date(new Date(lead.leadDate).getTime() + 19800000).toISOString().slice(0, 10) : '',
+      // The lead's own owner, or nobody (it used to fall back to the person editing, who then got the lead on Save).
+      assignedTo: lead.assignedTo?._id || lead.assignedTo || '',
+      ownerBefore: lead.assignedTo?._id || lead.assignedTo || '',
+      ownerName: lead.assignedTo?.fullName || '',
+      assignReason: ''
     });
     setIsEditBuyerModalOpen(true);
   };
@@ -1588,11 +1622,8 @@ const assignableUsers = (usersData?.users || []).filter(
       });
 
       if (response.exists) {
-        setExistingLead(response.lead);
-        toast({
-          title: "Lead Exists",
-          description: `This lead already exists (ID: ${response.lead.leadCode})`,
-        });
+        // Feature 51: a returning buyer is a warning, not a block (rule 1: a new enquiry gets its own lead, linked).
+        setExistingLead(response);
       } else {
         setStep(2);
       }
@@ -1906,26 +1937,36 @@ const assignableUsers = (usersData?.users || []).filter(
         </div>
       </div>
 
+      {/* Feature 49: the Sales Head's auto-assign setting (the button shows only for those who may change it) */}
+      {isSalesHead && <div className="flex justify-end gap-2 mb-2">{user?.role === 'Sales Head' && <FailedLeadsButton />}<AutoAssignButton role={user?.role} /></div>}
       {isSalesHead && <TeamFollowups />}
 
       {/* Tabs Section */}
       <div className="bg-white rounded-lg p-4 shadow-sm border border-gray-100 mb-6">
+        {/* Browser test 9 Dec: while a search is typed, no tab is selected (the search covers every tab); clicking a
+            tab clears the search and returns to it. */}
+        {debouncedSearch && (
+          <div className="mb-3 flex items-center gap-2 rounded-md bg-blue-50 px-3 py-1.5 text-xs text-blue-800">
+            <span>Searching all leads (every tab) for "<b>{debouncedSearch}</b>". Each card shows whether the lead is Open, Lost, Won or Nurture.</span>
+            <button type="button" className="ml-auto font-semibold hover:underline" onClick={() => setSearchTerm('')}>Clear search</button>
+          </div>
+        )}
         <div className="flex flex-wrap gap-4 items-center">
           {tabs.map((tab) => (
             <div
               key={tab}
               className="flex items-center gap-2 cursor-pointer"
-              onClick={() => setActiveTab(tab)}
+              onClick={() => { setActiveTab(tab); if (searchTerm) setSearchTerm(''); }}
             >
               <div className={cn(
                 "w-4 h-4 rounded-full border-2 flex items-center justify-center",
-                activeTab === tab ? "border-blue-600" : "border-gray-300"
+                activeTab === tab && !debouncedSearch ? "border-blue-600" : "border-gray-300"
               )}>
-                {activeTab === tab && <div className="w-2 h-2 rounded-full bg-blue-600" />}
+                {activeTab === tab && !debouncedSearch && <div className="w-2 h-2 rounded-full bg-blue-600" />}
               </div>
               <span className={cn(
                 "text-sm font-medium",
-                activeTab === tab ? "text-blue-600" : "text-gray-600"
+                activeTab === tab && !debouncedSearch ? "text-blue-600" : "text-gray-600"
               )}>
                 {tab}
               </span>
@@ -1974,6 +2015,7 @@ const assignableUsers = (usersData?.users || []).filter(
                         <span className="text-gray-500 text-xs">Lead ID</span>
                         <div className="flex items-center gap-1.5 mt-0.5">
                           <span className="font-semibold text-blue-600">#{lead.leadCode}</span>
+                          <RepeatBadge lead={lead} onShow={(code) => setSearchTerm(code)} />
                         </div>
                       </div>
                       <div className="flex flex-col">
@@ -2293,6 +2335,7 @@ const assignableUsers = (usersData?.users || []).filter(
                   </div>
                 </div>
 
+                <LeadMoney lead={lead} />
                 {/* Progress timeline — full width below left+right sections */}
                 {lead.stage && lead.stage !== 'N/A' && PIPELINE_STAGES.includes(lead.stage) && (
                   <div className="px-4 pb-3 border-t border-gray-50 overflow-x-auto scrollbar-thin">
@@ -2515,7 +2558,7 @@ const assignableUsers = (usersData?.users || []).filter(
                         onChange={(e) => {
                           const val = e.target.value;
                           // Feature 47: moving a lead that has an owner needs a reason.
-                          if ((lead.assignedTo?._id || lead.assignedTo) && val) {
+                          if ((lead.assignedTo?._id || lead.assignedTo) && val && !passesOn(lead.assignedTo?._id || lead.assignedTo)) {
                             const u = assignableUsers.find((x) => x._id === val);
                             setReassign({ lead, to: val, toName: u?.fullName || u?.username });
                             return;
@@ -2576,7 +2619,7 @@ const assignableUsers = (usersData?.users || []).filter(
                   </div>
                   <div className="flex flex-col">
                     <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Source</span>
-                    <span className="text-xs text-gray-700 line-clamp-1">{lead.source}</span>
+                    <span className="text-xs text-gray-700 line-clamp-1">{lead.source}{lead.enquiryType ? ` · ${lead.enquiryType}` : ''}</span>
                   </div>
                   <div className="flex flex-col col-span-2 md:col-span-2">
                     <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Observer</span>
@@ -2729,12 +2772,25 @@ const assignableUsers = (usersData?.users || []).filter(
                   </div>
                 </div>
 
+                {/* Feature 51: the same buyer's leads, and the choice to add a new enquiry. */}
+                {existingLead?.exists ? (
+                  <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3">
+                    <p className="text-sm font-semibold text-amber-900">This buyer has {existingLead.count} earlier lead{existingLead.count === 1 ? '' : 's'}{existingLead.count > 10 ? ' (latest 10 shown)' : ''}</p>
+                    <p className="text-xs text-amber-800">A new enquiry gets its own lead, linked to these. If it is the same enquiry, open the earlier lead instead.</p>
+                    <BuyerMatchList rows={existingLead.matches} onShow={(code) => { handleCloseModal(); setSearchTerm(code); }} />
+                    <div className="flex gap-2 pt-1">
+                      <Button className="flex-1 bg-blue-600 hover:bg-blue-700 font-bold" onClick={() => { setExistingLead(null); setStep(2); }}>Add a new enquiry</Button>
+                      <Button variant="outline" onClick={() => setExistingLead(null)}>Change number</Button>
+                    </div>
+                  </div>
+                ) : (
                 <Button
                   className="w-full bg-blue-600 hover:bg-blue-700 py-6 text-lg font-bold"
                   onClick={handleInitialCheck}
                 >
                   Save & Proceed
                 </Button>
+                )}
               </div>
             )}
 
@@ -3189,24 +3245,35 @@ const assignableUsers = (usersData?.users || []).filter(
                     <Input name="email" value={formData.email} onChange={handleInputChange} className="h-9" />
                   </div>
 
+                  {/* Only a head / Cruncher moves a lead; from one person to another needs a reason (feature 47, decision E). */}
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-gray-600 uppercase">Assign To</Label>
-                    <Select
-                      value={formData.assignedTo}
-                      onValueChange={(val) => setFormData(p => ({ ...p, assignedTo: val }))}
-                    >
-                      <SelectTrigger className="h-9">
-                        <SelectValue placeholder="Select User" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {assignableUsers.map(u => (
-                          <SelectItem key={u._id} value={u._id}>
-                            {u.fullName} ({u.role})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <Label className="text-xs font-semibold text-gray-600 uppercase">{canMoveLead ? 'Assign To' : 'Assigned To'}</Label>
+                    {canMoveLead ? (
+                      <Select
+                        value={formData.assignedTo}
+                        onValueChange={(val) => setFormData(p => ({ ...p, assignedTo: val }))}
+                      >
+                        <SelectTrigger className="h-9">
+                          <SelectValue placeholder="Nobody yet" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {assignableUsers.map(u => (
+                            <SelectItem key={u._id} value={u._id}>
+                              {u.fullName} ({u.role})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <p className="flex h-9 items-center text-sm text-gray-700">{formData.ownerName || 'Nobody yet'}</p>
+                    )}
                   </div>
+                  {editNeedsReason && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-gray-600 uppercase">Why is the lead moving? <span className="text-red-500">*</span></Label>
+                      <Input className="h-9" placeholder="Required, kept on the lead" value={formData.assignReason || ''} onChange={(e) => setFormData(p => ({ ...p, assignReason: e.target.value }))} />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -3249,6 +3316,25 @@ const assignableUsers = (usersData?.users || []).filter(
                       </SelectContent>
                     </Select>
                   </div>
+                  {/* Feature 52: only the Sales Head / Company Admin correct the source and lead date (recorded in the history). */}
+                  {SOURCE_HEADS.includes(user?.role) && (
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-gray-600 uppercase">Source</Label>
+                        <Select value={formData.source} onValueChange={(val) => setFormData(p => ({ ...p, source: val }))}>
+                          <SelectTrigger className="h-9"><SelectValue placeholder="Source" /></SelectTrigger>
+                          <SelectContent>
+                            {[...new Set([formData.source, ...(dynSources || ['Direct Visit', 'IndiaMART', 'TradeIndia', 'Website'])].filter(Boolean))].map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-gray-600 uppercase">Lead date</Label>
+                        <Input type="date" className="h-9" value={formData.leadDateDay || ''} onChange={(e) => setFormData(p => ({ ...p, leadDateDay: e.target.value }))} />
+                      </div>
+                      <p className="col-span-2 text-[11px] text-gray-500">Corrections to the source or lead date are recorded in the lead's history.</p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -3291,9 +3377,15 @@ const assignableUsers = (usersData?.users || []).filter(
                 Cancel
               </Button>
               <Button 
-                onClick={() => updateLeadMutation.mutate({ id: editingLeadId, data: Object.fromEntries(['email', 'mobile', 'contactPerson', 'companyName', 'country', 'state', 'city', 'designation', 'alternateMobile', 'address', 'pincode', 'website', 'gstNumber', 'pan', 'customerType', 'productRequired', 'source', 'assignedTo'].map((k) => [k, formData[k]])) })} 
+                onClick={() => updateLeadMutation.mutate({ id: editingLeadId, data: {
+                  ...Object.fromEntries(['email', 'mobile', 'contactPerson', 'companyName', 'country', 'state', 'city', 'designation', 'alternateMobile', 'address', 'pincode', 'website', 'gstNumber', 'pan', 'customerType', 'productRequired'].map((k) => [k, formData[k]])),
+                  // The owner only when a head / Cruncher changed it, with the reason when it had one.
+                  ...(editMovesLead ? { assignedTo: formData.assignedTo, ...(editNeedsReason ? { assignReason: formData.assignReason.trim() } : {}) } : {}),
+                  // Feature 52: the source / lead date are sent only by the heads (the server refuses others' changes).
+                  ...(SOURCE_HEADS.includes(user?.role) ? { source: formData.source, leadDate: formData.leadDateDay || undefined } : {}),
+                } })} 
                 className="bg-blue-600 hover:bg-blue-700 text-white h-9 px-10 text-xs font-bold uppercase tracking-wider shadow-sm"
-                disabled={updateLeadMutation.isPending}
+                disabled={updateLeadMutation.isPending || (editNeedsReason && (formData.assignReason || '').trim().length < 3)}
               >
                 {updateLeadMutation.isPending ? "Updating..." : "Save Changes"}
               </Button>
@@ -4625,11 +4717,23 @@ const assignableUsers = (usersData?.users || []).filter(
             ))}
           </div>
 
+          {stageAsksLabel() && (
+            <div className="px-6 py-3 border-t border-gray-100 bg-amber-50/50">
+              <p className="mb-2 text-sm font-semibold text-gray-700">How is this lead? <span className="font-normal text-gray-500">(asked once)</span></p>
+              <div className="flex gap-2">
+                {['Hot', 'Warm', 'Cold'].map((l) => (
+                  <button key={l} type="button" aria-pressed={stageLabel === l} onClick={() => setStageLabel(l)}
+                    className={cn("flex-1 rounded-lg border px-3 py-2 text-sm font-semibold", stageLabel === l ? "border-blue-600 bg-blue-600 text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50")}>{l}</button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="px-6 pb-6 pt-2 bg-white flex justify-end">
             <Button
               className="bg-blue-600 hover:bg-blue-700 px-8 py-2.5 text-sm font-bold rounded-lg shadow-md transition-all"
               onClick={handleStageSubmit}
-              disabled={updateLeadMutation.isPending}
+              disabled={updateLeadMutation.isPending || !selectedStage || (stageAsksLabel() && !stageLabel)}
             >
               {updateLeadMutation.isPending ? 'Submitting...' : 'Submit'}
             </Button>

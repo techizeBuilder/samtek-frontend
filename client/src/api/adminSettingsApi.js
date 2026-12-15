@@ -28,6 +28,7 @@ export const adminSettingsApi = {
 
   // Feature 37: the company's own integrations (lead sources + WhatsApp), one source saved at a time
   getIntegrations: () => apiFetch('/integrations'),
+  getIntegrationHealth: () => apiFetch('/integrations/health'), // feature 50
   saveIntegration: (channel, body) => apiFetch(`/integrations/${channel}`, { method: 'PUT', body: JSON.stringify(body) }),
   revealIntegrationKey: (key, account) => apiFetch(`/integrations/reveal?key=${encodeURIComponent(key)}${account ? `&account=${encodeURIComponent(account)}` : ''}`),
 

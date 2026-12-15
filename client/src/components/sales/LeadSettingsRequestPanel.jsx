@@ -9,7 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
 import { buildQuotationNumber } from '@/utils/quotationNumber';
-import { List, Tag, Layers, FileText, ClipboardList, DollarSign, StickyNote, Hash, Plus, Pencil, Trash2, X, RefreshCw } from 'lucide-react';
+import { List, Tag, Layers, FileText, ClipboardList, DollarSign, StickyNote, Hash, Plus, Pencil, Trash2, X, RefreshCw, Shuffle } from 'lucide-react';
+import { AutoAssignSettings, canSetAutoAssign } from '@/components/leads/AutoAssignSettings'; // feature 49
 
 // The 6 Lead Setting categories + the 4 Quotation Setting categories — all
 // per-company AdminSettings arrays. Every add/edit/delete here creates a
@@ -333,7 +334,8 @@ export default function LeadSettingsRequestPanel() {
   const switchCategory = (id) => {
     setActiveCategory(id);
     setAddingNew(false);
-    setNewForm(emptyFormFor(CATEGORIES.find(c => c.id === id)));
+    const next = CATEGORIES.find(c => c.id === id);
+    if (next) setNewForm(emptyFormFor(next)); // feature 49: 'autoAssign' is not a request category
   };
 
   const isLoading = settingsLoading || requestsLoading;
@@ -386,11 +388,27 @@ export default function LeadSettingsRequestPanel() {
                     </button>
                   );
                 })}
+                {/* Feature 49: auto-assign (saved directly by the Sales Head, no approval request) */}
+                {group.id === 'lead' && canSetAutoAssign(user?.role) && (
+                  <button
+                    onClick={() => switchCategory('autoAssign')}
+                    className={`w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors ${activeCategory === 'autoAssign' ? 'bg-gray-100 text-gray-900 font-medium' : 'text-gray-600 hover:bg-gray-50'}`}
+                  >
+                    <Shuffle className="h-3.5 w-3.5 shrink-0" />Auto-assign
+                  </button>
+                )}
               </div>
             ))}
           </div>
 
           {/* Category content */}
+          {activeCategory === 'autoAssign' ? (
+            <div className="flex-1 min-w-0 space-y-2">
+              <h3 className="text-sm font-semibold text-gray-800">Auto-assign new leads</h3>
+              <p className="text-[11px] text-gray-500">Saved at once (no approval needed).</p>
+              <AutoAssignSettings />
+            </div>
+          ) : (
           <div className="flex-1 min-w-0 space-y-2">
             <div className="flex items-center justify-between mb-1">
               <h3 className="text-sm font-semibold text-gray-800">{category.label}</h3>
@@ -433,6 +451,7 @@ export default function LeadSettingsRequestPanel() {
               ))}
             </div>
           </div>
+          )}
         </div>
       ) : (
         <div className="space-y-3">

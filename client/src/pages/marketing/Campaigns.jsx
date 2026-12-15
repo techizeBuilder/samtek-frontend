@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { InfoTip, Tile } from "@/components/dashboard/DashboardKit";
+import ReportFooter, { reportFooterText } from "@/components/dashboard/ReportFooter"; // feature 56
 import { useLeadDiscipline } from "@/components/leads/leadDiscipline";
 import { GST_STATES } from "@/lib/gstStates";
 import { Megaphone, Plus, Download, Wallet, Target, Trophy, TrendingUp, Link2, Receipt, Pencil, Trash2, RefreshCw } from "lucide-react";
@@ -19,6 +20,7 @@ import { Megaphone, Plus, Download, Wallet, Target, Trophy, TrendingUp, Link2, R
 const inr = (n) => (n == null ? "–" : `₹${Math.round(n).toLocaleString("en-IN")}`);
 const roasText = (v) => (v == null ? "–" : `${v}×`);
 const PERIODS = { month: "This month", lastMonth: "Last month", "3m": "Last 3 months", fy: "This financial year", custom: "From – to" };
+const hotTitle = (r) => (r?.quality && r.leads ? `${r.quality.first.Hot} Hot of ${r.leads.toLocaleString("en-IN")} leads, ${r.quality.labelled.toLocaleString("en-IN")} labelled` : undefined); // feature 55
 const STATUS_TONE = { Live: "bg-emerald-50 text-emerald-700", Planned: "bg-blue-50 text-blue-700", Paused: "bg-amber-50 text-amber-700", Ended: "bg-gray-100 text-gray-500" };
 const STATES = GST_STATES.map((s) => s.name || s[1]).filter(Boolean);
 const dayOf = (d) => (d ? new Date(new Date(d).getTime() + 5.5 * 3600000).toISOString().slice(0, 10) : "");
@@ -27,25 +29,26 @@ const T = {
   spend: ["Marketing expenses tied to a campaign, dated in the period. A month's spend counts whole, so early in a month the per-lead figures look high.", "Campaign se judi marketing expenses jo is period mein hain. Mahine ka poora spend gina jaata hai, isliye mahine ki shuruaat mein per-lead figure zyada dikhte hain."],
   cpl: ["Spend ÷ the campaign's leads created in the period (total: all spend ÷ all the period's leads).", "Spend ÷ campaign ki leads jo is period mein aayi (total: poora spend ÷ period ki saari leads)."],
   qcpl: ["Spend ÷ its qualified leads.", "Spend ÷ uski qualified leads."],
+  hot: ["Leads whose first label from Sales was Hot (or Star Lead) ÷ the campaign's leads; leads lost as not qualified don't count as Hot. Hover a figure to see how many leads were labelled: if few were, the % says little.", "Jin leads ko Sales ne pehla label Hot (ya Star Lead) diya ÷ campaign ki leads; not qualified mein lost lead Hot nahi ginti. Figure par mouse le jaayein: kitni leads par label laga. Kam par laga ho to % ka matlab kam hai."], // feature 55
   cpo: ["Spend ÷ its won leads (an order made, or result Won).", "Spend ÷ uski won leads (order bana, ya result Won)."],
   roas: ["Pakka bills (Bill + GST) of its leads' orders ÷ spend. Cash is never included, so a deal with a cash part shows a lower return than the real one.", "Uski leads ke orders ke Pakka bill (Bill + GST) ÷ spend. Cash kabhi nahi juda, isliye cash wale deal mein return asal se kam dikhta hai."],
   budget: ["Spend ÷ (monthly budget × the months the period touches).", "Spend ÷ (monthly budget × period ke mahine)."],
   general: ["Marketing expenses with no campaign (e.g. a video shoot). Shown here; not in any campaign's figures.", "Bina campaign wali marketing expenses (jaise video shoot). Yahan dikhti hain; kisi campaign ke figure mein nahi."],
-  link: ["Automatic: a lead whose source is the campaign's (and, if set, carries one of its ad ids), created within its dates. Two campaigns fitting equally → none (pick by hand on the lead). A campaign picked by hand is never changed.", "Automatic: jis lead ka source campaign wala hai (aur ad id set ho to wahi id), aur jo campaign ki dates mein bani. Do campaign barabar fit hon → koi nahi (lead par haath se chunein). Haath se chuna campaign kabhi nahi badalta."],
+  link: ["Automatic: a lead whose source is the campaign's (and, if set, carries one of its ad ids), created within its dates. Two campaigns fitting equally → none (pick by hand on the lead). A campaign picked by hand is never changed. A lead's order and money count for the source and campaign the lead came with.", "Automatic: jis lead ka source campaign wala hai (aur ad id set ho to wahi id), aur jo campaign ki dates mein bani. Do campaign barabar fit hon → koi nahi (lead par haath se chunein). Haath se chuna campaign kabhi nahi badalta. Lead ka order aur paisa usi source aur campaign mein gina jaata hai jisse lead aayi thi."],
 };
 
-const exportCSV = (rows, filename) => {
+const exportCSV = (rows, filename, footer) => {
   if (!rows.length) return;
   const head = Object.keys(rows[0]);
   const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const url = URL.createObjectURL(new Blob([[head.join(","), ...rows.map((r) => head.map((h) => esc(r[h])).join(","))].join("\n")], { type: "text/csv;charset=utf-8" }));
+  const url = URL.createObjectURL(new Blob([[head.join(","), ...rows.map((r) => head.map((h) => esc(r[h])).join(",")), ...(footer ? ["", esc(footer)] : [])].join("\n")], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a"); a.href = url; a.download = `${filename}.csv`; a.click(); URL.revokeObjectURL(url);
 };
 
 const sel = "h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-sm";
 const Field = ({ label, children }) => <label className="space-y-1 text-xs text-gray-600"><span>{label}</span>{children}</label>;
 
-function CampaignForm({ open, onClose, campaign, meta, decides }) {
+function CampaignForm({ open, onClose, campaign, meta, decides, owners = [], canOwner = false, me = "" }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const groups = useLeadDiscipline().data?.settings?.productGroups?.map((g) => g.name) || [];
@@ -53,7 +56,8 @@ function CampaignForm({ open, onClose, campaign, meta, decides }) {
     platform: campaign.platform, product: campaign.product, region: campaign.region, objective: campaign.objective,
     startDate: dayOf(campaign.startDate), endDate: dayOf(campaign.endDate), monthlyBudget: campaign.monthlyBudget || "",
     source: campaign.match?.source || "", adIds: (campaign.match?.adIds || []).join(", "), notes: campaign.notes || "", paused: !!campaign.paused,
-  } : { platform: "IndiaMART", product: "All products", region: "All India", objective: "Leads", startDate: dayOf(new Date()), endDate: "", monthlyBudget: "", source: "", adIds: "", notes: "", paused: false };
+    owner: campaign.ownerId || "",
+  } : { platform: "IndiaMART", product: "All products", region: "All India", objective: "Leads", startDate: dayOf(new Date()), endDate: "", monthlyBudget: "", source: "", adIds: "", notes: "", paused: false, owner: me };
   const [f, setF] = useState(init);
   const [busy, setBusy] = useState(false);
   React.useEffect(() => { if (open) setF(init()); }, [open, campaign?._id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -63,6 +67,7 @@ function CampaignForm({ open, onClose, campaign, meta, decides }) {
     setBusy(true);
     try {
       const body = { ...f, match: { source: f.source, adIds: f.adIds } };
+      if (!canOwner) delete body.owner; // feature 53: only the Company Admin / Marketing Head pick the owner
       await apiRequest(campaign ? "PUT" : "POST", campaign ? `/api/campaigns/${campaign._id}` : "/api/campaigns", body);
       qc.invalidateQueries({ queryKey: ["campaigns"] });
       toast({ title: "Saved", description: "Campaign saved" });
@@ -93,7 +98,22 @@ function CampaignForm({ open, onClose, campaign, meta, decides }) {
           </div>
           <div className="md:col-span-2"><Field label="Notes"><Input value={f.notes} onChange={set("notes")} /></Field></div>
           <label className="flex items-center gap-2 text-sm text-gray-600"><input type="checkbox" checked={f.paused} onChange={set("paused")} />Paused</label>
+          {/* Feature 53: the accountable person (the creator unless the Company Admin / Marketing Head picks someone). */}
+          <Field label={canOwner ? "Owner" : "Owner (the Company Admin or Marketing Head changes it)"}>
+            <select className={sel} value={f.owner} onChange={set("owner")} disabled={!canOwner}>
+              {!f.owner && <option value="">{campaign ? campaign.ownerName || "–" : "Me"}</option>}
+              {[...owners, ...(f.owner && !owners.some((o) => o.id === f.owner) ? [{ id: f.owner, name: campaign?.ownerName || "–", role: "" }] : [])].map((o) => <option key={o.id} value={o.id}>{o.name}{o.role ? ` (${o.role})` : ""}</option>)}
+            </select>
+          </Field>
         </div>
+        {campaign?.editHistory?.length > 0 && (
+          <div className="rounded-md bg-gray-50 p-2 text-xs text-gray-600">
+            <p className="mb-1 font-semibold">Edit history</p>
+            {campaign.editHistory.slice(-10).reverse().map((h, i) => (
+              <p key={i}>{dayOf(h.at)} · {h.byName || "–"}: {(h.changes || []).join("; ")}</p>
+            ))}
+          </div>
+        )}
         {campaign?.budgetHistory?.length > 0 && (
           <div className="rounded-md bg-gray-50 p-2 text-xs text-gray-600">
             <p className="mb-1 font-semibold">Budget history</p>
@@ -191,10 +211,19 @@ export default function Campaigns() {
   const reg = useQuery({ queryKey: ["campaigns", "list"], queryFn: () => apiRequest("GET", "/api/campaigns") });
   const res = useQuery({ queryKey: ["campaigns", "results", pq], queryFn: () => apiRequest("GET", `/api/campaigns/results?${pq}`) });
   const meta = useQuery({ queryKey: ["campaigns", "sources"], queryFn: () => apiRequest("GET", "/api/campaigns/sources"), staleTime: 5 * 60 * 1000 }).data;
+  // Feature 53: owners and the Owner filter (All / Mine / a person).
+  const owners = useQuery({ queryKey: ["campaigns", "owners"], queryFn: () => apiRequest("GET", "/api/campaigns/owners"), staleTime: 5 * 60 * 1000 }).data?.owners || [];
+  const canOwner = ["Company Admin", "Super Admin", "Superadmin", "Marketing Head"].includes(user?.role);
+  const myId = String(user?._id || user?.id || "");
+  const [ownerFilter, setOwnerFilter] = useState("");
   const byId = useMemo(() => new Map((res.data?.rows || []).map((r) => [r.key, r])), [res.data]);
   const k = res.data?.kpis || {};
   const noCampaign = (res.data?.rows || []).find((r) => r.key === "none");
-  const campaigns = reg.data?.campaigns || [];
+  const allCampaigns = reg.data?.campaigns || [];
+  const campaigns = !ownerFilter ? allCampaigns : allCampaigns.filter((c) => c.ownerId === (ownerFilter === "mine" ? myId : ownerFilter));
+
+  // Feature 56: the line under the page and at the end of the CSV.
+  const footer = { at: res.dataUpdatedAt, period: res.data?.period, filters: [["Owner", ownerFilter && (ownerFilter === "mine" ? user?.fullName || user?.username || "mine" : owners.find((o) => o.id === ownerFilter)?.name || "one person")]] };
 
   // Feature 47 slice 4: a waiting budget — the Company Admin approves / rejects; the asker (or an editor) withdraws.
   const decide = async (c, what) => {
@@ -219,10 +248,10 @@ export default function Campaigns() {
     catch (e) { toast({ title: "Not deleted", description: e.message, variant: "destructive" }); }
   };
   const csv = () => exportCSV(campaigns.map((c) => { const r = byId.get(String(c._id)) || {}; return {
-    Campaign: c.name, Platform: c.platform, Status: c.status, Starts: dayOf(c.startDate), Ends: dayOf(c.endDate), "Monthly budget": c.monthlyBudget || "",
-    Spend: r.spend ?? 0, "Budget used %": r.budgetUsed ?? "", Leads: r.leads || 0, Qualified: r.qualified || 0, Won: r.won || 0, "Billed (Pakka)": Math.round(r.billed || 0),
+    Campaign: c.name, Owner: c.ownerName || "", Platform: c.platform, Status: c.status, Starts: dayOf(c.startDate), Ends: dayOf(c.endDate), "Monthly budget": c.monthlyBudget || "",
+    Spend: r.spend ?? 0, "Budget used %": r.budgetUsed ?? "", Leads: r.leads || 0, Qualified: r.qualified || 0, "Hot %": r.hotPct ?? "", "Hot leads": r.quality?.first?.Hot ?? "", "Labelled leads": r.quality?.labelled ?? "", Won: r.won || 0, "Billed (Pakka)": Math.round(r.billed || 0),
     CPL: r.cpl ?? "", "Qualified CPL": r.qualifiedCpl ?? "", "Cost per order": r.costPerOrder ?? "", ROAS: r.roas ?? "" };
-  }), "campaigns");
+  }), "campaigns", res.data ? reportFooterText(footer) : "");
 
   return (
     <div className="space-y-5 p-4 md:p-6">
@@ -249,14 +278,19 @@ export default function Campaigns() {
       </div>
 
       <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-        <div className="mb-2 flex items-center gap-2"><p className="font-semibold text-gray-800">Campaigns</p><InfoTip text={T.link} /></div>
+        <div className="mb-2 flex flex-wrap items-center gap-2"><p className="font-semibold text-gray-800">Campaigns</p><InfoTip text={T.link} />
+          <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)} className="ml-auto h-8 rounded-md border border-gray-300 bg-white px-2 text-sm" aria-label="Owner">
+            <option value="">All owners</option><option value="mine">Mine</option>
+            {owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        </div>
         {reg.isLoading || res.isLoading ? <div className="h-40 animate-pulse rounded bg-gray-100" /> : !campaigns.length ? (
           <p className="py-6 text-center text-sm text-gray-500">No campaign yet.{canAdd ? " Start with IndiaMART: platform IndiaMART, source IndiaMART, its yearly fee as spend spread over the months." : ""}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="bg-gray-50 text-[11px] uppercase text-gray-500">
-                {["Campaign", "Budget / month", "Spend", "Budget used", "Leads", "Qualified", "Won", "Billed", "CPL", "Qualified CPL", "Cost per order", "ROAS", ""].map((h, i) => <th key={i} className={`px-2 py-1.5 ${i ? "text-right" : "text-left"}`}>{h}{h === "ROAS" && <InfoTip text={T.roas} />}</th>)}
+                {["Campaign", "Budget / month", "Spend", "Budget used", "Leads", "Qualified", "Hot %", "Won", "Billed", "CPL", "Qualified CPL", "Cost per order", "ROAS", ""].map((h, i) => <th key={i} className={`px-2 py-1.5 ${i ? "text-right" : "text-left"}`}>{h}{h === "ROAS" && <InfoTip text={T.roas} />}{h === "Hot %" && <InfoTip text={T.hot} />}</th>)}
               </tr></thead>
               <tbody>
                 {campaigns.map((c) => {
@@ -265,6 +299,7 @@ export default function Campaigns() {
                     <tr key={c._id} className="border-t border-gray-100 align-top">
                       <td className="px-2 py-2">
                         <p className="font-medium text-gray-900">{c.name}</p>
+                        {c.ownerName && <p className="text-[11px] text-gray-500">Owner: {c.ownerName}</p>}
                         <p className="text-xs text-gray-500"><span className={`mr-1.5 rounded px-1.5 py-0.5 ${STATUS_TONE[c.status] || ""}`}>{c.status}</span>{c.platform} · source "{c.match?.source}"{c.match?.adIds?.length ? ` · ad ids ${c.match.adIds.join(", ")}` : ""} · {dayOf(c.startDate)} → {c.endDate ? dayOf(c.endDate) : "running"}</p>
                       </td>
                       <td className="px-2 text-right tabular-nums">
@@ -279,7 +314,9 @@ export default function Campaigns() {
                       </td>
                       <td className="px-2 text-right tabular-nums">{inr(r.spend || 0)}</td>
                       <td className={`px-2 text-right tabular-nums ${r.budgetUsed > 100 ? "font-semibold text-red-600" : ""}`}>{r.budgetUsed == null ? "–" : `${r.budgetUsed}%`}</td>
-                      {[r.leads, r.qualified, r.won].map((v, i) => <td key={i} className="px-2 text-right tabular-nums">{(v || 0).toLocaleString("en-IN")}</td>)}
+                      {[r.leads, r.qualified].map((v, i) => <td key={i} className="px-2 text-right tabular-nums">{(v || 0).toLocaleString("en-IN")}</td>)}
+                      <td className="px-2 text-right tabular-nums" title={hotTitle(r)}>{r.hotPct == null ? "–" : `${r.hotPct}%`}</td>
+                      <td className="px-2 text-right tabular-nums">{(r.won || 0).toLocaleString("en-IN")}</td>
                       <td className="px-2 text-right tabular-nums">{r.billed ? inr(r.billed) : "–"}</td>
                       <td className="px-2 text-right tabular-nums">{inr(r.cpl)}</td>
                       <td className="px-2 text-right tabular-nums">{inr(r.qualifiedCpl)}</td>
@@ -299,7 +336,9 @@ export default function Campaigns() {
                   <tr className="border-t border-gray-100 text-gray-500">
                     <td className="px-2 py-2">No campaign <span className="text-xs">(pick by hand on the lead)</span></td>
                     <td /><td /><td />
-                    {[noCampaign.leads, noCampaign.qualified, noCampaign.won].map((v, i) => <td key={i} className="px-2 text-right tabular-nums">{(v || 0).toLocaleString("en-IN")}</td>)}
+                    {[noCampaign.leads, noCampaign.qualified].map((v, i) => <td key={i} className="px-2 text-right tabular-nums">{(v || 0).toLocaleString("en-IN")}</td>)}
+                    <td className="px-2 text-right tabular-nums" title={hotTitle(noCampaign)}>{noCampaign.hotPct == null ? "–" : `${noCampaign.hotPct}%`}</td>
+                    <td className="px-2 text-right tabular-nums">{(noCampaign.won || 0).toLocaleString("en-IN")}</td>
                     <td className="px-2 text-right tabular-nums">{noCampaign.billed ? inr(noCampaign.billed) : "–"}</td>
                     <td colSpan={5} />
                   </tr>
@@ -309,7 +348,8 @@ export default function Campaigns() {
           </div>
         )}
       </div>
-      <CampaignForm open={!!form} campaign={form?.campaign || null} meta={meta} decides={isCA || ["Super Admin", "Superadmin"].includes(user?.role)} onClose={() => setForm(null)} />
+      {res.data && <ReportFooter {...footer} />}
+      <CampaignForm open={!!form} campaign={form?.campaign || null} meta={meta} decides={isCA || ["Super Admin", "Superadmin"].includes(user?.role)} owners={owners} canOwner={canOwner} me={myId} onClose={() => setForm(null)} />
       <SpendForm campaign={spendFor} meta={meta} onClose={() => setSpendFor(null)} />
       <SpendList campaign={listFor} onClose={() => setListFor(null)} />
     </div>

@@ -248,8 +248,6 @@ import QCInspection from "@/pages/quality-control/QCInspection";
 import { MarketingProvider } from "@/contexts/MarketingContext";
 import MarketingDashboard from "@/pages/marketing/Dashboard";
 import MarketingLibrary from "@/pages/marketing/Library";
-import UploadContent from "@/pages/marketing/Upload";
-import CategoryManagement from "@/pages/marketing/Categories";
 import MarketingReports from "@/pages/marketing/Reports";
 import AuditLogs from "@/pages/marketing/AuditLogs";
 import MarketingNotifications from "@/pages/marketing/Notifications";
@@ -641,6 +639,7 @@ function Router() {
             <Route exact path="/hrms/CompanyAdmin/dashboard" component={CompanyAdminDashboard} />
             <Route exact path="/hrms/CompanyAdmin/sales-funnel" component={SalesFunnel} />
             <Route exact path="/hrms/CompanyAdmin/campaigns" component={Campaigns} />
+            <Route exact path="/hrms/CompanyAdmin/library" component={MarketingLibrary} />
             {/* Feature 39 (1 Dec 2026): Employee Management is HR's work; the Company Admin's people page is
                 Roles & Permissions. The old address (bookmarks, older bells) opens it. */}
             <Route exact path="/hrms/CompanyAdmin/employees"><Redirect to="/hrms/CompanyAdmin/user-management" replace /></Route>
@@ -1658,23 +1657,25 @@ function Router() {
         </ProtectedRoute>
       </Route>
       <Route path="/marketing/dashboard">
-        <ProtectedRoute requiredRole={['Marketing Head', 'Sales', 'Sales Employee', 'Sales Head']}>
-          <MarketingProvider><MarketingDashboard /></MarketingProvider>
+        {/* Feature 59: Marketing's own dashboard (Sales has its own; the server refuses other roles) */}
+        <ProtectedRoute requiredRole={['Marketing Head', 'Marketing Employee']}>
+          <MarketingDashboard />
         </ProtectedRoute>
       </Route>
       <Route path="/marketing/library">
-        <ProtectedRoute requiredRole={['Marketing Head', 'Sales', 'Sales Employee', 'Sales Head']}>
-          <MarketingProvider><MarketingLibrary /></MarketingProvider>
+        {/* Feature 60: Marketing's library (Sales has its Marketing Content page); the server checks the ticks */}
+        <ProtectedRoute requiredRole={['Marketing Head', 'Marketing Employee']}>
+          <MarketingLibrary />
         </ProtectedRoute>
       </Route>
       <Route path="/marketing/upload">
         <ProtectedRoute requiredRole="Marketing Head">
-          <MarketingProvider><UploadContent /></MarketingProvider>
+          <Redirect to="/marketing/library" />
         </ProtectedRoute>
       </Route>
       <Route path="/marketing/categories">
         <ProtectedRoute requiredRole="Marketing Head">
-          <MarketingProvider><CategoryManagement /></MarketingProvider>
+          <Redirect to="/marketing/library" />
         </ProtectedRoute>
       </Route>
       <Route path="/marketing/reports">

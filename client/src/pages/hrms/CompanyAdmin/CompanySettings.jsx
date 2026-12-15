@@ -30,7 +30,8 @@ const ADMIN_TABS = [
 const slugifyDocKey = (label) => (label || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || `DOC_${Date.now()}`;
 
 export default function CompanySettings() {
-  const [tab, setTab] = useState('checklist');
+  // Feature 50: a bell can open a tab directly (?tab=integrations).
+  const [tab, setTab] = useState(() => { try { return new URLSearchParams(window.location.search).get('tab') || 'checklist'; } catch { return 'checklist'; } });
   const { user } = useAuth();
   const isCompanyAdmin = user?.role === 'Company Admin';
   const tabs = isCompanyAdmin ? [...TABS, ...ADMIN_TABS] : TABS;

@@ -1,221 +1,286 @@
-import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+// Feature 60 slice 1 (14 Dec 2026): the Marketing Library. It replaces Upload Content, the old (always empty) Library and
+// Categories. Server: /api/marketing/library (services/marketing/library.js), by the Library / Upload ticks.
+// Design: server/docs/client-features-2026-12/60-marketing-library-logic.md
+import React, { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
-import { useMarketing } from '@/contexts/MarketingContext';
+import { config } from '@/config/environment';
 import { usePermissions } from '@/hooks/usePermissions';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Search, Share2, Trash2, Edit, Eye, Download, Phone, Mail, FolderOpen } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { sendWhatsApp } from '@/lib/whatsapp';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { InfoTip } from '@/components/dashboard/DashboardKit';
+import { useAuth } from '@/hooks/useAuth';
+import { Plus, Search, FileText, Film, Link2, Pencil, Trash2, Star, ArrowLeft, X, ExternalLink, Check, Undo2, Send, Megaphone } from 'lucide-react';
 
-const FILE_COLORS = { PDF: 'bg-red-100 text-red-700', DOC: 'bg-blue-100 text-blue-700', DOCX: 'bg-blue-100 text-blue-700', JPG: 'bg-green-100 text-green-700', JPEG: 'bg-green-100 text-green-700', PNG: 'bg-green-100 text-green-700', WEBP: 'bg-green-100 text-green-700', MP4: 'bg-purple-100 text-purple-700', MOV: 'bg-purple-100 text-purple-700' };
-const IMAGE_TYPES = ['JPG', 'JPEG', 'PNG', 'WEBP'];
-const VIDEO_TYPES = ['MP4', 'MOV'];
-const DOC_TYPES   = ['PDF', 'DOC', 'DOCX'];
-const TYPE_BUCKETS = { pdf: DOC_TYPES, image: IMAGE_TYPES, video: VIDEO_TYPES };
+const BASE = '/api/marketing/library';
+const href = (u) => (!u ? null : /^(https?:|data:)/.test(u) ? u : `${config.baseURL}${u}`);
+const MARK = { photo: 'Main photo (quotation)', brochure: 'Current brochure', video: 'Current video' };
+const IMAGES = ['JPG', 'JPEG', 'PNG', 'WEBP'];
+const EXT = { JPG: '.jpg,.jpeg', JPEG: '.jpeg', PNG: '.png', WEBP: '.webp', MP4: '.mp4', MOV: '.mov', PDF: '.pdf', DOC: '.doc', DOCX: '.docx' };
+const day = (d) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
+const TODAY = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+const APPROVAL_TIP = [
+  "Nothing goes out before it is approved. The Marketing Head approves; the types set below also need the Company Admin. The Marketing Head's own files are approved at once, except those types. Until then a file can't be used on a product or sent to a customer, and it opens only inside the app.",
+  "Approve hue bina kuch bahar nahi jaata. Marketing Head approve karte hain; neeche set kiye types ko Company Admin bhi. Marketing Head ki apni file turant approve, un types ko chhodkar. Tab tak file product par nahi lag sakti, customer ko nahi ja sakti, aur sirf app ke andar khulti hai.",
+];
+/** A file that isn't approved has no public address: fetched with the login, shown from memory. */
+async function openPrivate(f) {
+  const r = await fetch(`${config.baseURL}${BASE}/${f.id}/file`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+  if (!r.ok) throw new Error((await r.json().catch(() => null))?.message || 'The file could not be opened.');
+  return URL.createObjectURL(await r.blob());
+}
+const STATUS = { Waiting: 'bg-amber-50 text-amber-800', 'Sent back': 'bg-red-50 text-red-700', Draft: 'bg-gray-100 text-gray-600' };
+const statusText = (f) => (f.status === 'Waiting' ? `Waiting for the ${f.waitingFor === 'admin' ? 'Company Admin' : 'Marketing Head'}` : f.status);
+const TIP = [
+  "Every marketing file in one place. Mark one photo as 'Main photo (quotation)': quotations and product lists use it. 'Current brochure' and 'Current video' are what Sales sends. Marking another file keeps the old one here. If the photo is changed in the Product Master, that photo shows as 'Set from the Product Master' until you mark one again.",
+  "Saari marketing files ek jagah. Ek photo ko 'Main photo (quotation)' mark karein: quotation aur product list wahi dikhate hain. 'Current brochure' aur 'Current video' Sales bhejta hai. Doosri file mark karne par purani yahin rehti hai. Product Master mein photo badli to woh 'Set from the Product Master' dikhegi, jab tak aap phir mark na karein.",
+];
+
+function useDebounced(v, ms = 350) { const [d, setD] = useState(v); useEffect(() => { const t = setTimeout(() => setD(v), ms); return () => clearTimeout(t); }, [v, ms]); return d; }
+const Pager = ({ d, setPage }) => (d?.pages > 1 ? (
+  <div className="flex items-center justify-center gap-3 pt-2 text-sm text-gray-600"><Button size="sm" variant="outline" disabled={d.page <= 1} onClick={() => setPage(d.page - 1)}>Previous</Button>Page {d.page} of {d.pages}<Button size="sm" variant="outline" disabled={d.page >= d.pages} onClick={() => setPage(d.page + 1)}>Next</Button></div>
+) : null);
+
+function Preview({ f }) {
+  const [broken, setBroken] = useState(false); const [mem, setMem] = useState(null);
+  const closed = !f.url && IMAGES.includes(f.fileType);
+  useEffect(() => { if (!closed) return undefined; let url = null, gone = false; openPrivate(f).then((u) => { url = u; if (gone) URL.revokeObjectURL(u); else setMem(u); }).catch(() => setBroken(true)); return () => { gone = true; if (url) URL.revokeObjectURL(url); }; }, [f.id, f.createdAt, closed]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (closed && !mem && !broken) return <div className="h-full w-full animate-pulse bg-gray-100" />;
+  if (IMAGES.includes(f.fileType) && !broken) return <img src={mem || href(f.url)} alt={f.title} loading="lazy" className="h-full w-full object-contain" onError={() => setBroken(true)} />;
+  const Icon = f.isLink ? Link2 : ['MP4', 'MOV'].includes(f.fileType) ? Film : FileText;
+  return <div className="flex flex-col items-center gap-1 text-gray-400"><Icon className="h-8 w-8" /><span className="text-xs">{f.isLink ? 'Link' : f.fileType}</span></div>;
+}
+
+/** One file. product: the product being looked at (then its marker can be set here). */
+function FileCard({ f, product, can, onMark, onEdit, onDelete, flow }) {
+  const { toast } = useToast(); const closed = !f.url;
+  const open = async (e) => { if (!closed) return; e.preventDefault(); const w = window.open('', '_blank'); try { const u = await openPrivate(f); if (w) w.location = u; } catch (err) { if (w) w.close(); toast({ title: 'Not opened', description: err.message, variant: 'destructive' }); } };
+  const marked = f.products.filter((p) => p.marked), here = product && f.products.find((p) => p.id === product.id)?.marked;
+  return (
+    <div className={`flex flex-col overflow-hidden rounded-xl border bg-white shadow-sm ${here ? 'border-blue-400 ring-1 ring-blue-300' : 'border-gray-200'}`}>
+      <a href={href(f.url) || '#'} onClick={open} target="_blank" rel="noreferrer" title="Open" className="flex h-36 items-center justify-center bg-gray-50"><Preview f={f} /></a>
+      <div className="flex flex-1 flex-col gap-1 p-3 text-sm">
+        <p className="line-clamp-2 font-medium text-gray-900" title={f.title}>{f.title}</p>
+        <p className="text-xs text-gray-500">{f.kind || f.fileType} · {day(f.createdAt)}{f.uploadedBy ? ` · ${f.uploadedBy}` : ''}</p>
+        {!product && <p className="line-clamp-2 text-xs text-gray-600">{[f.general && 'General', ...f.products.map((p) => p.name)].filter(Boolean).join(', ')}</p>}
+        {f.status !== 'Approved' && <p className={`self-start rounded px-1.5 py-0.5 text-xs font-medium ${STATUS[f.status]}`}>{statusText(f)}</p>}
+        {f.sentBack && <p className="text-xs text-red-700">"{f.sentBack.comment}" <span className="text-gray-400">{f.sentBack.name}, {day(f.sentBack.at)}</span></p>}
+        {f.status === 'Approved' && f.approvals.length > 0 && <p className="text-xs text-gray-400">Approved by {f.approvals.map((x) => x.name).join(', then ')}, {day(f.approvals.at(-1).at)}</p>}
+        {f.status === 'Waiting' && f.approvals.length > 0 && <p className="text-xs text-gray-400">{f.approvals.map((x) => x.name).join(', ')} approved</p>}
+        {f.posts.length > 0 && <p className="line-clamp-2 text-xs text-gray-500">Posted: {f.posts.map((p, i) => <span key={p.id}>{i ? ', ' : ''}{p.url ? <a className="text-blue-600 hover:underline" href={p.url} target="_blank" rel="noreferrer">{p.platform}</a> : p.platform} {day(p.at)}</span>)}</p>}
+        {f.tags.length > 0 && <p className="line-clamp-1 text-xs text-gray-400">{f.tags.map((t) => `#${t}`).join(' ')}</p>}
+        {(product ? here : marked.length > 0) && <p className="inline-flex items-center gap-1 text-xs font-medium text-blue-700"><Star className="h-3.5 w-3.5 fill-blue-600 text-blue-600" />{MARK[f.markAs]}{product ? '' : `: ${marked.map((p) => p.name).slice(0, 2).join(', ')}${marked.length > 2 ? ` +${marked.length - 2}` : ''}`}</p>}
+        <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
+          {f.canApprove && <><Button size="sm" className="h-7 gap-1 bg-emerald-600 px-2 text-xs hover:bg-emerald-700" onClick={() => flow.approve(f)}><Check className="h-3.5 w-3.5" />Approve</Button><Button size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={() => flow.sendBack(f)}><Undo2 className="h-3.5 w-3.5" />Send back</Button></>}
+          {f.canSend && can.add && <><Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => flow.swap(f)}>Change the file</Button><Button size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => flow.send(f)}><Send className="h-3.5 w-3.5" />Send for approval</Button></>}
+          {f.status === 'Approved' && can.edit && <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title="Mark as posted" onClick={() => flow.post(f)}><Megaphone className="h-3.5 w-3.5" /></Button>}
+          {product && f.markAs && !here && f.status === 'Approved' && can.edit && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => onMark(f)}>Make it the {MARK[f.markAs].toLowerCase()}</Button>}
+          <span className="ml-auto flex">
+            {can.edit && <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title="Edit" onClick={() => onEdit(f)}><Pencil className="h-3.5 w-3.5" /></Button>}
+            {can.remove && <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-red-600" title="Delete" onClick={() => onDelete(f)}><Trash2 className="h-3.5 w-3.5" /></Button>}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProductPicker({ value, onChange }) {
+  const [q, setQ] = useState(''); const dq = useDebounced(q);
+  const r = useQuery({ queryKey: ['mkt-library', 'products', dq, 1], queryFn: () => apiRequest('GET', `${BASE}/products?q=${encodeURIComponent(dq)}`), enabled: dq.trim().length > 1 });
+  const left = (r.data?.products || []).filter((p) => !value.some((v) => v.id === p.id));
+  return (
+    <div className="space-y-1.5">
+      {value.length > 0 && <div className="flex flex-wrap gap-1">{value.map((p) => <span key={p.id} className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-800">{p.name}<button type="button" aria-label={`Remove ${p.name}`} onClick={() => onChange(value.filter((v) => v.id !== p.id))}><X className="h-3 w-3" /></button></span>)}</div>}
+      <Input className="h-9" placeholder="Search a product by name or code" value={q} onChange={(e) => setQ(e.target.value)} />
+      {dq.trim().length > 1 && <div className="max-h-36 overflow-y-auto rounded-md border border-gray-200 text-sm">{r.isLoading ? <p className="p-2 text-gray-400">Searching…</p> : !left.length ? <p className="p-2 text-gray-400">No product found.</p> : left.map((p) => <button key={p.id} type="button" className="block w-full px-2 py-1 text-left hover:bg-gray-50" onClick={() => { onChange([...value, { id: p.id, name: p.name }]); setQ(''); }}>{p.name} <span className="text-xs text-gray-400">{p.code}</span></button>)}</div>}
+    </div>
+  );
+}
+
+/** Add files (file = null) or edit one. */
+function FileForm({ open, file, product, kinds, onClose, onSaved }) {
+  const { toast } = useToast();
+  const [f, setF] = useState({}); const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) setF(file ? { kind: file.kind || '', title: file.title, products: file.products.map(({ id, name }) => ({ id, name })), general: file.general, tags: file.tags.join(', '), note: file.note, files: [], link: '' } : { send: true, kind: 'Photo', title: '', products: product ? [{ id: product.id, name: product.name }] : [], general: false, tags: '', note: '', files: [], link: '', useLink: false }); }, [open, file, product]);
+  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  const accepts = kinds.find((k) => k.name === f.kind)?.accepts || [], linkOk = accepts.includes('LINK');
+  const ready = f.kind && (f.products?.length || f.general) && (file ? f.title?.trim() : f.useLink && linkOk ? f.link?.trim() && f.title?.trim() : f.files?.length);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const common = { kind: f.kind, title: f.title || '', general: !!f.general, note: f.note || '' }, products = f.products.map((p) => p.id), tags = f.tags.split(',').map((t) => t.trim()).filter(Boolean);
+      if (file) await apiRequest('PUT', `${BASE}/${file.id}`, { ...common, products, tags });
+      else { const fd = new FormData(); for (const [k, v] of Object.entries(common)) fd.append(k, String(v)); fd.append('products', JSON.stringify(products)); fd.append('tags', JSON.stringify(tags)); fd.append('send', String(!!f.send)); if (f.useLink && linkOk) fd.append('link', f.link.trim()); else for (const x of f.files) fd.append('files', x); await apiRequest('POST', BASE, fd); }
+      toast({ title: file ? 'Saved' : 'Added to the library', description: file ? undefined : f.send ? 'If it needs approval, it is under "Waiting for approval".' : 'Saved as a draft, under "Waiting for approval".' }); onSaved(); onClose();
+    } catch (e) { toast({ title: 'Not saved', description: e.message, variant: 'destructive' }); } finally { setBusy(false); }
+  };
+  const sel = 'h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-sm';
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+        <DialogTitle>{file ? 'Edit the file' : 'Add to the library'}</DialogTitle>
+        <div className="space-y-3 text-sm">
+          <label className="block space-y-1"><span className="text-gray-600">Type</span>
+            <select className={sel} value={f.kind || ''} onChange={(e) => setF((p) => ({ ...p, kind: e.target.value, files: [], useLink: false }))}>{!f.kind && <option value="">Pick a type</option>}{kinds.filter((k) => !file || k.accepts.includes(file.fileType)).map((k) => <option key={k.name}>{k.name}</option>)}</select></label>
+          {!file && linkOk && <div className="flex gap-1">{[[false, 'A file'], [true, 'YouTube / Google Drive link']].map(([v, l]) => <button key={l} type="button" onClick={() => set('useLink', v)} className={`rounded-md px-3 py-1 ${!!f.useLink === v ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600'}`}>{l}</button>)}</div>}
+          {!file && (f.useLink && linkOk
+            ? <label className="block space-y-1"><span className="text-gray-600">Link</span><Input className="h-9" placeholder="https://youtu.be/…" value={f.link} onChange={(e) => set('link', e.target.value)} /><span className="block text-xs text-gray-500">We can't hide a link until it is approved: keep the video "Unlisted" on YouTube till then.</span></label>
+            : <label className="block space-y-1"><span className="text-gray-600">File(s), up to 10, 50 MB each ({accepts.filter((a) => a !== 'LINK').join(', ')})</span><input key={f.kind} type="file" multiple accept={accepts.map((a) => EXT[a]).filter(Boolean).join(',')} onChange={(e) => set('files', [...e.target.files])} className="block w-full text-sm" /></label>)}
+          <label className="block space-y-1"><span className="text-gray-600">Title{!file && !f.useLink ? ' (empty = the file\'s name)' : ''}</span><Input className="h-9" value={f.title || ''} maxLength={120} onChange={(e) => set('title', e.target.value)} /></label>
+          <div className="space-y-1"><span className="text-gray-600">Product(s)</span><ProductPicker value={f.products || []} onChange={(v) => set('products', v)} /></div>
+          <label className="flex items-center gap-2 text-gray-600"><input type="checkbox" checked={!!f.general} onChange={(e) => set('general', e.target.checked)} />General (the company's own, not one product's)</label>
+          <label className="block space-y-1"><span className="text-gray-600">Tags (comma separated)</span><Input className="h-9" value={f.tags || ''} onChange={(e) => set('tags', e.target.value)} /></label>
+          <label className="block space-y-1"><span className="text-gray-600">Note</span><Input className="h-9" value={f.note || ''} maxLength={500} onChange={(e) => set('note', e.target.value)} /></label>
+          {!file && <label className="flex items-center gap-2 text-gray-600"><input type="checkbox" checked={!!f.send} onChange={(e) => set('send', e.target.checked)} />Send for approval now (unticked: keep it as a draft)</label>}
+          <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={save} disabled={busy || !ready}>{busy ? (file ? 'Saving…' : 'Uploading…') : 'Save'}</Button></div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Delete; a file a product uses asks which one comes next. */
+function DeleteDialog({ file, onClose, onDone }) {
+  const { toast } = useToast();
+  const [ask, setAsk] = useState(null); const [next, setNext] = useState('none'); const [busy, setBusy] = useState(false);
+  useEffect(() => { setAsk(null); setNext('none'); }, [file]);
+  const go = async () => {
+    setBusy(true);
+    try { await apiRequest('DELETE', `${BASE}/${file.id}${ask ? `?next=${next}` : ''}`); toast({ title: 'Deleted' }); onDone(); onClose(); }
+    catch (e) { if (e.status === 409 && e.responseData?.uses) setAsk({ message: e.message, choices: e.responseData.choices || [] }); else toast({ title: 'Not deleted', description: e.message, variant: 'destructive' }); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open={!!file} onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogTitle>Delete "{file?.title}"?</DialogTitle>
+        <p className="text-sm text-gray-600">{ask ? ask.message : "It can't be brought back. Links to it already sent to customers stop working."}</p>
+        {ask && <div className="max-h-48 space-y-1 overflow-y-auto text-sm">{[...ask.choices, { id: 'none', title: 'None: leave it empty' }].map((c) => <label key={c.id} className="flex items-center gap-2"><input type="radio" name="next" checked={next === c.id} onChange={() => setNext(c.id)} />{c.title}</label>)}</div>}
+        <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button variant="destructive" onClick={go} disabled={busy}>{busy ? 'Deleting…' : 'Delete'}</Button></div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Send back (a comment), change the file, mark as posted: one small window for the three. */
+function FlowDialog({ ask, kinds, platforms, onClose, onDone }) {
+  const { toast } = useToast(); const [v, setV] = useState({}); const [busy, setBusy] = useState(false);
+  useEffect(() => { setV({ comment: '', file: null, link: '', platform: '', url: '', date: TODAY() }); }, [ask]);
+  if (!ask) return null;
+  const { what, f } = ask, accepts = kinds.find((k) => k.name === f.kind)?.accepts || [];
+  const ready = what === 'sendBack' ? v.comment?.trim().length > 2 : what === 'swap' ? v.file || v.link?.trim() : v.platform && v.date;
+  const go = async () => {
+    setBusy(true);
+    try {
+      if (what === 'sendBack') await apiRequest('POST', `${BASE}/${f.id}/send-back`, { comment: v.comment });
+      else if (what === 'swap') { const fd = new FormData(); if (v.link?.trim()) fd.append('link', v.link.trim()); else fd.append('files', v.file); await apiRequest('POST', `${BASE}/${f.id}/replace`, fd); } else await apiRequest('POST', `${BASE}/${f.id}/posts`, { platform: v.platform, url: v.url, date: v.date });
+      toast({ title: what === 'sendBack' ? 'Sent back' : what === 'swap' ? 'File changed: now send it for approval' : 'Saved' }); onDone(); onClose();
+    } catch (e) { toast({ title: 'Not done', description: e.message, variant: 'destructive' }); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogTitle>{what === 'sendBack' ? 'What has to change?' : what === 'swap' ? 'Change the file' : 'Where was it posted?'}</DialogTitle>
+        <div className="space-y-3 text-sm">
+          <p className="text-gray-500">{f.title}</p>
+          {what === 'sendBack' && <textarea autoFocus maxLength={500} rows={3} className="w-full rounded-md border border-gray-200 p-2" placeholder="The person who added it sees this" value={v.comment || ''} onChange={(e) => setV({ ...v, comment: e.target.value })} />}
+          {what === 'swap' && <><input type="file" accept={accepts.map((a) => EXT[a]).filter(Boolean).join(',')} onChange={(e) => setV({ ...v, file: e.target.files[0] || null })} className="block w-full" />{accepts.includes('LINK') && <Input className="h-9" placeholder="or a YouTube / Google Drive link" value={v.link || ''} onChange={(e) => setV({ ...v, link: e.target.value })} />}</>}
+          {what === 'post' && <><select aria-label="Where" className="h-9 w-full rounded-md border border-gray-200 bg-white px-2" value={v.platform || ''} onChange={(e) => setV({ ...v, platform: e.target.value })}><option value="">Pick where</option>{platforms.map((p) => <option key={p}>{p}</option>)}</select><Input type="date" className="h-9" max={TODAY()} value={v.date || ''} onChange={(e) => setV({ ...v, date: e.target.value })} /><Input className="h-9" placeholder="Web address (if any)" value={v.url || ''} onChange={(e) => setV({ ...v, url: e.target.value })} /></>}
+          <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={go} disabled={busy || !ready}>{busy ? 'Saving…' : what === 'sendBack' ? 'Send back' : 'Save'}</Button></div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The Company Admin: which types also need their approval. */
+function AdminKinds({ kinds, chosen }) {
+  const { toast } = useToast(); const qc = useQueryClient(); const [v, setV] = useState(null); const now = v || chosen; const [busy, setBusy] = useState(false);
+  const save = async () => { setBusy(true); try { await apiRequest('PUT', `${BASE}/admin-kinds`, { kinds: now }); qc.invalidateQueries({ queryKey: ['mkt-library-kinds'] }); setV(null); toast({ title: 'Saved', description: 'From now on these types also wait for you.' }); } catch (e) { toast({ title: 'Not saved', description: e.message, variant: 'destructive' }); } finally { setBusy(false); } };
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white p-3 text-sm">
+      <span className="text-gray-600">Also need your approval:</span>
+      {kinds.map((k) => <button key={k.name} type="button" aria-pressed={now.includes(k.name)} onClick={() => setV(now.includes(k.name) ? now.filter((x) => x !== k.name) : [...now, k.name])} className={`rounded-full border px-2.5 py-0.5 text-xs ${now.includes(k.name) ? 'border-blue-400 bg-blue-50 text-blue-800' : 'border-gray-200 text-gray-600'}`}>{now.includes(k.name) ? '✓ ' : ''}{k.name}</button>)}
+      {v && <Button size="sm" className="h-7" disabled={busy} onClick={save}>Save</Button>}
+    </div>
+  );
+}
+
+function ProductView({ id, can, onBack, onEdit, onDelete, onAdd, flow }) {
+  const { toast } = useToast(); const qc = useQueryClient();
+  const r = useQuery({ queryKey: ['mkt-library', 'product', id], queryFn: () => apiRequest('GET', `${BASE}/products/${id}`) });
+  const mark = async (f) => { try { qc.setQueryData(['mkt-library', 'product', id], await apiRequest('POST', `${BASE}/${f.id}/mark`, { product: id })); qc.invalidateQueries({ queryKey: ['mkt-library'] }); toast({ title: `${MARK[f.markAs]} changed`, description: f.title }); } catch (e) { toast({ title: 'Not changed', description: e.message, variant: 'destructive' }); } };
+  const d = r.data;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="ghost" className="gap-1" onClick={onBack}><ArrowLeft className="h-4 w-4" />Products</Button>{d && <p className="font-semibold text-gray-900">{d.product.name} <span className="text-sm font-normal text-gray-400">{d.product.code}</span></p>}{d && can.add && <Button size="sm" className="ml-auto gap-1" onClick={() => onAdd(d.product)}><Plus className="h-4 w-4" />Add files</Button>}</div>
+      {r.isError ? <p className="text-sm text-red-600">{r.error.message}</p> : !d ? <div className="h-40 animate-pulse rounded-xl bg-gray-100" /> : (
+        <>
+          {d.outside.map((o) => (
+            <div key={o.as} className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3 text-sm">
+              {o.as === 'photo' && <img src={href(o.url)} alt="" className="h-14 w-14 rounded border bg-white object-contain" />}
+              <div><p className="font-medium text-gray-800">{MARK[o.as]}: set from the Product Master</p><p className="text-xs text-gray-500">Mark a file below to use that instead; this one is then kept in the library.</p></div>
+              {o.as !== 'photo' && <a className="ml-auto inline-flex items-center gap-1 text-blue-600 hover:underline" href={href(o.url)} target="_blank" rel="noreferrer"><ExternalLink className="h-3.5 w-3.5" />Open</a>}
+            </div>
+          ))}
+          {!d.files.length ? <p className="text-sm text-gray-400">No files for this product yet.</p> : <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{d.files.map((f) => <FileCard key={f.id} f={f} product={d.product} can={can} onMark={mark} onEdit={onEdit} onDelete={onDelete} flow={flow} />)}</div>}
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function MarketingLibrary() {
-  const { categories, shareAsset, deleteAsset } = useMarketing();
-  const { hasFeatureAccess } = usePermissions();
-  const { toast } = useToast();
-  const canDelete = hasFeatureAccess('marketing', 'library', 'delete');
-
-  const [search, setSearch]           = useState('');
-  const [filterType, setFilterType]   = useState('all');
-  const [filterCat, setFilterCat]     = useState('all');
-  const [page, setPage]               = useState(1);
-  const [shareModal, setShareModal]   = useState(null); // asset
-  const [shareForm, setShareForm]     = useState({ method: 'WhatsApp', customerName: '', customerPhone: '', customerEmail: '' });
-  const [sharing, setSharing]         = useState(false);
-  const [previewAsset, setPreviewAsset] = useState(null);
-
-  const mainCategories = categories.filter(c => !c.parentCategory);
-
-  // Reset to page 1 whenever a filter/search changes so the user doesn't
-  // land on a now-out-of-range page.
-  useEffect(() => { setPage(1); }, [search, filterType, filterCat]);
-
-  const { data: assetsResponse, isLoading: assetsLoading } = useQuery({
-    queryKey: ['mkt-assets', 'list', { page, search, filterType, filterCat }],
-    queryFn: () => {
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
-      if (search) params.set('search', search);
-      if (filterCat !== 'all') params.set('category', filterCat);
-      if (filterType !== 'all') params.set('fileType', TYPE_BUCKETS[filterType].join(','));
-      return apiRequest('GET', `/api/marketing/assets?${params.toString()}`);
-    },
-    keepPreviousData: true,
-  });
-  const filtered = assetsResponse?.data || [];
-  const pagination = { page: assetsResponse?.page || 1, pages: assetsResponse?.pages || 1, total: assetsResponse?.total || 0 };
-
-  const handleShare = async () => {
-    if (!shareForm.customerName) return toast({ title: 'Error', description: 'Customer name is required', variant: 'destructive' });
-    if (shareForm.method === 'WhatsApp' && !shareForm.customerPhone) return toast({ title: 'Error', description: 'Phone is required for WhatsApp', variant: 'destructive' });
-    if (shareForm.method === 'Email' && !shareForm.customerEmail) return toast({ title: 'Error', description: 'Email is required for email sharing', variant: 'destructive' });
-
-    setSharing(true);
-    try {
-      await shareAsset(shareModal._id, { shareMethod: shareForm.method, customerName: shareForm.customerName, customerPhone: shareForm.customerPhone, customerEmail: shareForm.customerEmail });
-
-      // Send WhatsApp (API first, falls back to opening the app) / Email
-      const fileLink = `${window.location.origin}/uploads/${shareModal.fileUrl.replace('uploads/', '')}`;
-      let waResult = null;
-      if (shareForm.method === 'WhatsApp') {
-        const msg = `Hi ${shareForm.customerName}, please find the document: ${shareModal.fileName}\n${fileLink}`;
-        waResult = await sendWhatsApp(shareForm.customerPhone, msg);
-      } else {
-        window.open(`mailto:${shareForm.customerEmail}?subject=${encodeURIComponent(shareModal.fileName)}&body=${encodeURIComponent(`Hi ${shareForm.customerName},\n\nPlease find the document: ${shareModal.fileName}\n${fileLink}`)}`, '_blank');
-      }
-
-      toast({
-        title: 'Shared!',
-        description: waResult
-          ? (waResult.automatic ? `${shareModal.fileName} sent automatically via WhatsApp` : `${shareModal.fileName} — opened WhatsApp for manual send`)
-          : `${shareModal.fileName} shared via ${shareForm.method}`
-      });
-      setShareModal(null);
-      setShareForm({ method: 'WhatsApp', customerName: '', customerPhone: '', customerEmail: '' });
-    } catch {
-      toast({ title: 'Error', description: 'Failed to log share', variant: 'destructive' });
-    } finally { setSharing(false); }
-  };
-
-  const handleDelete = async (asset) => {
-    if (!confirm(`Delete "${asset.fileName}"?`)) return;
-    try {
-      await deleteAsset(asset._id);
-      toast({ title: 'Deleted', description: `${asset.fileName} deleted` });
-    } catch { toast({ title: 'Error', description: 'Failed to delete', variant: 'destructive' }); }
-  };
-
-  const getFileUrl = (fileUrl) => {
-    const base = window.location.origin.replace(':5173', ':5000').replace(':3000', ':5000');
-    return `${base}/${fileUrl}`;
-  };
-
-  if (assetsLoading) return <div className="p-6 flex items-center justify-center min-h-64 text-slate-500">Loading library...</div>;
-
+  const { hasFeatureAccess } = usePermissions(); const qc = useQueryClient();
+  const can = { add: hasFeatureAccess('marketing', 'upload', 'add'), edit: hasFeatureAccess('marketing', 'library', 'edit'), remove: hasFeatureAccess('marketing', 'library', 'delete') };
+  const { user } = useAuth(); const { toast } = useToast(); const isCA = user?.role === 'Company Admin';
+  const [tab, setTab] = useState(() => { try { return new URLSearchParams(window.location.search).get('tab') === 'approval' ? 'approval' : 'files'; } catch { return 'files'; } }); const [kind, setKind] = useState(''); const [q, setQ] = useState(''); const dq = useDebounced(q); const [page, setPage] = useState(1);
+  const [productId, setProductId] = useState(null); const [form, setForm] = useState(null); const [del, setDel] = useState(null);
+  useEffect(() => { setPage(1); }, [tab, kind, dq]);
+  const setup = useQuery({ queryKey: ['mkt-library-kinds'], queryFn: () => apiRequest('GET', `${BASE}/kinds`), staleTime: 5 * 60 * 1000 }).data || {}; const kinds = setup.kinds || [];
+  const general = kind === 'General';
+  const files = useQuery({ queryKey: ['mkt-library', 'files', kind, dq, page], queryFn: () => apiRequest('GET', `${BASE}?page=${page}&q=${encodeURIComponent(dq)}${general ? '&general=1' : kind ? `&kind=${encodeURIComponent(kind)}` : ''}`), enabled: tab === 'files', placeholderData: (p) => p });
+  const approval = useQuery({ queryKey: ['mkt-library', 'approval', tab === 'approval' ? dq : '', tab === 'approval' ? page : 1], queryFn: () => apiRequest('GET', `${BASE}?show=approval&page=${tab === 'approval' ? page : 1}&q=${encodeURIComponent(tab === 'approval' ? dq : '')}`), refetchOnMount: 'always', placeholderData: (p) => p });
+  const products = useQuery({ queryKey: ['mkt-library', 'products', dq, page], queryFn: () => apiRequest('GET', `${BASE}/products?page=${page}&q=${encodeURIComponent(dq)}`), enabled: tab === 'products' && !productId, placeholderData: (p) => p });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['mkt-library'] });
+  const [ask, setAsk] = useState(null);
+  const act = async (f, what, done) => { try { const r = await apiRequest('POST', `${BASE}/${f.id}/${what}`); const now = r.files?.[0]; toast({ title: now?.status === 'Approved' ? 'Approved' : done, description: now?.status === 'Waiting' ? statusText(now) : f.title }); refresh(); } catch (e) { toast({ title: 'Not done', description: e.message, variant: 'destructive' }); refresh(); } };
+  const flow = { approve: (f) => act(f, 'approve', 'Approved'), send: (f) => act(f, 'send', 'Sent for approval'), sendBack: (f) => setAsk({ what: 'sendBack', f }), swap: (f) => setAsk({ what: 'swap', f }), post: (f) => setAsk({ what: 'post', f }) };
+  const pick = (k) => { setTab(k); setProductId(null); setQ(''); };
   return (
-    <div className="p-6 space-y-5 bg-slate-50 min-h-screen">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Marketing Library</h1>
-          <p className="text-slate-500 text-sm">{pagination.total} asset{pagination.total === 1 ? '' : 's'}</p>
-        </div>
+    <div className="space-y-5 p-4 md:p-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <div><h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">Library <InfoTip text={TIP} /></h1><p className="text-sm text-gray-500">Photos, videos, brochures and every other marketing file.</p></div>
+        {can.add && !productId && <Button className="ml-auto gap-1.5" onClick={() => setForm({})}><Plus className="h-4 w-4" />Add files</Button>}
       </div>
-
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-48">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-          <Input className="pl-9" placeholder="Search by name, product, tag..." value={search} onChange={e => setSearch(e.target.value)} />
-        </div>
-        <Select value={filterType} onValueChange={setFilterType}>
-          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Types</SelectItem>
-            <SelectItem value="pdf">Documents</SelectItem>
-            <SelectItem value="image">Images</SelectItem>
-            <SelectItem value="video">Videos</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={filterCat} onValueChange={setFilterCat}>
-          <SelectTrigger className="w-44"><SelectValue placeholder="All Categories" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Categories</SelectItem>
-            {mainCategories.map(c => <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* Grid */}
-      {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-          <FolderOpen className="h-12 w-12 mb-3" />
-          <p className="text-lg font-medium">No assets found</p>
-          <p className="text-sm">Try adjusting your search or filters</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filtered.map(asset => (
-            <Card key={asset._id} className="overflow-hidden hover:shadow-md transition-shadow">
-              {/* Thumbnail / Preview */}
-              <div className="h-36 bg-slate-100 flex items-center justify-center relative overflow-hidden">
-                {IMAGE_TYPES.includes(asset.fileType) ? (
-                  <img src={getFileUrl(asset.fileUrl)} alt={asset.fileName} className="w-full h-full object-cover" onError={e => { e.target.style.display='none'; }} />
-                ) : (
-                  <div className={`text-3xl font-bold px-4 py-2 rounded-xl ${FILE_COLORS[asset.fileType] || 'bg-slate-200 text-slate-600'}`}>{asset.fileType}</div>
-                )}
-                <span className={`absolute top-2 right-2 text-xs font-bold px-1.5 py-0.5 rounded ${FILE_COLORS[asset.fileType] || 'bg-slate-100 text-slate-600'}`}>{asset.fileType}</span>
-              </div>
-              <CardContent className="p-3 space-y-2">
-                <p className="font-semibold text-slate-800 text-sm truncate" title={asset.fileName}>{asset.fileName}</p>
-                <div className="flex flex-wrap gap-1">
-                  {asset.category && <Badge variant="outline" className="text-xs">{asset.category.name}</Badge>}
-                  {asset.product && <Badge variant="secondary" className="text-xs">{asset.product}</Badge>}
-                </div>
-                {asset.tags?.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {asset.tags.slice(0, 3).map(t => <span key={t} className="text-xs text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">#{t}</span>)}
-                  </div>
-                )}
-                <p className="text-xs text-slate-400">v{asset.versionNumber} · {asset.shareCount} shares</p>
-                {/* Actions */}
-                <div className="flex gap-1 pt-1">
-                  <Button size="sm" variant="outline" className="flex-1 gap-1 text-xs" onClick={() => window.open(getFileUrl(asset.fileUrl), '_blank')}><Eye className="h-3 w-3" />View</Button>
-                  <Button size="sm" className="flex-1 gap-1 text-xs bg-green-600 hover:bg-green-700 text-white" onClick={() => { setShareModal(asset); setShareForm({ method: 'WhatsApp', customerName: '', customerPhone: '', customerEmail: '' }); }}><Share2 className="h-3 w-3" />Share</Button>
-                  {canDelete && (
-                    <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700 hover:bg-red-50 px-2" onClick={() => handleDelete(asset)}><Trash2 className="h-3 w-3" /></Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      {pagination.pages > 1 && (
-        <div className="flex items-center justify-center gap-2 pt-2">
-          <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={pagination.page <= 1}>Previous</Button>
-          <span className="text-sm text-muted-foreground">Page {pagination.page} of {pagination.pages}</span>
-          <Button variant="outline" size="sm" onClick={() => setPage(p => p + 1)} disabled={pagination.page >= pagination.pages}>Next</Button>
-        </div>
-      )}
-
-      {/* Share Modal */}
-      <Dialog open={!!shareModal} onOpenChange={() => setShareModal(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader><DialogTitle>Share: {shareModal?.fileName}</DialogTitle></DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label>Share Via</Label>
-              <div className="flex gap-2 mt-1">
-                {['WhatsApp', 'Email'].map(m => (
-                  <button key={m} onClick={() => setShareForm(f => ({ ...f, method: m }))}
-                    className={`flex-1 py-2 rounded-lg border text-sm font-medium transition-colors flex items-center justify-center gap-2 ${shareForm.method === m ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}`}>
-                    {m === 'WhatsApp' ? <Phone className="h-4 w-4" /> : <Mail className="h-4 w-4" />}{m}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div><Label>Customer Name *</Label><Input className="mt-1" value={shareForm.customerName} onChange={e => setShareForm(f => ({ ...f, customerName: e.target.value }))} placeholder="Enter customer name" /></div>
-            {shareForm.method === 'WhatsApp' && <div><Label>Phone Number *</Label><Input className="mt-1" value={shareForm.customerPhone} onChange={e => setShareForm(f => ({ ...f, customerPhone: e.target.value }))} placeholder="+91 9999999999" /></div>}
-            {shareForm.method === 'Email' && <div><Label>Email Address *</Label><Input className="mt-1" type="email" value={shareForm.customerEmail} onChange={e => setShareForm(f => ({ ...f, customerEmail: e.target.value }))} placeholder="customer@example.com" /></div>}
+      <div className="flex gap-1 border-b border-gray-200">{[['files', 'All files'], ['products', 'By product'], ['approval', `Waiting for approval${approval.data?.notApproved ? ` (${approval.data.notApproved})` : ''}`]].map(([k, l]) => <button key={k} type="button" onClick={() => pick(k)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>{l}</button>)}</div>
+      {productId ? <ProductView id={productId} can={can} onBack={() => setProductId(null)} onEdit={(f) => setForm({ file: f })} onDelete={setDel} onAdd={(p) => setForm({ product: p })} flow={flow} /> : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative"><Search className="absolute left-2 top-2.5 h-4 w-4 text-gray-400" /><Input className="h-9 w-64 pl-8" placeholder={tab === 'products' ? 'Product name or code' : 'Title, tag or product'} value={q} onChange={(e) => setQ(e.target.value)} /></div>
+            {tab === 'files' && <select aria-label="Type" className="h-9 rounded-md border border-gray-200 bg-white px-2 text-sm" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">All types</option>{kinds.map((k) => <option key={k.name}>{k.name}</option>)}<option value="General">General (no product)</option></select>}
+            <span className="text-sm text-gray-400">{{ files, products, approval }[tab].data ? `${{ files, products, approval }[tab].data.total.toLocaleString('en-IN')} ${tab === 'products' ? 'products' : 'files'}` : ''}</span>
+            {tab === 'approval' && <InfoTip text={APPROVAL_TIP} />}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShareModal(null)}>Cancel</Button>
-            <Button onClick={handleShare} disabled={sharing} className="gap-2"><Share2 className="h-4 w-4" />{sharing ? 'Sharing...' : `Share via ${shareForm.method}`}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          {tab === 'approval' && isCA && kinds.length > 0 && <AdminKinds kinds={kinds} chosen={setup.adminKinds || []} />}
+          {tab === 'approval' && (approval.isError ? <p className="text-sm text-red-600">{approval.error.message}</p> : !approval.data ? <div className="h-48 animate-pulse rounded-xl bg-gray-100" /> : !approval.data.files.length ? <p className="py-8 text-center text-sm text-gray-400">{dq ? 'Nothing found.' : 'Nothing is waiting.'}</p> : (
+            <><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{approval.data.files.map((f) => <FileCard key={f.id} f={f} can={can} onEdit={(x) => setForm({ file: x })} onDelete={setDel} flow={flow} />)}</div><Pager d={approval.data} setPage={setPage} /></>
+          ))}
+          {tab === 'approval' ? null : tab === 'files' ? (files.isError ? <p className="text-sm text-red-600">{files.error.message}</p> : files.isLoading ? <div className="h-48 animate-pulse rounded-xl bg-gray-100" /> : !files.data.files.length ? <p className="py-8 text-center text-sm text-gray-400">{dq || kind ? 'Nothing found.' : 'The library is empty. Start with the photos and brochures Sales sends most.'}</p> : (
+            <><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{files.data.files.map((f) => <FileCard key={f.id} f={f} can={can} onEdit={(x) => setForm({ file: x })} onDelete={setDel} flow={flow} />)}</div><Pager d={files.data} setPage={setPage} /></>
+          )) : (products.isError ? <p className="text-sm text-red-600">{products.error.message}</p> : products.isLoading ? <div className="h-48 animate-pulse rounded-xl bg-gray-100" /> : !products.data.products.length ? <p className="py-8 text-center text-sm text-gray-400">No product found.</p> : (
+            <><div className="overflow-x-auto rounded-xl border border-gray-200 bg-white"><table className="w-full text-sm">
+              <thead><tr className="bg-gray-50 text-[11px] uppercase text-gray-500">{['Product', 'Main photo', 'Brochure', 'Video', 'Files'].map((h, i) => <th key={h} className={`px-3 py-2 ${i ? 'text-center' : 'text-left'}`}>{h}</th>)}</tr></thead>
+              <tbody>{products.data.products.map((p) => <tr key={p.id} className="cursor-pointer border-t border-gray-100 hover:bg-blue-50/40" onClick={() => setProductId(p.id)}><td className="px-3 py-2"><button type="button" className="text-left font-medium text-gray-900 hover:underline">{p.name}</button> <span className="text-xs text-gray-400">{p.code}</span></td><td className="px-3 text-center">{p.image ? <img src={href(p.image)} alt="" className="mx-auto h-9 w-9 rounded border object-contain" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /> : '–'}</td>{[p.brochure, p.video].map((v, i) => <td key={i} className="px-3 text-center">{v ? '✓' : '–'}</td>)}<td className="px-3 text-center tabular-nums">{p.files}</td></tr>)}</tbody>
+            </table></div><Pager d={products.data} setPage={setPage} /></>
+          ))}
+        </>
+      )}
+      <FileForm open={!!form} file={form?.file || null} product={form?.product || null} kinds={kinds} onClose={() => setForm(null)} onSaved={refresh} />
+      <FlowDialog ask={ask} kinds={kinds} platforms={setup.platforms || []} onClose={() => setAsk(null)} onDone={refresh} />
+      <DeleteDialog file={del} onClose={() => setDel(null)} onDone={refresh} />
     </div>
   );
 }

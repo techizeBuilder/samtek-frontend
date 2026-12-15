@@ -90,7 +90,7 @@ const T = {
   orders: ["Orders made from a lead (not cancelled or rejected).", "Lead se bane orders (cancel / reject nahi)."],
   collectedToday: ["Customer payments verified today.", "Aaj verify hue customer payments."],
   monthLeads: ["Leads created this month, against the same days of last month.", "Is mahine bani leads, pichhle mahine ke utne hi dinon se tulna."],
-  qualified: ["Of this month's leads, the share already qualified (the funnel's step), against the same days of last month (in points).", "Is mahine ki leads mein se kitni qualified ho chuki (funnel wala step), pichhle mahine ke utne dinon se (points mein)."],
+  qualified: ["Of this month's valid leads, the share already qualified (the funnel's step), against the same days of last month (in points). Leads lost as Junk Enquiry, Duplicate Leads or Invalid Contact Number are left out. A target counts all qualified leads.", "Is mahine ki valid leads mein se kitni qualified ho chuki (funnel wala step), pichhle mahine ke utne dinon se (points mein). Junk Enquiry, Duplicate Leads ya Invalid Contact Number mein lost leads bahar hain. Target saari qualified leads ginta hai."],
   billed: ["Pakka bills by bill date − approved returns: the same figure as the Company Admin's dashboard. Cash is never included.", "Bill date ke hisaab se Pakka bill − approved returns: Company Admin dashboard wala hi figure. Cash kabhi nahi juda."],
   collected: ["Customer payments verified this month.", "Is mahine verify hue customer payments."],
   lost: ["Leads marked lost this month, per reason (only leads marked since 8 Dec 2026 carry the date).", "Is mahine lost mark hui leads, reason ke hisaab se (sirf 8 Dec 2026 ke baad mark hui leads mein date hoti hai)."],

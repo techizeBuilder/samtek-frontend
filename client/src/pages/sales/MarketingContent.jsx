@@ -72,6 +72,8 @@ export default function SalesMarketingContent() {
   };
 
   const downloadFile = async (url, filename, key) => {
+    // Feature 60: a video kept on YouTube / Google Drive opens there.
+    if (/^https:\/\/([a-z]+\.)?(youtube\.com|youtu\.be|drive\.google\.com)\//.test(url || '')) { window.open(url, '_blank', 'noopener'); return; }
     setDownloadingKey(key);
     try {
       const res = await fetch(url);

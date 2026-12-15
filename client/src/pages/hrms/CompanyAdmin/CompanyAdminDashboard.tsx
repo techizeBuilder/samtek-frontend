@@ -31,6 +31,7 @@ const EXPLAIN = {
   warnings: ["Conduct warnings HR sent up for immediate action.", "HR ne conduct warning turant action ke liye aapko bheji."],
   leadSettings: ["The Sales Head's requests to change Lead & Quotation settings.", "Sales Head ki Lead & Quotation settings badalne ki requests."],
   campaignBudgets: ["Campaign budgets the Marketing Head set or changed, waiting for your approval (the approved budget applies meanwhile).", "Marketing Head ne campaign ka budget set ya badla, aapki approval ka intezaar (tab tak purana approved budget chalta hai)."],
+  marketingFiles: ["Marketing files that need your approval before they can be used or sent: brochures and spec sheets (you pick the types in the library).", "Marketing files jinhe use ya bhejne se pehle aapki approval chahiye: brochure aur spec sheet (types aap library mein chunte hain)."],
   people: ["Active people of your company. Present = punched in today (Present or Half day). On leave = an approved leave covering today. Not in yet = everyone else.", "Company ke active log. Present = aaj punch kiya (Present ya Half day). Leave = aaj ki approved leave. Abhi nahi aaye = baaki sab."],
   deliveries: ["Open orders not yet delivered whose delivery date is today, and those due within the next 7 days (today included).", "Khule orders jo deliver nahi hue aur jinki delivery date aaj hai, aur agle 7 din mein (aaj milake)."],
   moneyIn: ["Customer payments Accounts verified today (billed side).", "Aaj Accounts ne customer ke jo payments verify kiye (billed side)."],
@@ -64,6 +65,7 @@ const QUEUE = {
   warnings: { label: "Immediate-action warnings", icon: AlertTriangle, href: "/hrms/CompanyAdmin/employee-performance?tab=notes" },
   leadSettings: { label: "Lead & Quotation settings", icon: ClipboardList, href: "/hrms/CompanyAdmin/lead-settings" },
   campaignBudgets: { label: "Campaign budgets", icon: Megaphone, href: "/hrms/CompanyAdmin/campaigns" }, // feature 47 slice 4
+  marketingFiles: { label: "Marketing files", icon: ClipboardList, href: "/hrms/CompanyAdmin/library?tab=approval" }, // feature 60 slice 2
 };
 function QueueCard({ q }) {
   const meta = QUEUE[q.key];
@@ -101,6 +103,32 @@ function BilledChart({ rows, valueKey, title, onDoubleClick }) {
         <caption>{title} by month</caption>
         <tbody>{rows.map((r) => <tr key={r.month}><th>{monthName(r.month)}</th><td>{inr(r[valueKey])}</td></tr>)}</tbody>
       </table>
+    </div>
+  );
+}
+
+// Feature 59: the Marketing card, for the period picked above. It loads by itself, so the page doesn't wait for it.
+const MKT_TEXT = ["For the leads created in the period: spend = the campaigns' marketing expenses; budget = the live campaigns' approved monthly budgets × the months in the period; orders, Billed (Pakka bills) and Collected (verified payments) of these leads; ROAS = Billed ÷ spend. Cash is never included. Billed here is only these leads' orders, so it differs from the Billed tile.", "Period mein bani leads ke liye: spend = campaigns ki marketing expenses; budget = live campaigns ke approved monthly budget × period ke mahine; in leads ke orders, Billed (Pakka bill) aur Collected (verified payment); ROAS = Billed ÷ spend. Cash kabhi nahi juda. Yahan Billed sirf in leads ke orders ka hai, isliye Billed tile se alag hai."];
+function MarketingCard({ period }) {
+  const { data: m, isError } = useQuery({ queryKey: ["company-dashboard", "marketing", period], queryFn: () => apiRequest("GET", `/api/company-dashboard/marketing?period=${period}`), refetchOnMount: "always" });
+  const cell = (label, value, sub = "") => (
+    <div key={label}><p className="text-xs text-gray-500">{label}</p><p className="text-lg font-semibold text-gray-900">{value}</p>{sub && <p className="text-xs text-gray-500">{sub}</p>}</div>
+  );
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+      <div className="mb-3 flex items-center gap-1.5"><Megaphone className="h-4 w-4 text-blue-500" /><p className="text-sm font-medium text-gray-700">Marketing</p><InfoTip text={MKT_TEXT} />
+        <Link href="/hrms/CompanyAdmin/sales-funnel" className="ml-auto text-xs text-blue-600 hover:underline">Open the Sales Funnel</Link>
+      </div>
+      {isError ? <p className="text-sm text-gray-400">Could not be loaded.</p> : !m ? <div className="h-12 animate-pulse rounded bg-gray-100" /> : (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          {cell("Spend", inr(m.spend), m.budget ? `${m.used}% of ${inr(m.budget)} budget` : "no budget set")}
+          {cell("Qualified leads", m.qualified.toLocaleString("en-IN"), `of ${m.leads.toLocaleString("en-IN")} leads`)}
+          {cell("Orders", m.orders)}
+          {cell("Billed", inr(m.billed))}
+          {cell("Collected", inr(m.collected))}
+          {cell("ROAS", m.roas == null ? "–" : `${m.roas}×`)}
+        </div>
+      )}
     </div>
   );
 }
@@ -220,6 +248,7 @@ export default function CompanyAdminDashboard() {
                   sub={`${cash.cashToCollect.orders} order${cash.cashToCollect.orders === 1 ? "" : "s"}`} tone="amber" />
               )}
             </div>
+            <MarketingCard period={period} />
             <BilledChart rows={cash ? cash.chart : month.chart} valueKey={cash ? "billedPlusCash" : "billed"} title={cash ? "Billed + cash" : "Billed"} onDoubleClick={toggleCash} />
           </>
         )}
