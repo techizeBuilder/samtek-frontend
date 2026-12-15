@@ -357,6 +357,7 @@ export default function PlantMaster() {
     const lines = rows.map(pr => {
       const parts = [];
       if (pr.powerSource) parts.push(pr.powerSource);
+      if (pr.phase) parts.push(pr.phase); // 15 Dec 2026
       if (pr.hp) parts.push(`${pr.hp} HP`);
       if (pr.kwh) parts.push(`${pr.kwh} KWH`);
       if (pr.rpm) parts.push(`${pr.rpm} RPM`);
@@ -822,13 +823,13 @@ function AddMachineDialog({ machines, masterOptions, existingIds, powerLine, onA
         <div className="space-y-3 py-2">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs font-semibold text-slate-600 mb-1 block">Category</Label>
+              <Label className="text-xs font-semibold text-slate-600 mb-1 block">Industry</Label>
               <select
                 className="w-full h-9 text-sm rounded-lg border border-slate-200 bg-white px-3"
                 value={pType}
                 onChange={e => { setPType(e.target.value); setCategory(''); setSelectedId(''); }}
               >
-                <option value="">All Categories</option>
+                <option value="">All Industries</option>
                 {(masterOptions.PType || []).map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
               </select>
             </div>
@@ -839,7 +840,7 @@ function AddMachineDialog({ machines, masterOptions, existingIds, powerLine, onA
                 value={category} disabled={!pType}
                 onChange={e => { setCategory(e.target.value); setSelectedId(''); }}
               >
-                <option value="">{pType ? 'All Sub Categories' : 'Select Category first'}</option>
+                <option value="">{pType ? 'All Sub Categories' : 'Select Industry first'}</option>
                 {categoryOptions.map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
               </select>
             </div>

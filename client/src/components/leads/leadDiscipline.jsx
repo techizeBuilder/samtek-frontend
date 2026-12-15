@@ -321,7 +321,9 @@ export function LeadDisciplineSettings() {
     try {
       const { groups, groupsTouched, groupsReset, industriesText, productGroups, productGroupsDefault, contactStageSet, quotationStageSet, industries,
         nurtureReasons, nurtureReasonsDefault, lostGroups, lostGroupsDefault, nurtureText, nurtureTouched, nurtureReset, lostMap, lostTouched, lostReset, ...rest } = s;
-      const body = { ...rest, industries: String(industriesText || '').split(',').map((x) => x.trim()).filter(Boolean) };
+      const { industriesFrom, ...kept } = rest;
+      // 15 Dec 2026: the industries are the Product Master's; this list is sent only while that one is empty.
+      const body = { ...kept, ...(industriesFrom === 'productMaster' ? {} : { industries: String(industriesText || '').split(',').map((x) => x.trim()).filter(Boolean) }) };
       if (groupsReset) body.productGroups = null;
       else if (groupsTouched) body.productGroups = groups.map((g) => ({ name: g.name.trim(), keywords: g.keywordsText.split(',').map((k) => k.trim()).filter(Boolean) }));
       if (nurtureReset) body.nurtureReasons = null;
@@ -352,7 +354,14 @@ export function LeadDisciplineSettings() {
           </select>
         </label>
       </div>
-      {field('industriesText', 'Industries (comma separated)')}
+      {s.industriesFrom === 'productMaster' ? (
+        <p className="text-xs text-gray-600"><span className="font-medium">Industries</span> come from R&D → Product Master → Manage Classifications (the Industry column): {(d.settings.industries || []).join(', ')}.</p>
+      ) : (
+        <>
+          {field('industriesText', 'Industries (comma separated)')}
+          <p className="text-[11px] text-gray-500 -mt-1">Used until the Product Master has industries (R&D → Product Master → Manage Classifications); from then on, that list is used.</p>
+        </>
+      )}
       {/* Feature 47 slice 2: the Sales Funnel's "Contacted" and "Quotation" steps, and its product groups. */}
       {/* Feature 47 slice 4: the campaign bells. */}
       <p className="font-semibold text-gray-800 pt-2">Campaign bells</p>

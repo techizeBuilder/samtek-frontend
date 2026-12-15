@@ -333,6 +333,7 @@ export default function ProductMaster() {
       powerRequirements: Array.isArray(m.powerRequirements) && m.powerRequirements.length > 0
         ? m.powerRequirements.map(pr => ({
             powerSource: pr.powerSource || '',
+            phase: pr.phase || '',
             hp: pr.hp !== null && pr.hp !== undefined ? String(pr.hp) : '',
             kwh: pr.kwh !== null && pr.kwh !== undefined ? String(pr.kwh) : '',
             rpm: pr.rpm !== null && pr.rpm !== undefined ? String(pr.rpm) : '',
@@ -445,7 +446,7 @@ export default function ProductMaster() {
   // ── Power Requirements — a machine can run on more than one motor (e.g. one
   // 5 HP + one 10 HP), so this is a repeatable row builder, same shape as the
   // Specification builder below. ───────────────────────────────────────────────
-  const addPowerRow = (setState) => setState(f => ({ ...f, powerRequirements: [...f.powerRequirements, { powerSource: '', hp: '', kwh: '', rpm: '' }] }));
+  const addPowerRow = (setState) => setState(f => ({ ...f, powerRequirements: [...f.powerRequirements, { powerSource: '', phase: '', hp: '', kwh: '', rpm: '' }] }));
   const removePowerRow = (setState, idx) => setState(f => ({ ...f, powerRequirements: f.powerRequirements.filter((_, i) => i !== idx) }));
   const updatePowerRow = (setState, idx, patch) =>
     setState(f => ({
@@ -472,7 +473,7 @@ export default function ProductMaster() {
       ) : (
         <div className="space-y-2">
           {state.powerRequirements.map((pr, idx) => (
-            <div key={idx} className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end bg-white border border-slate-200 rounded-lg p-3">
+            <div key={idx} className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end bg-white border border-slate-200 rounded-lg p-3">
               <div className="col-span-2 md:col-span-1">
                 <label className="text-[10px] font-semibold text-slate-500 uppercase">Power Source</label>
                 <div className="flex gap-2 mt-1">
@@ -520,6 +521,19 @@ export default function ProductMaster() {
                     <Plus className="h-4 w-4" />
                   </Button>
                 </div>
+              </div>
+              <div>
+                {/* 15 Dec 2026 (client): the phase, optional. */}
+                <label className="text-[10px] font-semibold text-slate-500 uppercase">Phase</label>
+                <select
+                  className="mt-1 h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm"
+                  value={pr.phase || ''}
+                  onChange={(e) => updatePowerRow(setState, idx, { phase: e.target.value })}
+                >
+                  <option value="">—</option>
+                  <option value="Single phase">Single phase</option>
+                  <option value="Three phase">Three phase</option>
+                </select>
               </div>
               <div>
                 <label className="text-[10px] font-semibold text-slate-500 uppercase">HP</label>
@@ -1161,7 +1175,7 @@ export default function ProductMaster() {
               value={filterPType}
               onChange={e => { setFilterPType(e.target.value); setFilterCategory(''); setFilterPSourceType(''); }}
             >
-              <option value="">All Categories</option>
+              <option value="">All Industries</option>
               {(masterOptions.PType || []).map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
             </select>
             <select
@@ -1170,7 +1184,7 @@ export default function ProductMaster() {
               disabled={!filterPType}
               onChange={e => { setFilterCategory(e.target.value); setFilterPSourceType(''); }}
             >
-              <option value="">{filterPType ? 'All Sub Categories' : 'Select Category first'}</option>
+              <option value="">{filterPType ? 'All Sub Categories' : 'Select Industry first'}</option>
               {categoryOptionsFor(filterPType, masterOptions).map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
             </select>
             <select
@@ -1212,7 +1226,7 @@ export default function ProductMaster() {
                 <tr className="border-b border-slate-100 bg-slate-50">
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Product Code</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Product Name</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Category</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Industry</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Type</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Design Status</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Release</th>
@@ -1284,11 +1298,11 @@ export default function ProductMaster() {
           <div className="space-y-5 py-2">
             <div className="p-4 bg-slate-50 rounded-lg border border-slate-100 space-y-2">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {renderDropdownWithAdd('Category', 'P-Type', 'pType', masterOptions.PType, form, setForm, {
+                {renderDropdownWithAdd('Industry', 'P-Type', 'pType', masterOptions.PType, form, setForm, {
                   resetKeys: ['category', 'pSourceType', 'name', 'variant'], showAddButton: false
                 })}
                 {renderDropdownWithAdd('Sub Category', 'Category', 'category', categoryOptionsFor(form.pType, masterOptions), form, setForm, {
-                  disabled: !form.pType, disabledHint: 'Select Category first', resetKeys: ['pSourceType', 'name', 'variant'], showAddButton: false
+                  disabled: !form.pType, disabledHint: 'Select Industry first', resetKeys: ['pSourceType', 'name', 'variant'], showAddButton: false
                 })}
                 {renderDropdownWithAdd('Product Name', 'ProductName', 'name', productNameOptionsFor(form.pType, form.category, masterOptions), form, setForm, {
                   disabled: !form.category, disabledHint: 'Select Sub Category first', resetKeys: ['variant'], showAddButton: false
@@ -1415,11 +1429,11 @@ export default function ProductMaster() {
           <div className="space-y-5 py-2">
             <div className="p-4 bg-slate-50 rounded-lg border border-slate-100 space-y-2">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {renderDropdownWithAdd('Category', 'P-Type', 'pType', masterOptions.PType, editForm, setEditForm, {
+                {renderDropdownWithAdd('Industry', 'P-Type', 'pType', masterOptions.PType, editForm, setEditForm, {
                   resetKeys: ['category', 'pSourceType', 'name', 'variant'], showAddButton: false
                 })}
                 {renderDropdownWithAdd('Sub Category', 'Category', 'category', categoryOptionsFor(editForm.pType, masterOptions), editForm, setEditForm, {
-                  disabled: !editForm.pType, disabledHint: 'Select Category first', resetKeys: ['pSourceType', 'name', 'variant'], showAddButton: false
+                  disabled: !editForm.pType, disabledHint: 'Select Industry first', resetKeys: ['pSourceType', 'name', 'variant'], showAddButton: false
                 })}
                 {renderDropdownWithAdd('Product Name', 'ProductName', 'name', productNameOptionsFor(editForm.pType, editForm.category, masterOptions), editForm, setEditForm, {
                   disabled: !editForm.category, disabledHint: 'Select Sub Category first', resetKeys: ['variant'], showAddButton: false
@@ -1564,7 +1578,7 @@ export default function ProductMaster() {
 
                 {/* Dynamic Classifications */}
                 <div className="bg-slate-50 rounded-lg p-3">
-                  <p className="text-xs text-slate-500 mb-1">Category</p>
+                  <p className="text-xs text-slate-500 mb-1">Industry</p>
                   <p className="text-sm font-medium text-slate-800">{selected.pType || 'N/A'}</p>
                 </div>
                 <div className="bg-slate-50 rounded-lg p-3">
@@ -1692,7 +1706,7 @@ export default function ProductMaster() {
                     <div className="space-y-1">
                       {powerRows.map((pr, i) => (
                         <p key={i} className="text-sm font-medium text-slate-800">
-                          {[pr.powerSource, pr.hp != null && pr.hp !== '' ? `${pr.hp} HP` : null, pr.kwh != null && pr.kwh !== '' ? `${pr.kwh} KW` : null, pr.rpm != null && pr.rpm !== '' ? `${pr.rpm} RPM` : null].filter(Boolean).join(' / ') || 'N/A'}
+                          {[pr.powerSource, pr.phase || null, pr.hp != null && pr.hp !== '' ? `${pr.hp} HP` : null, pr.kwh != null && pr.kwh !== '' ? `${pr.kwh} KW` : null, pr.rpm != null && pr.rpm !== '' ? `${pr.rpm} RPM` : null].filter(Boolean).join(' / ') || 'N/A'}
                         </p>
                       ))}
                     </div>
@@ -1879,22 +1893,22 @@ export default function ProductMaster() {
           <DialogHeader><DialogTitle>Manage Classifications &amp; Custom Fields</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             <p className="text-xs text-slate-500">
-              This is the only place Category, Sub Category, Product Name, Variant and Product Source Type values are created. Click a Category to
+              This is the only place Industry, Sub Category, Product Name, Variant and Product Source Type values are created (Sales picks a lead's industry from the same Industry list). Click an Industry to
               select it, which unlocks its Sub Categories; click a Sub Category to unlock its Product Names and Product Source Types; click a Product
               Name to unlock its Variants. Use the input under each column to add a new value scoped to whatever is selected in the column(s) it
-              depends on. Once a full Category / Sub Category / Product Source Type combination is selected below, you can also define extra fields
+              depends on. Once a full Industry / Sub Category / Product Source Type combination is selected below, you can also define extra fields
               that appear when creating a product with that exact combination.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               {renderHierarchyColumn({
-                fieldLabel: 'Category', field: 'P-Type', fieldKey: 'pType',
+                fieldLabel: 'Industry', field: 'P-Type', fieldKey: 'pType',
                 options: masterOptions.PType || [], disabled: false, parentValue: null
               })}
               {renderHierarchyColumn({
                 fieldLabel: 'Sub Category', field: 'Category', fieldKey: 'category',
                 options: categoryOptionsFor(templateForm.pType, masterOptions),
-                disabled: !templateForm.pType, disabledHint: 'Select a Category first', parentValue: templateForm.pType
+                disabled: !templateForm.pType, disabledHint: 'Select an Industry first', parentValue: templateForm.pType
               })}
               {renderHierarchyColumn({
                 fieldLabel: 'Product Name', field: 'ProductName', fieldKey: 'productName',

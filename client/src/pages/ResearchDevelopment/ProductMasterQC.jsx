@@ -123,7 +123,7 @@ export default function ProductMasterQC() {
               value={filterPType}
               onChange={e => { setFilterPType(e.target.value); setFilterCategory(''); setFilterPSourceType(''); setSelectedProductId(''); }}
             >
-              <option value="">All Categories</option>
+              <option value="">All Industries</option>
               {(masterOptions.PType || []).map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
             </select>
             <select
@@ -132,7 +132,7 @@ export default function ProductMasterQC() {
               disabled={!filterPType}
               onChange={e => { setFilterCategory(e.target.value); setFilterPSourceType(''); setSelectedProductId(''); }}
             >
-              <option value="">{filterPType ? 'All Sub Categories' : 'Select Category first'}</option>
+              <option value="">{filterPType ? 'All Sub Categories' : 'Select Industry first'}</option>
               {categoryOptionsFor(filterPType, masterOptions).map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
             </select>
             <select

@@ -123,7 +123,7 @@ export default function ProductMasterTab() {
               value={filterPType}
               onChange={e => { setFilterPType(e.target.value); setFilterCategory(''); setFilterPSourceType(''); }}
             >
-              <option value="">All Categories</option>
+              <option value="">All Industries</option>
               {(masterOptions.PType || []).map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
             </select>
             <select
@@ -132,7 +132,7 @@ export default function ProductMasterTab() {
               disabled={!filterPType}
               onChange={e => { setFilterCategory(e.target.value); setFilterPSourceType(''); }}
             >
-              <option value="">{filterPType ? 'All Sub Categories' : 'Select Category first'}</option>
+              <option value="">{filterPType ? 'All Sub Categories' : 'Select Industry first'}</option>
               {categoryOptionsFor(filterPType, masterOptions).map(o => <option key={o.value} value={o.value}>{o.value}</option>)}
             </select>
             <select
@@ -165,7 +165,7 @@ export default function ProductMasterTab() {
                 <tr className="border-b border-slate-100 bg-slate-50">
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Product Code</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Product Name</th>
-                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Category</th>
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Industry / Sub Category</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Design Status</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Release</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Stock</th>
@@ -267,7 +267,7 @@ export default function ProductMasterTab() {
                   <p className="text-sm font-medium text-slate-800">{selected.machineType || 'Standard'}</p>
                 </div>
                 <div className="bg-slate-50 rounded-lg p-3">
-                  <p className="text-xs text-slate-500 mb-1">Category</p>
+                  <p className="text-xs text-slate-500 mb-1">Industry</p>
                   <p className="text-sm font-medium text-slate-800">{selected.pType || 'N/A'}</p>
                 </div>
                 <div className="bg-slate-50 rounded-lg p-3">
