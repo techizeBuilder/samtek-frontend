@@ -13,6 +13,9 @@ export const leadApi = {
     });
   },
 
+  // 16 Dec 2026: every source written on the company's leads (the Source filter's choices).
+  getSourcesInUse: () => apiRequest('/leads/sources-in-use', { headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` } }),
+
   getAll: (params = {}) => {
     const queryParams = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {

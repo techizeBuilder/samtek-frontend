@@ -1077,6 +1077,17 @@ const Leads = () => {
   });
   const dynStages       = adminSettingsData?.settings?.leadStages?.map(s => s.name) || null;
   const dynSources      = adminSettingsData?.settings?.leadSources?.map(s => s.name) || null;
+  // 16 Dec 2026: the Source filter offers the list + every source written on the leads (IVR, Instagram …), merged with
+  // case and spaces ignored — the list's spelling wins. The server matches the same way (any case / spaces).
+  const { data: sourcesInUseData } = useQuery({ queryKey: ['lead-sources-in-use'], queryFn: () => leadApi.getSourcesInUse(), staleTime: 5 * 60 * 1000 });
+  const filterSources = (() => {
+    const seen = new Map();
+    for (const s of [...(dynSources || ['Direct Visit', 'IndiaMART', 'TradeIndia', 'Website']), ...(sourcesInUseData?.sources || [])]) {
+      const k = String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (k && !seen.has(k)) seen.set(k, String(s).trim());
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  })();
   const dynBizTypes     = adminSettingsData?.settings?.businessTypes?.map(b => b.name) || null;
   const dynDocTypes     = adminSettingsData?.settings?.documentTypes?.map(d => d.name) || null;
   const dynRejectReasons = adminSettingsData?.settings?.leadRejectReasons?.map(r => r.label) || null;
@@ -3540,7 +3551,7 @@ const assignableUsers = (usersData?.users || []).filter(
                   <SelectValue placeholder="Select Source" />
                 </SelectTrigger>
                 <SelectContent>
-                  {(dynSources || ['Direct Visit', 'IndiaMART', 'TradeIndia', 'Website']).map(s => (
+                  {filterSources.map(s => (
                     <SelectItem key={s} value={s}>{s}</SelectItem>
                   ))}
                 </SelectContent>
