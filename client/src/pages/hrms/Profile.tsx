@@ -750,7 +750,7 @@ export default function Profile() {
           <ModalActions
             onSave={() => {
               updateUser({
-                name: form.name,
+                fullName: form.name, // 16 Dec 2026: the server saves fullName; "name" was ignored, so a name change said "Saved" but never saved
                 gender: form.gender,
                 dob: form.dob,
               });
