@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useProduction } from '@/contexts/ProductionContext';
@@ -765,7 +767,7 @@ export default function ManpowerTracking() {
                       {selectedTeamAssignments.map((a, i) => (
                         <tr key={i} className="border-t border-slate-50 hover:bg-slate-50">
                           <td className="px-4 py-2.5 font-mono text-xs text-blue-700 font-bold">{a.orderId}</td>
-                          <td className="px-4 py-2.5 text-xs text-slate-700">{a.machineName}</td>
+                          <td className="px-4 py-2.5 text-xs text-slate-700"><ProductName name={a.machineName} variant={a.machineVariant} nameClassName="text-slate-700" subClassName="text-[11px] text-slate-500" /></td>
                           <td className="px-4 py-2.5 text-xs font-semibold text-slate-800">{a.step}{a.unit > 1 ? <span className="font-normal text-slate-400"> (unit {a.unit})</span> : null}</td>
                           <td className="px-4 py-2.5 text-xs text-slate-500">{a.startDate || '—'}</td>
                           <td className="px-4 py-2.5 text-xs text-slate-500">{a.endDate || '—'}</td>

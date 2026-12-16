@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiRequest, queryClient } from '@/lib/queryClient';
@@ -111,7 +113,7 @@ export default function ReturnedMaterialsTab() {
                                         </CardTitle>
                                         <div className="flex items-center gap-4 text-sm text-slate-500">
                                             <span className="font-medium text-slate-700 bg-slate-200/60 px-2 py-0.5 rounded-md">
-                                                {order.machineCode} - {order.machineName}
+                                                {order.machineCode} - {productLabel({ name: order.machineName, variant: order.machineVariant })}
                                             </span>
                                         </div>
                                     </div>

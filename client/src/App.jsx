@@ -201,6 +201,9 @@ import AdminDashboard from "@/pages/lms/AdminDashboard";
 import CompanyAdminDashboard from "@/pages/hrms/CompanyAdmin/CompanyAdminDashboard";
 import SalesFunnel from "@/pages/sales/SalesFunnel"; // feature 47 slice 2
 import Campaigns from "@/pages/marketing/Campaigns"; // feature 47 slice 3
+import Agencies from "@/pages/marketing/Agencies"; // feature 62
+import LoginLog from "@/pages/hrms/CompanyAdmin/LoginLog"; // feature 64
+import LeadImport from "@/pages/leads/LeadImport"; // feature 65
 import CompanyAdminLayout from "@/pages/hrms/CompanyAdmin/CompanyAdminLayout";
 import LeadSettingRequests from "@/pages/hrms/CompanyAdmin/LeadSettingRequests";
 import PurchaseVendorApprovals from "@/pages/hrms/CompanyAdmin/PurchaseVendorApprovals";
@@ -640,6 +643,9 @@ function Router() {
             <Route exact path="/hrms/CompanyAdmin/sales-funnel" component={SalesFunnel} />
             <Route exact path="/hrms/CompanyAdmin/campaigns" component={Campaigns} />
             <Route exact path="/hrms/CompanyAdmin/library" component={MarketingLibrary} />
+            <Route exact path="/hrms/CompanyAdmin/agencies" component={Agencies} />
+            <Route exact path="/hrms/CompanyAdmin/login-log" component={LoginLog} />
+            <Route exact path="/hrms/CompanyAdmin/lead-import" component={LeadImport} />
             {/* Feature 39 (1 Dec 2026): Employee Management is HR's work; the Company Admin's people page is
                 Roles & Permissions. The old address (bookmarks, older bells) opens it. */}
             <Route exact path="/hrms/CompanyAdmin/employees"><Redirect to="/hrms/CompanyAdmin/user-management" replace /></Route>
@@ -916,6 +922,22 @@ function Router() {
           <Campaigns />
         </ProtectedRoute>
       </Route>
+      <Route path="/marketing/agencies">
+        <ProtectedRoute>
+          <Agencies />
+        </ProtectedRoute>
+      </Route>
+      {/* Feature 65: lead import — the Sales Head (from the Leads page) and the Marketing Head (menu) */}
+      <Route path="/sales/lead-import">
+        <ProtectedRoute requiredRole="Sales Head">
+          <LeadImport />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/marketing/lead-import">
+        <ProtectedRoute requiredRole="Marketing Head">
+          <LeadImport />
+        </ProtectedRoute>
+      </Route>
       <Route path="/sales/order-tracking">
         <ProtectedRoute>
           <OrderTracking />
@@ -1018,6 +1040,11 @@ function Router() {
       <Route path="/super-admin/customers">
         <ProtectedRoute requiredRole="Super Admin">
           <SuperAdminCustomers />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/super-admin/login-log">
+        <ProtectedRoute requiredRole="Super Admin">
+          <LoginLog />
         </ProtectedRoute>
       </Route>
       <Route path="/super-admin/companies">

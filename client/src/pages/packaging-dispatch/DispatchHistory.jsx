@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState } from 'react';
 import { useDispatchOrdersList } from '@/contexts/PackagingDispatchContext';
 import { Card, CardContent } from '@/components/ui/card';
@@ -113,7 +115,7 @@ export default function DispatchHistoryPage() {
                         <div className="mt-1.5 space-y-1">
                           {group.jobs.map(d => (
                             <p key={d._id} className="text-sm text-slate-500">
-                              {d.machineName} ({d.machineCode}) · SN: {d.serialNumber}
+                              {productLabel({ name: d.machineName, variant: d.machineVariant })} ({d.machineCode}) · SN: {d.serialNumber}
                               {d.status !== groupStatus && (
                                 <span className={`ml-2 text-[10px] font-medium px-1.5 py-0.5 rounded-full ${statusColor[d.status] || 'bg-slate-100 text-slate-500'}`}>{d.status}</span>
                               )}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { isBuiltMachine } from '@/lib/machineSource'; // 16 Dec 2026
 import { apiRequest } from '@/lib/queryClient';
 import { childOptions } from '@/lib/classificationTree';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -29,7 +30,6 @@ const FEATURE = 'qcProductMaster';
 // Machine BOM; every other QC-flagged BOM step gets its own checklist from
 // the Process master (StepChecklistCards). The old legacy-RDBOM per-part
 // Initial/Process accordion is gone — per-step QC needs a Machine BOM.
-const MANUFACTURING_SOURCE_TYPES = ['In House Manufacturing', 'Out Source Manufactured'];
 
 // Same cascade Product Master's own list filter uses (categoryOptionsFor/
 // pSourceOptionsFor there) — mirrored here so this page's product picker can
@@ -84,7 +84,7 @@ export default function ProductMasterQC() {
     enabled: !!selectedProductId,
   });
   const partsData = partsResponse?.data;
-  const isManufactured = !!partsData && MANUFACTURING_SOURCE_TYPES.includes(partsData.productSourceType);
+  const isManufactured = !!partsData && (partsData.built ?? isBuiltMachine(partsData)); // the server decides (utils/machineSource.js)
 
   const finalTargetPath = selectedProductId ? `item/${selectedProductId}` : null;
   const { data: finalChecklistResponse, isLoading: finalLoading } = useQuery({

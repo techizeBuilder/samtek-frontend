@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePackagingDispatch, usePackagingJobsList } from '@/contexts/PackagingDispatchContext';
@@ -78,7 +80,7 @@ function JobCard({ job, checklistItems, canEdit }) {
                 {job.status}
               </span>
             </div>
-            <p className="text-sm text-slate-500 mt-0.5">{job.machineName} — {job.machineCode}</p>
+            <p className="text-sm text-slate-500 mt-0.5">{productLabel({ name: job.machineName, variant: job.machineVariant })} — {job.machineCode}</p>
           </div>
           <button onClick={() => setExpanded(e => !e)} className="text-slate-400 hover:text-slate-600">
             {expanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}

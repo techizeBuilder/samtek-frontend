@@ -67,7 +67,7 @@ function TodayPanel() {
   if (isLoading || !d) return <p className="text-sm text-slate-400 py-6 text-center">Loading…</p>;
   const row = (t) => (
     <button key={t._id} type="button" onClick={() => setOpenId(t._id)} className="w-full text-left flex flex-wrap items-center gap-2 rounded-md border border-slate-200 px-3 py-2 hover:bg-slate-50">
-      <span className="font-medium text-slate-800">{t.title}</span><Chips t={t} />
+      {t.number ? <span className="mr-1.5 font-mono text-xs text-slate-500">T-{String(t.number).padStart(4, '0')}</span> : null}<span className="font-medium text-slate-800">{t.title}</span><Chips t={t} />
       <span className="text-xs text-slate-500">{t.kra?.name}</span>
       <span className={`ml-auto text-xs ${t.overdue ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>{fmtDue(t.dueAt)}</span>
       <StatusChip status={t.status} overdue={t.overdue} t={t} />
@@ -81,7 +81,7 @@ function TodayPanel() {
       <Section title="Routine today" hint="from your KRA duties; done after the time shows as late" empty="No routine items today.">
         {d.routine.length > 0 && d.routine.map((t) => (
           <div key={t._id} className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 px-3 py-2">
-            <button type="button" onClick={() => setOpenId(t._id)} className="font-medium text-slate-800 hover:underline">{t.title}</button>
+            {t.number ? <span className="mr-1.5 font-mono text-xs text-slate-500">T-{String(t.number).padStart(4, '0')}</span> : null}<button type="button" onClick={() => setOpenId(t._id)} className="font-medium text-slate-800 hover:underline">{t.title}</button>
             <span className="text-xs text-slate-500">{t.kra?.name} · by {fmtTime(t.dueAt)}</span>
             <span className="ml-auto flex items-center gap-2">
               <StatusChip status={t.status} overdue={false} t={t} />
@@ -95,7 +95,7 @@ function TodayPanel() {
       <Section title="Updates to write" hint="medium and long work, once each working day" empty="Nothing to write today.">
         {d.updates.length > 0 && d.updates.map((t) => (
           <div key={t._id} className="rounded-md border border-amber-200 bg-amber-50/40 px-3 py-2 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setOpenId(t._id)} className="font-medium text-slate-800 hover:underline">{t.title}</button><Chips t={t} /><span className="text-xs text-slate-500">{t.kra?.name}</span></div>
+            <div className="flex flex-wrap items-center gap-2">{t.number ? <span className="mr-1.5 font-mono text-xs text-slate-500">T-{String(t.number).padStart(4, '0')}</span> : null}<button type="button" onClick={() => setOpenId(t._id)} className="font-medium text-slate-800 hover:underline">{t.title}</button><Chips t={t} /><span className="text-xs text-slate-500">{t.kra?.name}</span></div>
             <UpdateBox task={t} busy={busy === t._id} onSave={(body) => act(t._id, '/update', body)} />
           </div>
         ))}

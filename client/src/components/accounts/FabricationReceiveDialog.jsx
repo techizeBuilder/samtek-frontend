@@ -165,7 +165,7 @@ export default function FabricationReceiveDialog({ pr, onClose, onReceived }) {
                   row={{
                     fabricationCategory: itemCategory,
                     fabricationDensity: itemDensity,
-                    weightUnitPrice: item?.weightUnitPrice || 0,
+                    weightUnitPrice: 0, // feature 70: a new size has no price of its own yet (pending), never the item's one ₹/kg
                     bomDimensions: newDimDraft.bomDimensions,
                     unitPrice: 0,
                   }}

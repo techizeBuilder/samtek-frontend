@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'wouter';
 import { useProduction, useProductionOrdersList, computeOrderProgress } from '@/contexts/ProductionContext';
@@ -405,7 +407,7 @@ export default function OrderManagement() {
                           <HoverCardTrigger asChild>
                             <div className={isMulti ? 'cursor-help' : ''}>
                               <div className="font-medium text-slate-900 flex items-center gap-1.5">
-                                {primary.machineName}
+                                <ProductName name={primary.machineName} variant={primary.machineVariant} nameClassName="" subClassName="text-xs font-normal text-slate-500" />
                                 {(primary.orderQuantity || 1) > 1 && (
                                   <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700">×{primary.orderQuantity}</span>
                                 )}
@@ -429,7 +431,7 @@ export default function OrderManagement() {
                               <div className="space-y-1.5">
                                 {machines.map(m => (
                                   <div key={m._id} className="flex items-center justify-between gap-2 text-sm">
-                                    <span className="text-slate-800">{m.machineName}{(m.orderQuantity || 1) > 1 ? ` ×${m.orderQuantity}` : ''}</span>
+                                    <span className="text-slate-800">{productLabel({ name: m.machineName, variant: m.machineVariant })}{(m.orderQuantity || 1) > 1 ? ` ×${m.orderQuantity}` : ''}</span>
                                     <span className="text-slate-400 font-mono text-xs">{m.machineCode}</span>
                                   </div>
                                 ))}
@@ -571,7 +573,7 @@ export default function OrderManagement() {
                         {o.replacesLostOf?.orderCode && <span className="block text-[11px] text-slate-500 mt-1">replaces {o.replacesLostOf.why?.startsWith('Scrap') || o.replacesLostOf.why?.startsWith('Reject') ? 'scrap' : 'lost'} on {o.replacesLostOf.orderCode}</span>}
                       </td>
                       <td className={TD}>
-                        <div className="font-medium text-slate-800">{o.machineName}</div>
+                        <ProductName name={o.machineName} variant={o.machineVariant} nameClassName="font-medium text-slate-800" subClassName="text-xs font-normal text-slate-500" />
                         <div className="text-[11px] text-slate-400 font-mono">{o.machineCode}</div>
                         {(o.subChildPartJobWorkTypes || []).length > 0 && (
                           <div className="flex flex-wrap items-center gap-1 mt-1.5" title="Outsourced (job work) steps">
@@ -695,7 +697,7 @@ export default function OrderManagement() {
                           >
                             <div>
                               <p className="font-medium text-slate-900 flex items-center gap-1.5">
-                                {m.machineName}
+                                <ProductName name={m.machineName} variant={m.machineVariant} nameClassName="" subClassName="text-xs font-normal text-slate-500" />
                                 {(m.orderQuantity || 1) > 1 && (
                                   <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700">×{m.orderQuantity}</span>
                                 )}

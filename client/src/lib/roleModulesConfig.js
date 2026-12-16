@@ -247,6 +247,7 @@ export const MODULES = [
       { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' }, // feature 46
       { key: 'salesFunnel', label: 'Sales Funnel (report + dashboard)' }, // feature 47 slice 2
       { key: 'campaigns', label: 'Campaigns (register, spend, results)' }, // feature 47 slice 3
+      { key: 'agencies', label: 'Agencies (scope, delivery, exit)' }, // feature 62
     ]
   },
   {
@@ -597,6 +598,7 @@ const roleDefaultModules = (role) => {
             { key: 'salesRequests', view: true, add: false, edit: true, delete: false, alter: false },
             { key: 'salesFunnel', view: true, add: false, edit: false, delete: false, alter: false }, // feature 47 slice 2
             { key: 'campaigns', view: true, add: true, edit: true, delete: true, alter: true }, // feature 47 slice 3
+            { key: 'agencies', view: true, add: true, edit: true, delete: true, alter: true }, // feature 62
             { key: 'lms', label: 'LMS', view: true, add: false, edit: false, delete: false, alter: false }
           ]
         },
@@ -800,7 +802,7 @@ const roleDefaultModules = (role) => {
         features: employeeDefaultFeatures('marketing').map(f =>
           (f.key === 'expenses' || f.key === 'eventFlyer')
             ? { ...f, edit: true, delete: true }
-            : f
+            : f.key === 'agencies' ? { ...f, add: false } : f // feature 62: an employee sees agencies
         )
       }];
 

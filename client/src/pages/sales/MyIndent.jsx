@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -325,6 +327,7 @@ const MyOrders = () => {
           return {
             _id: orderProduct.product._id,
             name: orderProduct.product.name || 'Unknown Product',
+            variant: variantOf(orderProduct.product), // feature 68
             price: orderProduct.product.salePrice || orderProduct.product.price || orderProduct.price || 0,
             quantity: orderProduct.quantity || 1,
             totalPrice: (orderProduct.product.salePrice || orderProduct.product.price || orderProduct.price || 0) * (orderProduct.quantity || 1),
@@ -950,7 +953,7 @@ const MyOrders = () => {
                                       <h4 className={`text-sm font-medium mb-1 ${category === 'Unavailable Products'
                                           ? 'text-red-900'
                                           : 'text-gray-900'
-                                        }`}>{product.name}</h4>
+                                        }`}>{product.name}</h4>{product.variant && <p className="text-xs text-gray-500 truncate" title={product.variant}>{product.variant}</p>}
                                       <div className="flex flex-wrap items-center gap-2">
                                         <span className="text-xs text-gray-500">₹{product.salePrice || product.price || 0} each</span>
                                       </div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { provisionalNote } from '@/utils/priceProvisional';
+import { variantOf, productLabel } from '@/lib/productLabel'; // feature 68 slice 2
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { useAuth } from '@/hooks/useAuth';
@@ -80,6 +81,7 @@ function itemsFromQuotation(lead) {
   const productRows = products.map(it => ({
     mcCode: orDash(it.code),
     itemName: orDash(it.name),
+    variant: variantOf(it), // feature 68 slice 2: shown under the name, saved with the line
     specification: orDash(buildSpecText(it)),
     hsnCode: orDash(it.hsn),
     // Per-product quantity from the quotation — legacy snapshots may hold
@@ -470,7 +472,7 @@ export default function OrderFormModal({ open, onOpenChange, orderId, order, lea
       const minRequired = bomInfo.totalCost * qty * (1 + pct / 100);
       toast({
         title: 'Billing Amount too low',
-        description: `${bomViolation.it.itemName || bomViolation.it.mcCode}: Bill Amt must be above ₹${minRequired.toLocaleString('en-IN')} (BOM cost ₹${bomInfo.totalCost.toLocaleString('en-IN')}/unit × ${qty} unit${qty > 1 ? 's' : ''} + ${pct}%).`,
+        description: `${bomViolation.it.itemName ? productLabel({ name: bomViolation.it.itemName, variant: bomViolation.it.variant }) : bomViolation.it.mcCode}: Bill Amt must be above ₹${minRequired.toLocaleString('en-IN')} (BOM cost ₹${bomInfo.totalCost.toLocaleString('en-IN')}/unit × ${qty} unit${qty > 1 ? 's' : ''} + ${pct}%).`,
         variant: 'destructive'
       });
       return;
@@ -647,7 +649,7 @@ export default function OrderFormModal({ open, onOpenChange, orderId, order, lea
                         <TableRow key={originalIdx} className={it.locked ? 'bg-blue-50/40' : undefined}>
                           <TableCell className="align-top pt-2.5">{visibleIdx + 1}</TableCell>
                           <TableCell className="align-top"><CellInput value={it.mcCode} onChange={v => setItemField(originalIdx, 'mcCode', v)} disabled={lockedDisabled} /></TableCell>
-                          <TableCell className="align-top"><CellInput value={it.itemName} onChange={v => setItemField(originalIdx, 'itemName', v)} disabled={lockedDisabled} /></TableCell>
+                          <TableCell className="align-top"><CellInput value={it.itemName} onChange={v => setItemField(originalIdx, 'itemName', v)} disabled={lockedDisabled} />{it.variant && <div className="mt-0.5 truncate text-[11px] text-gray-500" title={it.variant}>{it.variant}</div>}</TableCell>
                           <TableCell className="align-top"><SpecCell value={it.specification} onChange={v => setItemField(originalIdx, 'specification', v)} disabled={lockedDisabled} /></TableCell>
                           <TableCell className="align-top"><CellInput value={it.hsnCode} onChange={v => setItemField(originalIdx, 'hsnCode', v)} disabled={lockedDisabled} size="lg" /></TableCell>
                           <TableCell className="align-top"><QtyCell value={it.qty} onChange={v => setItemField(originalIdx, 'qty', v)} disabled={lockedDisabled} /></TableCell>

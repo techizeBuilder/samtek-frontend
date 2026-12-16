@@ -79,15 +79,7 @@ export const leadApi = {
     });
   },
 
-  delete: (id) => {
-    const token = localStorage.getItem('token');
-    return apiRequest(`/leads/${id}`, {
-      method: 'DELETE',
-      headers: {
-        'Authorization': `Bearer ${token}`
-      }
-    });
-  },
+  // Feature 64: delete removed (no screen used it; the server no longer has the route — a lead is marked Lost).
 
   checkExisting: (params) => {
     const queryParams = new URLSearchParams(params);

@@ -27,6 +27,20 @@ export default function FabricationVariantAmountFields({ row, categories, onUpda
   const category = categories.find(c => c.key === row.fabricationCategory) || null;
   const isSheet = category?.calcType === 'sheet';
   const chosenVariant = variants.find(v => v._id === row.dimensionVariantId) || null;
+  // Feature 70 (16 Dec 2026): the price is per SIZE — the chosen size's own ₹/kg (0 = price pending), never the item's one
+  // weightUnitPrice (the server saves the line the same way: services/fabricationPrice.js).
+  const sizePerKg = (v) => (Number(v?.weightUnitPrice) > 0 ? Number(v.weightUnitPrice) : 0);
+  const perKg = sizePerKg(chosenVariant);
+  const weightOf = (v) => {
+    if (!v || !row.amountValue || !row.amountUnit) return null;
+    if (isSheet) {
+      const areaMm2 = Number(row.amountValue) * (AREA_UNIT_TO_MM2[row.amountUnit] || 0);
+      return (Number(v.values?.thickness) || 0) * areaMm2 / 1e9 * densityToKgM3(v.densityValue, v.densityUnit);
+    }
+    if (v.weightPerMeterKg != null) return v.weightPerMeterKg * ((Number(row.amountValue) * (LENGTH_UNIT_TO_MM[row.amountUnit] || 0)) / 1000);
+    return null;
+  };
+  const weightPerPieceKg = weightOf(chosenVariant);
 
   // Auto-select the only variant so a single-size item never shows a picker.
   useEffect(() => {
@@ -49,22 +63,9 @@ export default function FabricationVariantAmountFields({ row, categories, onUpda
   }, [row.unit]);
 
   useEffect(() => {
-    if (!chosenVariant || !row.amountValue || !row.amountUnit) {
-      onUpdate({ unitPrice: 0 });
-      return;
-    }
-    let weightPerPieceKg = null;
-    if (isSheet) {
-      const areaMm2 = Number(row.amountValue) * (AREA_UNIT_TO_MM2[row.amountUnit] || 0);
-      const densityKgM3 = densityToKgM3(chosenVariant.densityValue, chosenVariant.densityUnit);
-      weightPerPieceKg = (Number(chosenVariant.values?.thickness) || 0) * areaMm2 / 1e9 * densityKgM3;
-    } else if (chosenVariant.weightPerMeterKg != null) {
-      const lengthMm = Number(row.amountValue) * (LENGTH_UNIT_TO_MM[row.amountUnit] || 0);
-      weightPerPieceKg = chosenVariant.weightPerMeterKg * (lengthMm / 1000);
-    }
-    onUpdate({ unitPrice: weightPerPieceKg != null ? Math.round(weightPerPieceKg * (row.weightUnitPrice || 0) * 100) / 100 : 0 });
+    onUpdate({ unitPrice: weightPerPieceKg != null ? Math.round(weightPerPieceKg * perKg * 100) / 100 : 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row.dimensionVariantId, row.amountValue, row.amountUnit, row.weightUnitPrice]);
+  }, [row.dimensionVariantId, row.amountValue, row.amountUnit, perKg]);
 
   if (variants.length === 0) {
     return <p className="text-xs text-amber-600 italic">This item has no catalog dimension sizes set up yet — add one in Fabrication Master first.</p>;
@@ -80,6 +81,7 @@ export default function FabricationVariantAmountFields({ row, categories, onUpda
               <label key={v._id} className={`flex items-center gap-2 p-1.5 rounded-md border text-xs cursor-pointer bg-white ${row.dimensionVariantId === v._id ? 'border-blue-400' : 'border-slate-200'}`}>
                 <input type="radio" checked={row.dimensionVariantId === v._id} onChange={() => onUpdate({ dimensionVariantId: v._id })} />
                 <span className="font-mono">{Object.entries(v.values || {}).map(([k, val]) => `${k}: ${val}mm`).join(', ')}{v.designation ? ` (${v.designation})` : ''}</span>
+                <span className={`ml-auto whitespace-nowrap ${sizePerKg(v) ? 'text-slate-500' : 'text-amber-600'}`}>{sizePerKg(v) ? `₹${sizePerKg(v)}/kg` : 'Price pending'}</span>
               </label>
             ))}
           </div>
@@ -97,9 +99,10 @@ export default function FabricationVariantAmountFields({ row, categories, onUpda
       </div>
       {chosenVariant && row.amountValue && row.amountUnit && (
         <p className="text-xs font-semibold text-slate-700">
-          {row.unitPrice > 0
-            ? <>Weight: {(row.weightUnitPrice > 0 ? (row.unitPrice / row.weightUnitPrice) : 0).toFixed(3)} kg/piece · ₹{row.weightUnitPrice}/kg → ₹{row.unitPrice}/piece</>
-            : <span className="text-amber-600">no price per kg set for this item yet (Accounts &gt; Purchase Inventory)</span>}
+          {weightPerPieceKg != null && <>Weight: {weightPerPieceKg.toFixed(3)} kg/piece · </>}
+          {perKg > 0
+            ? <>₹{perKg}/kg → ₹{row.unitPrice}/piece</>
+            : <span className="text-amber-600">Price pending for this size (set it on Purchase → Inventory, or its first purchase)</span>}
         </p>
       )}
     </div>

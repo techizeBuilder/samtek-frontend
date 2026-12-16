@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -336,7 +338,7 @@ function FeedbackList({ list, handleSelectGroup, handleWhatsApp, handleCall, han
                 {group.jobs.map(j => (
                   <div key={j._id} className="flex items-center text-slate-600">
                     <Package className="w-4 h-4 mr-2 text-slate-400 flex-shrink-0" />
-                    <span className="truncate">{j.machineName}</span>
+                    <ProductName name={j.machineName} variant={j.machineVariant} nameClassName="" subClassName="text-xs text-slate-500" />
                   </div>
                 ))}
               </div>

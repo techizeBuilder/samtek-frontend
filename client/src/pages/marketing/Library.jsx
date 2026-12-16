@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { InfoTip } from '@/components/dashboard/DashboardKit';
+import HappyCustomers from '@/components/marketing/HappyCustomers'; // feature 60 slice 4
 import { useAuth } from '@/hooks/useAuth';
 import { Plus, Search, FileText, Film, Link2, Pencil, Trash2, Star, ArrowLeft, X, ExternalLink, Check, Undo2, Send, Megaphone } from 'lucide-react';
 
@@ -64,7 +65,10 @@ function FileCard({ f, product, can, onMark, onEdit, onDelete, flow }) {
       <div className="flex flex-1 flex-col gap-1 p-3 text-sm">
         <p className="line-clamp-2 font-medium text-gray-900" title={f.title}>{f.title}</p>
         <p className="text-xs text-gray-500">{f.kind || f.fileType} · {day(f.createdAt)}{f.uploadedBy ? ` · ${f.uploadedBy}` : ''}</p>
+        {f.kind === 'Testimonial' && <p className={`text-xs ${f.consent ? 'text-emerald-700' : 'text-amber-700'}`}>{f.consent ? `Customer agreed${f.customerName ? ` · ${f.customerName}` : ''}` : 'Customer agreement not recorded: link it in Happy customers'}</p>}
+        {f.sentCount > 0 && <p className="text-xs text-emerald-700">Sent to buyers {f.sentCount} {f.sentCount === 1 ? 'time' : 'times'}{f.lastSentAt ? ` · last ${day(f.lastSentAt)}` : ''}</p>}
         {!product && <p className="line-clamp-2 text-xs text-gray-600">{[f.general && 'General', ...f.products.map((p) => p.name)].filter(Boolean).join(', ')}</p>}
+        {f.agency && <p className="text-xs text-gray-500">By {f.agency.name}</p>}
         {f.status !== 'Approved' && <p className={`self-start rounded px-1.5 py-0.5 text-xs font-medium ${STATUS[f.status]}`}>{statusText(f)}</p>}
         {f.sentBack && <p className="text-xs text-red-700">"{f.sentBack.comment}" <span className="text-gray-400">{f.sentBack.name}, {day(f.sentBack.at)}</span></p>}
         {f.status === 'Approved' && f.approvals.length > 0 && <p className="text-xs text-gray-400">Approved by {f.approvals.map((x) => x.name).join(', then ')}, {day(f.approvals.at(-1).at)}</p>}
@@ -104,14 +108,17 @@ function ProductPicker({ value, onChange }) {
 function FileForm({ open, file, product, kinds, onClose, onSaved }) {
   const { toast } = useToast();
   const [f, setF] = useState({}); const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) setF(file ? { kind: file.kind || '', title: file.title, products: file.products.map(({ id, name }) => ({ id, name })), general: file.general, tags: file.tags.join(', '), note: file.note, files: [], link: '' } : { send: true, kind: 'Photo', title: '', products: product ? [{ id: product.id, name: product.name }] : [], general: false, tags: '', note: '', files: [], link: '', useLink: false }); }, [open, file, product]);
+  useEffect(() => { if (open) setF(file ? { kind: file.kind || '', title: file.title, products: file.products.map(({ id, name }) => ({ id, name })), general: file.general, agency: file.agency?.id || '', agencyLine: file.agencyLine || '', tags: file.tags.join(', '), note: file.note, files: [], link: '' } : { send: true, agency: '', agencyLine: '', kind: 'Photo', title: '', products: product ? [{ id: product.id, name: product.name }] : [], general: false, tags: '', note: '', files: [], link: '', useLink: false }); }, [open, file, product]);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const accepts = kinds.find((k) => k.name === f.kind)?.accepts || [], linkOk = accepts.includes('LINK');
+  // Feature 62: made by an agency, and the scope line it delivers (this or last month's library lines).
+  const agencies = useQuery({ queryKey: ['agency-options'], queryFn: () => apiRequest('GET', '/api/marketing/agencies/options'), enabled: !!open, staleTime: 60 * 1000, retry: false }).data?.agencies || [];
+  const agLines = agencies.find((a) => a.id === f.agency)?.lines || [];
   const ready = f.kind && (f.products?.length || f.general) && (file ? f.title?.trim() : f.useLink && linkOk ? f.link?.trim() && f.title?.trim() : f.files?.length);
   const save = async () => {
     setBusy(true);
     try {
-      const common = { kind: f.kind, title: f.title || '', general: !!f.general, note: f.note || '' }, products = f.products.map((p) => p.id), tags = f.tags.split(',').map((t) => t.trim()).filter(Boolean);
+      const common = { kind: f.kind, title: f.title || '', general: !!f.general, note: f.note || '', agency: f.agency || '', agencyLine: f.agency ? f.agencyLine || '' : '' }, products = f.products.map((p) => p.id), tags = f.tags.split(',').map((t) => t.trim()).filter(Boolean);
       if (file) await apiRequest('PUT', `${BASE}/${file.id}`, { ...common, products, tags });
       else { const fd = new FormData(); for (const [k, v] of Object.entries(common)) fd.append(k, String(v)); fd.append('products', JSON.stringify(products)); fd.append('tags', JSON.stringify(tags)); fd.append('send', String(!!f.send)); if (f.useLink && linkOk) fd.append('link', f.link.trim()); else for (const x of f.files) fd.append('files', x); await apiRequest('POST', BASE, fd); }
       toast({ title: file ? 'Saved' : 'Added to the library', description: file ? undefined : f.send ? 'If it needs approval, it is under "Waiting for approval".' : 'Saved as a draft, under "Waiting for approval".' }); onSaved(); onClose();
@@ -133,6 +140,14 @@ function FileForm({ open, file, product, kinds, onClose, onSaved }) {
           <div className="space-y-1"><span className="text-gray-600">Product(s)</span><ProductPicker value={f.products || []} onChange={(v) => set('products', v)} /></div>
           <label className="flex items-center gap-2 text-gray-600"><input type="checkbox" checked={!!f.general} onChange={(e) => set('general', e.target.checked)} />General (the company's own, not one product's)</label>
           <label className="block space-y-1"><span className="text-gray-600">Tags (comma separated)</span><Input className="h-9" value={f.tags || ''} onChange={(e) => set('tags', e.target.value)} /></label>
+          {(agencies.length > 0 || f.agency) && (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block space-y-1"><span className="text-gray-600">Made by agency</span>
+                <select className={sel} value={f.agency || ''} onChange={(e) => setF((p) => ({ ...p, agency: e.target.value, agencyLine: '' }))}><option value="">– (our own)</option>{[...agencies, ...(f.agency && !agencies.some((a) => a.id === f.agency) ? [{ id: f.agency, name: file?.agency?.name || '–' }] : [])].map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+              <label className="block space-y-1"><span className="text-gray-600">Delivers (scope line)</span>
+                <select className={sel} value={f.agencyLine || ''} disabled={!f.agency} onChange={(e) => set('agencyLine', e.target.value)}><option value="">–</option>{[...agLines, ...(f.agencyLine && !agLines.some((l) => l.id === f.agencyLine) ? [{ id: f.agencyLine, what: 'Its line', monthName: '' }] : [])].map((l) => <option key={l.id} value={l.id}>{l.what}{l.qty ? ` × ${l.qty}` : ''}{l.monthName ? ` (${l.monthName})` : ''}</option>)}</select></label>
+            </div>
+          )}
           <label className="block space-y-1"><span className="text-gray-600">Note</span><Input className="h-9" value={f.note || ''} maxLength={500} onChange={(e) => set('note', e.target.value)} /></label>
           {!file && <label className="flex items-center gap-2 text-gray-600"><input type="checkbox" checked={!!f.send} onChange={(e) => set('send', e.target.checked)} />Send for approval now (unticked: keep it as a draft)</label>}
           <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={save} disabled={busy || !ready}>{busy ? (file ? 'Saving…' : 'Uploading…') : 'Save'}</Button></div>
@@ -156,7 +171,7 @@ function DeleteDialog({ file, onClose, onDone }) {
     <Dialog open={!!file} onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="max-w-md">
         <DialogTitle>Delete "{file?.title}"?</DialogTitle>
-        <p className="text-sm text-gray-600">{ask ? ask.message : "It can't be brought back. Links to it already sent to customers stop working."}</p>
+        <p className="text-sm text-gray-600">{ask ? ask.message : file?.sentCount ? `Sent to buyers ${file.sentCount} ${file.sentCount === 1 ? 'time' : 'times'}: links already sent stop working. It can't be brought back.` : "It can't be brought back. Links to it already sent to customers stop working."}</p>
         {ask && <div className="max-h-48 space-y-1 overflow-y-auto text-sm">{[...ask.choices, { id: 'none', title: 'None: leave it empty' }].map((c) => <label key={c.id} className="flex items-center gap-2"><input type="radio" name="next" checked={next === c.id} onChange={() => setNext(c.id)} />{c.title}</label>)}</div>}
         <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button variant="destructive" onClick={go} disabled={busy}>{busy ? 'Deleting…' : 'Delete'}</Button></div>
       </DialogContent>
@@ -236,7 +251,7 @@ export default function MarketingLibrary() {
   const { hasFeatureAccess } = usePermissions(); const qc = useQueryClient();
   const can = { add: hasFeatureAccess('marketing', 'upload', 'add'), edit: hasFeatureAccess('marketing', 'library', 'edit'), remove: hasFeatureAccess('marketing', 'library', 'delete') };
   const { user } = useAuth(); const { toast } = useToast(); const isCA = user?.role === 'Company Admin';
-  const [tab, setTab] = useState(() => { try { return new URLSearchParams(window.location.search).get('tab') === 'approval' ? 'approval' : 'files'; } catch { return 'files'; } }); const [kind, setKind] = useState(''); const [q, setQ] = useState(''); const dq = useDebounced(q); const [page, setPage] = useState(1);
+  const [tab, setTab] = useState(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); return ['approval', 'happy'].includes(t) ? t : 'files'; } catch { return 'files'; } }); const [kind, setKind] = useState(''); const [q, setQ] = useState(''); const dq = useDebounced(q); const [page, setPage] = useState(1);
   const [productId, setProductId] = useState(null); const [form, setForm] = useState(null); const [del, setDel] = useState(null);
   useEffect(() => { setPage(1); }, [tab, kind, dq]);
   const setup = useQuery({ queryKey: ['mkt-library-kinds'], queryFn: () => apiRequest('GET', `${BASE}/kinds`), staleTime: 5 * 60 * 1000 }).data || {}; const kinds = setup.kinds || [];
@@ -255,8 +270,8 @@ export default function MarketingLibrary() {
         <div><h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">Library <InfoTip text={TIP} /></h1><p className="text-sm text-gray-500">Photos, videos, brochures and every other marketing file.</p></div>
         {can.add && !productId && <Button className="ml-auto gap-1.5" onClick={() => setForm({})}><Plus className="h-4 w-4" />Add files</Button>}
       </div>
-      <div className="flex gap-1 border-b border-gray-200">{[['files', 'All files'], ['products', 'By product'], ['approval', `Waiting for approval${approval.data?.notApproved ? ` (${approval.data.notApproved})` : ''}`]].map(([k, l]) => <button key={k} type="button" onClick={() => pick(k)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>{l}</button>)}</div>
-      {productId ? <ProductView id={productId} can={can} onBack={() => setProductId(null)} onEdit={(f) => setForm({ file: f })} onDelete={setDel} onAdd={(p) => setForm({ product: p })} flow={flow} /> : (
+      <div className="flex gap-1 border-b border-gray-200">{[['files', 'All files'], ['products', 'By product'], ['approval', `Waiting for approval${approval.data?.notApproved ? ` (${approval.data.notApproved})` : ''}`], ['happy', 'Happy customers']].map(([k, l]) => <button key={k} type="button" onClick={() => pick(k)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>{l}</button>)}</div>
+      {tab === 'happy' ? <HappyCustomers can={can} /> : productId ? <ProductView id={productId} can={can} onBack={() => setProductId(null)} onEdit={(f) => setForm({ file: f })} onDelete={setDel} onAdd={(p) => setForm({ product: p })} flow={flow} /> : (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative"><Search className="absolute left-2 top-2.5 h-4 w-4 text-gray-400" /><Input className="h-9 w-64 pl-8" placeholder={tab === 'products' ? 'Product name or code' : 'Title, tag or product'} value={q} onChange={(e) => setQ(e.target.value)} /></div>

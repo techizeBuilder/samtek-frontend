@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiRequest, queryClient } from '@/lib/queryClient';
@@ -681,7 +683,7 @@ const SalesInvoices = () => {
                                 <TableBody>
                                     {viewOrder?.products?.map((item, idx) => (
                                         <TableRow key={idx}>
-                                            <TableCell className="font-medium">{item.product?.name}</TableCell>
+                                            <TableCell><ProductName item={item.product} nameClassName="font-medium" /></TableCell>
                                             <TableCell className="text-center">{item.quantity}</TableCell>
                                             <TableCell className="text-right font-bold">₹{item.total?.toLocaleString()}</TableCell>
                                         </TableRow>

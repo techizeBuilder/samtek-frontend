@@ -931,7 +931,7 @@ export default function ChildPartMasterTab() {
                     <td className="px-4 py-3 text-slate-800">{mat.item}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{mat.quantity}</td>
                     <td className="px-4 py-3 text-slate-600">{mat.unit}</td>
-                    <td className="px-4 py-3 text-slate-700">{fmtMoney(mat.totalPrice)} <span className="text-[10px] text-slate-400">({fmtMoney(mat.unitPrice)}/unit)</span></td>
+                    <td className="px-4 py-3 text-slate-700">{fmtMoney(mat.totalPrice)} <span className="text-[10px] text-slate-400">({fmtMoney(mat.unitPrice)}/unit)</span>{mat.pricePending && <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700" title="This size has no price per kg yet (Purchase → Inventory, or its first purchase). The price shown is the last one worked out.">Price pending</span>}</td>
                     <td className="px-4 py-3 text-teal-700 font-semibold">{fmtWeightOrDash(mat.weightKg)}</td>
                     <td className="px-4 py-3">
                       {mat.isDiscontinued
@@ -977,7 +977,7 @@ export default function ChildPartMasterTab() {
                     <td className="px-4 py-3 text-slate-800">{mat.item}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{mat.quantity}</td>
                     <td className="px-4 py-3 text-slate-600">{mat.unit}</td>
-                    <td className="px-4 py-3 text-slate-700">{fmtMoney(mat.totalPrice)} <span className="text-[10px] text-slate-400">({fmtMoney(mat.unitPrice)}/unit)</span></td>
+                    <td className="px-4 py-3 text-slate-700">{fmtMoney(mat.totalPrice)} <span className="text-[10px] text-slate-400">({fmtMoney(mat.unitPrice)}/unit)</span>{mat.pricePending && <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700" title="This size has no price per kg yet (Purchase → Inventory, or its first purchase). The price shown is the last one worked out.">Price pending</span>}</td>
                     <td className="px-4 py-3 text-teal-700 font-semibold">{fmtWeightOrDash(mat.weightKg)}</td>
                     <td className="px-4 py-3">
                       {mat.isDiscontinued

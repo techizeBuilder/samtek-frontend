@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useSearch } from 'wouter';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, plantLabel, variantOf, picksFromLead, picksText, picksPayload } from '@/lib/productLabel'; // feature 68
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
@@ -101,6 +103,7 @@ import { AutoAssignButton } from '@/components/leads/AutoAssignSettings'; // fea
 import LeadMoney from '@/components/leads/LeadMoney'; // feature 57
 import { FailedLeadsButton } from '@/components/leads/FailedLeads'; // feature 50 (b)
 import { RepeatBadge, BuyerMatchList } from '@/components/leads/RepeatBuyer'; // feature 51
+import MaterialWindow from '@/components/marketing/MaterialWindow'; // feature 60 slice 3
 // Feature 52: who may correct a lead's source / lead date (the server's services/leads/sourceLock.js SOURCE_HEADS).
 const SOURCE_HEADS = ['Company Admin', 'Sales Head', 'Super Admin', 'Superadmin'];
 import SendEmailModal from '@/components/email/SendEmailModal';
@@ -215,20 +218,21 @@ function ProductPlantPicker({ selected, onChange }) {
   const results = pickerType === 'Machine'
     ? allItems.filter(it =>
         it.productKind !== 'Motor' &&
-        !selected.includes(it.name) &&
+        !selected.some((s) => s.kind === 'Product' && s.id === String(it._id)) && // feature 68: by id, so every variant can be picked
         (!filterCategory || it.category === filterCategory) &&
         (!filterSubCategory || it.subCategory === filterSubCategory) &&
-        (!q || it.name.toLowerCase().includes(q) || (it.code || '').toLowerCase().includes(q))
+        (!q || it.name.toLowerCase().includes(q) || (it.code || '').toLowerCase().includes(q) || variantOf(it).toLowerCase().includes(q))
       )
     : allPlants.filter(p =>
-        !selected.includes(p.name) &&
+        !selected.some((s) => s.kind === 'Plant' && s.id === String(p._id)) &&
         (!filterCategory || p.category === filterCategory) &&
         (!filterSubCategory || p.subCategory === filterSubCategory) &&
-        (!q || p.name.toLowerCase().includes(q))
+        (!q || p.name.toLowerCase().includes(q) || String(p.productionRate || '').toLowerCase().includes(q))
       );
 
-  const addPick = (name) => {
-    onChange([...selected, name]);
+  // Feature 68: a pick is { kind, id, label }; the label is the one-line text (lib/productLabel.js).
+  const addPick = (kind, doc) => {
+    onChange([...selected, { kind, id: String(doc._id), label: kind === 'Plant' ? plantLabel(doc) : productLabel(doc) }]);
     setSearch('');
   };
   const removePick = (idx) => onChange(selected.filter((_, i) => i !== idx));
@@ -237,15 +241,19 @@ function ProductPlantPicker({ selected, onChange }) {
     <div>
       {selected.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2">
-          {selected.map((p, i) => (
-            <span key={`${p}-${i}`} className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-full pl-2.5 pr-1 py-0.5 text-xs font-medium">
-              {p}
-              <PriceProvisionalTag item={allItems.find(it => it.name === p)} />
+          {selected.map((p, i) => {
+            // Feature 68: name with the variant (a plant: its Production) under it; an old lead's text stays text.
+            const doc = p.kind === 'Product' ? allItems.find(it => String(it._id) === p.id) : p.kind === 'Plant' ? allPlants.find(pl => String(pl._id) === p.id) : null;
+            return (
+            <span key={`${p.kind}-${p.id || p.label}-${i}`} className="inline-flex max-w-full items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg pl-2.5 pr-1 py-0.5 text-xs font-medium">
+              {doc ? <ProductName item={p.kind === 'Product' ? doc : undefined} plant={p.kind === 'Plant' ? doc : undefined} nameClassName="font-medium text-blue-800" subClassName="text-[11px] text-blue-600" /> : <span className="truncate" title={p.label}>{p.label}</span>}
+              {p.kind === 'Product' && <PriceProvisionalTag item={doc} />}
               <button type="button" onClick={() => removePick(i)} className="rounded-full hover:bg-blue-200 p-0.5">
                 <X className="h-3 w-3" />
               </button>
             </span>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -311,9 +319,9 @@ function ProductPlantPicker({ selected, onChange }) {
                   <div
                     key={plant._id}
                     className={`px-4 py-2 flex flex-col border-b border-gray-50 last:border-0 ${blocked ? 'opacity-60 cursor-not-allowed bg-gray-50' : 'hover:bg-blue-50 cursor-pointer'}`}
-                    onMouseDown={(e) => { e.preventDefault(); if (!blocked) addPick(plant.name); }}
+                    onMouseDown={(e) => { e.preventDefault(); if (!blocked) addPick('Plant', plant); }}
                   >
-                    <span className="text-sm font-medium text-gray-800">{plant.name}</span>
+                    <ProductName plant={plant} nameClassName="text-sm font-medium text-gray-800" />
                     <div className="flex items-center gap-2 mt-1">
                       <Badge variant="outline" className="text-[10px] h-4 bg-purple-50 text-purple-700 border-purple-200">Plant</Badge>
                       <span className="text-[10px] text-gray-500">{[plant.category, plant.subCategory].filter(Boolean).join(' / ')}</span>
@@ -330,9 +338,9 @@ function ProductPlantPicker({ selected, onChange }) {
                 <div
                   key={item._id}
                   className="px-4 py-2 hover:bg-blue-50 cursor-pointer flex flex-col border-b border-gray-50 last:border-0"
-                  onMouseDown={(e) => { e.preventDefault(); addPick(item.name); }}
+                  onMouseDown={(e) => { e.preventDefault(); addPick('Product', item); }}
                 >
-                  <span className="text-sm font-medium text-gray-800">{item.name}</span>
+                  <ProductName item={item} nameClassName="text-sm font-medium text-gray-800" />
                   <div className="flex items-center gap-2 mt-1">
                     <Badge variant="outline" className="text-[10px] h-4 bg-gray-50">{item.code}</Badge>
                     <PriceProvisionalTag item={item} />
@@ -365,6 +373,8 @@ const Leads = () => {
   const searchString = useSearch(); // e.g. "tab=Won" — set when navigating in from the Sales Dashboard's lead cards
   const rawTab = new URLSearchParams(searchString).get('tab');
   const tabFromUrl = rawTab === 'Disqualified' ? 'Lost' : rawTab; // feature 47: old links to the renamed tab
+  // Feature 65: ?import=<id> — one import's leads (the import page's "See in Leads", the import bells).
+  const importFromUrl = (/^[0-9a-f]{24}$/i.test(new URLSearchParams(searchString).get('import') || '') && new URLSearchParams(searchString).get('import')) || '';
 
   // States
   const [activeTab, setActiveTab] = useState(tabFromUrl || 'All Active Leads');
@@ -638,6 +648,7 @@ const Leads = () => {
 
   const [isDisqualifyModalOpen, setIsDisqualifyModalOpen] = useState(false);
   const [qualLead, setQualLead] = useState(null); // feature 47
+  const [materialLead, setMaterialLead] = useState(null); // feature 60 slice 3: the Material window
   const [reassign, setReassign] = useState(null); // feature 47: { lead, to, toName }
   const [disqualifyLead, setDisqualifyLead] = useState(null);
   const [selectedDisqualify, setSelectedDisqualify] = useState('');
@@ -1095,10 +1106,12 @@ const assignableUsers = (usersData?.users || []).filter(
 
   // Fetch leads
   const { data: leadsData, isLoading, refetch } = useQuery({
-    queryKey: ['leads', activeTab, debouncedSearch, limit, sortBy, appliedFilters, page],
+    queryKey: ['leads', activeTab, debouncedSearch, limit, sortBy, appliedFilters, page, importFromUrl],
     queryFn: () => leadApi.getAll({
       // Browser test 9 Dec (the user): a search looks through every lead (all tabs), so no tab is sent with it.
-      status: debouncedSearch ? undefined : activeTab,
+      // Feature 65: nor with one import's leads (all of them, whatever their result).
+      status: debouncedSearch || importFromUrl ? undefined : activeTab,
+      leadImport: importFromUrl || undefined,
       search: debouncedSearch,
       limit,
       sortBy,
@@ -1533,7 +1546,7 @@ const assignableUsers = (usersData?.users || []).filter(
     // productRequired is still just a ", "-joined string on the Lead —
     // split it back into a plain array for ProductPlantPicker's own
     // selected/onChange contract.
-    setEditSelectedProducts((lead.productRequired || '').split(',').map(s => s.trim()).filter(Boolean));
+    setEditSelectedProducts(picksFromLead(lead)); // feature 68: picks by id, an old lead's text as text chips
     setIsEditReqModalOpen(true);
   };
 
@@ -1938,7 +1951,8 @@ const assignableUsers = (usersData?.users || []).filter(
       </div>
 
       {/* Feature 49: the Sales Head's auto-assign setting (the button shows only for those who may change it) */}
-      {isSalesHead && <div className="flex justify-end gap-2 mb-2">{user?.role === 'Sales Head' && <FailedLeadsButton />}<AutoAssignButton role={user?.role} /></div>}
+      {isSalesHead && <div className="flex justify-end gap-2 mb-2">{user?.role === 'Sales Head' && <Button variant="outline" size="sm" onClick={() => setLocation('/sales/lead-import')}>Import leads</Button>}{user?.role === 'Sales Head' && <FailedLeadsButton />}<AutoAssignButton role={user?.role} /></div>}
+      {importFromUrl && <div className="mb-2 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">Showing one import's leads (all of them).<button type="button" className="font-medium underline" onClick={() => setLocation('/sales/leads')}>Show all leads</button></div>}
       {isSalesHead && <TeamFollowups />}
 
       {/* Tabs Section */}
@@ -2216,6 +2230,18 @@ const assignableUsers = (usersData?.users || []).filter(
                         <Mail className="h-5 w-5" />
                       </button>
                       
+                      {/* Feature 60 slice 3: the library's material for this lead */}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs bg-amber-50 text-amber-800 border-amber-100 hover:bg-amber-100 rounded-md flex items-center"
+                        onClick={() => setMaterialLead(lead)}
+                        title="Send brochures, photos, videos and the company's files to this buyer"
+                      >
+                        <FileText className="h-3.5 w-3.5 mr-1" />
+                        Material
+                      </Button>
+
                       {/* Lead History Button */}
                       <Button 
                         variant="outline" 
@@ -2804,7 +2830,7 @@ const assignableUsers = (usersData?.users || []).filter(
                       selected={selectedProducts}
                       onChange={(next) => {
                         setSelectedProducts(next);
-                        setFormData(prev => ({ ...prev, productRequired: next.join(', ') }));
+                        setFormData(prev => ({ ...prev, productRequired: picksText(next), productPicks: picksPayload(next) })); // feature 68
                       }}
                     />
                   </div>
@@ -3411,7 +3437,7 @@ const assignableUsers = (usersData?.users || []).filter(
                 selected={editSelectedProducts}
                 onChange={(next) => {
                   setEditSelectedProducts(next);
-                  setReqFormData(p => ({ ...p, productRequired: next.join(', ') }));
+                  setReqFormData(p => ({ ...p, productRequired: picksText(next), productPicks: picksPayload(next) })); // feature 68
                 }}
               />
             </div>
@@ -4746,6 +4772,7 @@ const assignableUsers = (usersData?.users || []).filter(
       <LeadResultDialog lead={disqualifyLead} open={isDisqualifyModalOpen} onClose={() => setIsDisqualifyModalOpen(false)} reasons={RESULT_REASONS} role={user?.role} />
       <ReassignDialog open={!!reassign} toName={reassign?.toName} busy={updateLeadMutation.isPending} onClose={() => setReassign(null)}
         onSave={(reason) => updateLeadMutation.mutate({ id: reassign.lead._id, data: { assignedTo: reassign.to, assignReason: reason } }, { onSuccess: () => { toast({ title: 'Assigned', description: 'Lead moved' }); setReassign(null); } })} />
+      <MaterialWindow lead={materialLead} open={!!materialLead} onClose={() => setMaterialLead(null)} />
       <QualificationDialog lead={qualLead} open={!!qualLead} onClose={() => setQualLead(null)} industries={discipline?.settings?.industries || []} />
 
       {/* Notes Modal */}

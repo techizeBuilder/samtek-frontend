@@ -144,7 +144,7 @@ export default function TaskDrawer({ id, onClose }) {
   return (
     <Dialog open onOpenChange={(v) => !v && !busy && onClose()}>
       <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto">
-        <DialogHeader><DialogTitle className="pr-6">{t.title}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle className="pr-6">{t.number ? <span className="mr-1.5 font-mono text-xs text-slate-500">T-{String(t.number).padStart(4, '0')}</span> : null}{t.title}</DialogTitle></DialogHeader>
         <div className="space-y-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <StatusChip status={t.status} overdue={t.overdue} t={t} /> <Chips t={t} />
@@ -154,6 +154,7 @@ export default function TaskDrawer({ id, onClose }) {
             <p><span className="text-slate-400">Given by:</span> {t.assignedByName}</p>
             <p className="flex items-center gap-1"><Target className="h-3.5 w-3.5 text-blue-600" /><span className="text-slate-400">KRA:</span> <b>{t.kra?.name}</b></p>
             <p><span className="text-slate-400">Due:</span> <b className={t.overdue ? 'text-red-600' : ''}>{fmtDue(t.dueAt)}</b></p>
+            {t.escalatedAt && <p className="text-xs text-red-700">Told management on {fmtDue(t.escalatedAt)}: still overdue after the working days set</p>}
           </div>
           {t.shared && <MembersBox t={t} busy={busy} call={call} />}
           {t.type === 'surprise' && t.surpriseReason && <p className="text-xs text-purple-700">Surprise work: {t.surpriseReason}</p>}

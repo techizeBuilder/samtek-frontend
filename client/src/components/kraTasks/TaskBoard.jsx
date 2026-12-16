@@ -143,7 +143,7 @@ export function TaskList({ title, subtitle, scope, scopes = [], onScope, canCrea
                 {!list.isLoading && (d?.items || []).length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-xs text-slate-400">Nothing here.</td></tr>}
                 {(d?.items || []).map((t) => (
                   <tr key={t._id} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onClick={() => setOpenId(t._id)}>
-                    <td className="px-3 py-2"><p className="font-medium text-slate-800">{t.title}</p><Chips t={t} /></td>
+                    <td className="px-3 py-2"><p className="font-medium text-slate-800">{t.number ? <span className="mr-1.5 font-mono text-xs text-slate-500">T-{String(t.number).padStart(4, '0')}</span> : null}{t.title}</p><Chips t={t} /></td>
                     {showPerson && <td className="px-3 py-2 text-xs">{t.shared
                       ? <><p className="font-medium">{(t.members || []).slice(0, 2).map((m) => m.name).join(', ')}{(t.members || []).length > 2 ? ` +${t.members.length - 2}` : ''}</p><p className="text-indigo-600">shared task</p></>
                       : <><p className="font-medium">{t.personName}</p><p className="text-slate-400">{t.department?.name}</p></>}</td>}

@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -129,7 +131,7 @@ export default function DeliveryConfirmation() {
       return;
     }
     const rep = group.jobs[0];
-    const subject = `Delivery Confirmation: ${rep.machineName}`;
+    const subject = `Delivery Confirmation: ${productLabel({ name: rep.machineName, variant: rep.machineVariant })}`;
     const body = `Hello ${rep.customerName},\n\nWe dispatched your machine${group.jobs.length > 1 ? 's' : ''} (${group.jobs.map(j => j.machineName).join(', ')}) recently. Please let us know if it has reached safely.\n\nThank you,\nSamtek Team`;
     setEmailModal({ open: true, to: email, subject, message: body });
   };
@@ -335,7 +337,7 @@ function OrderList({ list, canEdit = false, selectedGroup, setSelectedGroup, han
                 {group.jobs.map(j => (
                   <div key={j._id} className="flex items-center text-slate-600">
                     <Package className="w-4 h-4 mr-2 text-slate-400 flex-shrink-0" />
-                    <span className="truncate">{j.machineName} (SN: {j.serialNumber})</span>
+                    <span className="truncate">{productLabel({ name: j.machineName, variant: j.machineVariant })} (SN: {j.serialNumber})</span>
                   </div>
                 ))}
               </div>

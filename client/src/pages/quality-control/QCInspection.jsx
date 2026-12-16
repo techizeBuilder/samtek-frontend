@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { useParams, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -441,7 +443,7 @@ export default function QCInspection() {
             <h1 className="text-xl font-bold text-slate-900">{job.orderCode || job.qcJobId}</h1>
             <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${statusColor[job.status]}`}>{job.status}</span>
           </div>
-          <p className="text-slate-500 text-sm mt-0.5">{job.itemName} · {job.category}</p>
+          <p className="text-slate-500 text-sm mt-0.5">{productLabel({ name: job.itemName, variant: job.itemVariant })} · {job.category}</p>
           {job.receiptGroup?.sizes?.length > 0 && (
             <p className="text-xs font-mono text-slate-600 mt-0.5">{job.receiptGroup.sizes.map(z => `${formatDims(z.values)} × ${z.quantity} pcs`).join(' · ')}</p>
           )}

@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { addEntries, pasteLines } from '@/lib/splitList'; // 16 Dec: several entries at once
 import React, { useState, useEffect } from 'react';
 import { provisionalNote } from '@/utils/priceProvisional';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -359,19 +361,24 @@ export default function ProductMaster() {
     setEditOpen(true);
   };
 
-  // ── Generic chip list bound to a String[] field — same free-text multi-value
-  // pattern Inventory's DynamicListField uses (e.g. its "Applications" field),
-  // reused here for both Accessories and Applications so the two behave
-  // identically to how Inventory already does it. ──
+  // ── Generic chip list bound to a String[] field, for both Accessories and Applications.
+  // 16 Dec 2026 (client): several entries at once — "A, B , C" (or a pasted list, one per line) adds A, B and C;
+  // trimmed, empty pieces and repeats skipped (lib/splitList.js). ──
   const [accessoryInput, setAccessoryInput] = useState('');
   const [applicationInput, setApplicationInput] = useState('');
 
   const renderTagListInput = (label, listKey, inputValue, setInputValue, state, setState, placeholder) => {
     const addTag = (val) => {
-      const v = val.trim();
-      if (!v) return;
-      setState(f => f[listKey].includes(v) ? f : { ...f, [listKey]: [...f[listKey], v] });
+      if (!String(val || '').trim()) return;
+      setState(f => ({ ...f, [listKey]: addEntries(f[listKey], val) }));
       setInputValue('');
+    };
+    // A one-line box drops line breaks: a pasted list keeps one entry per line as commas.
+    const onPaste = (e) => {
+      const text = e.clipboardData?.getData('text') || '';
+      if (!/[\r\n]/.test(text)) return;
+      e.preventDefault();
+      setInputValue(v => pasteLines(v, text));
     };
     const removeTag = (val) => setState(f => ({ ...f, [listKey]: f[listKey].filter(a => a !== val) }));
 
@@ -385,6 +392,7 @@ export default function ProductMaster() {
             value={inputValue}
             onChange={e => setInputValue(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTag(inputValue); } }}
+            onPaste={onPaste}
           />
           <Button type="button" variant="outline" onClick={() => addTag(inputValue)}>Add</Button>
         </div>
@@ -1244,7 +1252,7 @@ export default function ProductMaster() {
                   <tr key={m._id} className="border-b border-slate-50 hover:bg-slate-50 transition-colors">
                     <td className="px-5 py-3.5 font-mono text-xs font-semibold text-blue-700 bg-blue-50/30">{m.code}</td>
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-slate-900">{m.name}</div>
+                      <ProductName item={m} className="max-w-[260px]" nameClassName="font-medium text-slate-900" subClassName="text-xs text-slate-500" />{/* feature 68: the variant under the name */}
                       {m.isDiscontinued && <span className="text-[10px] text-red-500 font-semibold">DISCONTINUED</span>}
                     </td>
                     <td className="px-5 py-3.5 text-slate-600 text-xs">{[m.pType, m.category].filter(Boolean).join(' / ') || '—'}</td>
@@ -1393,9 +1401,9 @@ export default function ProductMaster() {
 
             {renderSpecBuilder(form, setForm)}
 
-            {renderTagListInput('Applications', 'applications', applicationInput, setApplicationInput, form, setForm, 'e.g. Red Chilli, Coriander — press Enter to add')}
+            {renderTagListInput('Applications', 'applications', applicationInput, setApplicationInput, form, setForm, 'e.g. Red Chilli, Coriander — separate with commas, press Enter to add')}
 
-            {renderTagListInput('Accessories', 'accessories', accessoryInput, setAccessoryInput, form, setForm, 'e.g. Cloth, Key, 2 Nut — press Enter to add')}
+            {renderTagListInput('Accessories', 'accessories', accessoryInput, setAccessoryInput, form, setForm, 'e.g. Cloth, Key, 2 Nut — separate with commas, press Enter to add')}
 
             <div>
               <label className="text-xs font-semibold text-slate-600 mb-1 block">Description</label>
@@ -1522,9 +1530,9 @@ export default function ProductMaster() {
 
             {renderSpecBuilder(editForm, setEditForm)}
 
-            {renderTagListInput('Applications', 'applications', applicationInput, setApplicationInput, editForm, setEditForm, 'e.g. Red Chilli, Coriander — press Enter to add')}
+            {renderTagListInput('Applications', 'applications', applicationInput, setApplicationInput, editForm, setEditForm, 'e.g. Red Chilli, Coriander — separate with commas, press Enter to add')}
 
-            {renderTagListInput('Accessories', 'accessories', accessoryInput, setAccessoryInput, editForm, setEditForm, 'e.g. Cloth, Key, 2 Nut — press Enter to add')}
+            {renderTagListInput('Accessories', 'accessories', accessoryInput, setAccessoryInput, editForm, setEditForm, 'e.g. Cloth, Key, 2 Nut — separate with commas, press Enter to add')}
 
             <div>
               <label className="text-xs font-semibold text-slate-600 mb-1 block">Description</label>

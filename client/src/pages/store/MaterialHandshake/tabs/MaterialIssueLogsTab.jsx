@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -105,7 +107,7 @@ const MaterialIssueLogsTab = () => {
                         Machine: {group.machineCode || 'N/A'}
                       </span>
                       {group.order?.machineName && (
-                        <span className="hidden sm:inline-block">Product: {group.order.machineName}</span>
+                        <span className="hidden sm:inline-block">Product: {productLabel({ name: group.order.machineName, variant: group.order.machineVariant })}</span>
                       )}
                     </div>
                   </div>

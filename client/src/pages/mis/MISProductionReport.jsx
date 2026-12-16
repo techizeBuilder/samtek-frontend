@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { Factory, RefreshCw, AlertTriangle, Search, PackageSearch, Boxes, Layers, Cog } from 'lucide-react';
 import { BarChart, Bar, PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
@@ -303,7 +305,7 @@ export default function MISProductionReport() {
                 {data.recentOrders.map((o, i) => (
                   <tr key={i} className="border-t border-gray-50 hover:bg-gray-50">
                     <td className="px-5 py-3 font-mono text-xs text-gray-500">{o.orderId}</td>
-                    <td className="px-5 py-3 text-gray-800">{o.machineName} <span className="text-xs text-gray-400 font-mono">({o.machineCode})</span></td>
+                    <td className="px-5 py-3 text-gray-800"><ProductName name={o.machineName} variant={o.machineVariant} nameClassName="text-gray-800" subClassName="text-xs text-gray-500" /><span className="text-xs text-gray-400 font-mono">({o.machineCode})</span></td>
                     <td className="px-5 py-3 text-gray-600">{KIND_LABELS[kindOf(o)]}</td>
                     <td className="px-5 py-3">
                       <span className="px-2 py-1 rounded-full text-xs font-medium" style={{ background: `${STATUS_COLORS[o.status] || '#6B7280'}20`, color: STATUS_COLORS[o.status] || '#6B7280' }}>

@@ -14,7 +14,9 @@ const inr = (n) => (n == null ? '–' : `₹${Math.round(n).toLocaleString('en-I
 const num = (n) => (n || 0).toLocaleString('en-IN');
 const pctText = (v) => (v == null ? '–' : `${v}%`);
 const day = (d) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
-const LINKS = { campaigns: '/marketing/campaigns', funnel: '/marketing/funnel', tasks: '/marketing/task-management' };
+const LINKS = { campaigns: '/marketing/campaigns', funnel: '/marketing/funnel', tasks: '/marketing/task-management', approval: '/marketing/library?tab=approval', happy: '/marketing/library?tab=happy', agencies: '/marketing/agencies' }; // + feature 60 slice 4, feature 62
+// The Company Admin's Library is their own page (feature 60 slice 2).
+const hrefOf = (k, role) => (role !== 'Company Admin' ? LINKS[k] : k === 'agencies' ? '/hrms/CompanyAdmin/agencies' : ['approval', 'happy'].includes(k) ? `/hrms/CompanyAdmin/library?tab=${k}` : LINKS[k]);
 const TONE = { red: 'text-red-600', amber: 'text-amber-600', slate: 'text-gray-500' };
 
 const T = {
@@ -42,13 +44,14 @@ const Card = ({ title, tip, href, linkText, children }) => (
 const None = ({ children }) => <p className="text-sm text-gray-400">{children}</p>;
 
 function Attention({ rows, can }) {
+  const { user } = useAuth();
   return (
     <Card title="Needs attention" tip={T.attention}>
       {!rows.length ? <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" />Nothing needs attention.</p> : (
         <ul className="divide-y divide-gray-50 text-sm">
           {rows.map((r, i) => {
             const body = <><AlertTriangle className={`mt-0.5 h-4 w-4 shrink-0 ${TONE[r.tone] || TONE.slate}`} /><span className="min-w-0 text-gray-700">{r.text}{r.since ? <span className="text-gray-400"> Since {day(r.since)}.</span> : null}</span></>;
-            return <li key={i} className="py-1.5">{r.link && can[r.link] ? <Link href={LINKS[r.link]} className="flex items-start gap-2 hover:underline">{body}</Link> : <span className="flex items-start gap-2">{body}</span>}</li>;
+            return <li key={i} className="py-1.5">{r.link && can[r.link] ? <Link href={hrefOf(r.link, user?.role)} className="flex items-start gap-2 hover:underline">{body}</Link> : <span className="flex items-start gap-2">{body}</span>}</li>;
           })}
         </ul>
       )}
@@ -62,6 +65,13 @@ function MyWork({ mine, can }) {
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold text-gray-900">My work</h2>
+      {/* Feature 60 slice 4: my library files sent back, and my drafts not sent. */}
+      {(mine.files?.sentBack > 0 || mine.files?.drafts > 0) && (
+        <Link href={LINKS.approval} className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 hover:underline">
+          <AlertTriangle className="h-4 w-4" />
+          {[mine.files.sentBack > 0 && `${mine.files.sentBack} of your files ${mine.files.sentBack === 1 ? 'was' : 'were'} sent back`, mine.files.drafts > 0 && `${mine.files.drafts} draft${mine.files.drafts === 1 ? '' : 's'} not sent for approval`].filter(Boolean).join(' · ')}
+        </Link>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="My tasks" tip={T.tasks} href="/marketing/my-task" linkText="Open My Task">
           <p className="mb-2 text-xs text-gray-500"><b className={t.overdue ? 'text-red-600' : ''}>{t.overdue}</b> overdue · <b>{t.today}</b> due today · <b>{t.week}</b> in the next 7 days</p>

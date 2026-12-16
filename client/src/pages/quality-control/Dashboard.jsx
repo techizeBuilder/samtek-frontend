@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React from 'react';
 import { Link } from 'wouter';
 import { useQC } from '@/contexts/QCContext';
@@ -201,7 +203,7 @@ export default function QCDashboard() {
                       <div className="flex items-center gap-2">
                         <p className="font-medium text-slate-800 text-sm">{j.qcJobId}</p>
                         <span className="text-xs text-slate-400">·</span>
-                        <p className="text-sm text-slate-600 truncate">{j.itemName}</p>
+                        <ProductName name={j.itemName} variant={j.itemVariant} nameClassName="text-sm text-slate-600" subClassName="text-xs text-slate-500" />
                       </div>
                       <p className="text-xs text-slate-400 mt-0.5">{j.source} · {j.category}{j.inspector ? ` · ${j.inspector}` : ''}</p>
                     </div>

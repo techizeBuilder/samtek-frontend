@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { provisionalNote } from '@/utils/priceProvisional';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -183,7 +185,7 @@ export default function ProductMasterTab() {
                   <tr key={m._id} className="border-b border-slate-50 hover:bg-slate-50 transition-colors">
                     <td className="px-5 py-3.5 font-mono text-xs font-semibold text-blue-700 bg-blue-50/30">{m.code}</td>
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-slate-900">{m.name}</div>
+                      <ProductName item={m} nameClassName="font-medium text-slate-900" subClassName="text-xs text-slate-500" />
                       {m.isDiscontinued && <span className="text-[10px] text-red-500 font-semibold">DISCONTINUED</span>}
                     </td>
                     <td className="px-5 py-3.5 text-slate-600 text-xs">{[m.pType, m.category].filter(Boolean).join(' / ') || '—'}</td>

@@ -6,13 +6,14 @@
 // docs/client-features-2026-12/37-settings-to-company-admin-logic.md
 import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { PhoneCall, Globe, Zap, Megaphone, Facebook, MessageCircle, Save, Plus, Eye, EyeOff, Copy, CheckCircle2, Link2 } from 'lucide-react';
+import { PhoneCall, Globe, Zap, Megaphone, Facebook, MessageCircle, Save, Plus, Eye, EyeOff, Copy, CheckCircle2, Link2, BarChart3 } from 'lucide-react';
 import { adminSettingsApi } from '@/api/adminSettingsApi';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import IntegrationHealthCard from '@/components/settings/IntegrationHealthCard'; // feature 50
+import GoogleAdsReporting from '@/components/settings/GoogleAdsReporting'; // feature 66
 
 const SOURCES = [
   ['ivr', 'Acefone (calls)', PhoneCall],
@@ -21,6 +22,7 @@ const SOURCES = [
   ['googleAds', 'Google Ads', Megaphone],
   ['facebook', 'Facebook Ads', Facebook],
   ['whatsapp', 'WhatsApp', MessageCircle],
+  ['googleAdsReporting', 'Google Ads reporting', BarChart3], // feature 66: figures, read only (its own form and save)
 ];
 const origin = typeof window !== 'undefined' ? window.location.origin : '';
 const randomKey = () => {
@@ -201,6 +203,8 @@ export default function IntegrationsSettings() {
           </div>
           {saveBtn('facebook')}
         </>)}
+
+        {tab === 'googleAdsReporting' && <GoogleAdsReporting />}
 
         {tab === 'whatsapp' && (<>
           <Toggle label="WhatsApp sending switched on" note="Send messages directly instead of only opening the WhatsApp app" checked={f.whatsapp.enabled} onChange={(v) => set('whatsapp', { enabled: v })} />

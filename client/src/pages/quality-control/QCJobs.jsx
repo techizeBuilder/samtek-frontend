@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { Link, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -180,7 +182,7 @@ export default function QCJobs() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-semibold text-slate-800">{job.orderCode || job.qcJobId}</p>
                           <span className="text-slate-300">·</span>
-                          <p className="text-slate-700 truncate">{job.itemName}</p>
+                          <ProductName name={job.itemName} variant={job.itemVariant} nameClassName="text-slate-700" subClassName="text-xs text-slate-500" />
                           {/* QC by PO line (2026-10-15): one card per received line. */}
                           {job.line?.isFabrication && <span className="text-[10px] font-medium px-1.5 py-0.5 rounded border bg-slate-50 text-slate-500 border-slate-200">Fabrication</span>}
                           {job.line && (

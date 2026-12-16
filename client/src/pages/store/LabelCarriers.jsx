@@ -4,6 +4,8 @@
 // then it can't be issued from stock.
 // One entry per part since 2026-11-05: sticker numbers come from a range or by
 // hand, what's inside is a suggestion Store checks, and a whole part saves at once.
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -263,7 +265,7 @@ export default function LabelCarriers() {
                 <CardContent className="p-3">
                   <div className="flex items-start justify-between gap-2 flex-wrap">
                     <div>
-                      <p className="font-medium text-slate-800">{g.itemName} <span className="font-mono text-xs text-blue-600">{g.itemCode}</span></p>
+                      <div className="flex items-start gap-2"><ProductName name={g.itemName} variant={g.itemVariant} nameClassName="font-medium text-slate-800" subClassName="text-xs text-slate-500" /><span className="font-mono text-xs text-blue-600">{g.itemCode}</span></div>
                       <p className="text-xs text-slate-500">
                         {noun(g.count)}{tab === 'Labelled' ? ` · ${g.inStock} in stock` : ''} · from {g.orders.slice(0, 3).join(', ')}{g.orders.length > 3 ? ` +${g.orders.length - 3} more` : ''}
                       </p>

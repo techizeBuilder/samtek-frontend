@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -772,7 +774,7 @@ export default function DispatchHistory() {
                                   <Package className="w-3 h-3 text-purple-500 flex-shrink-0" />
                                   <span className="text-sm font-medium">
                                     {dispatch.product?.name && dispatch.product.name !== 'N/A'
-                                      ? dispatch.product.name
+                                      ? productLabel(dispatch.product)
                                       : dispatch.packingSheet?.productGroup || 'N/A'}
                                   </span>
                                   {dispatch.batchNo && (
@@ -989,7 +991,7 @@ export default function DispatchHistory() {
                               <Package className="w-4 h-4 text-purple-500 flex-shrink-0" />
                               <span className="font-medium text-sm">
                                 {dispatch.product?.name && dispatch.product.name !== 'N/A'
-                                  ? dispatch.product.name
+                                  ? productLabel(dispatch.product)
                                   : dispatch.packingSheet?.productGroup || 'N/A'}
                               </span>
                             </div>
@@ -1087,7 +1089,7 @@ export default function DispatchHistory() {
                       <Package className="w-3 h-3 text-purple-500 flex-shrink-0" />
                       <span className="font-medium">
                         {dispatch.product?.name && dispatch.product.name !== 'N/A'
-                          ? dispatch.product.name
+                          ? productLabel(dispatch.product)
                           : dispatch.packingSheet?.productGroup || `Item ${idx + 1}`}
                       </span>
                     </div>

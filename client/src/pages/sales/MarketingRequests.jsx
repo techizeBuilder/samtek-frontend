@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { sendWhatsApp } from '@/lib/whatsapp';
+import { mediaUrl } from '@/lib/mediaUrl';
+import MaterialWindow from '@/components/marketing/MaterialWindow'; // feature 60 slice 3
 import {
   Megaphone, Mail, MessageSquare, Clock, CheckCircle2, XCircle,
   Phone, User, Building2, Eye, Film, FileText, Image as ImageIcon, RefreshCw
@@ -15,10 +16,8 @@ import {
 const IMAGE_TYPES = ['JPG', 'JPEG', 'PNG', 'WEBP'];
 const VIDEO_TYPES = ['MP4', 'MOV'];
 
-const getFileUrl = (fileUrl) => {
-  const base = window.location.origin.replace(':5173', ':5000').replace(':3000', ':5000');
-  return `${base}/${fileUrl}`;
-};
+// Feature 60 slice 3: a library file's address (a YouTube / Drive link as it is).
+const getFileUrl = (asset) => mediaUrl(asset?.link || asset?.fileUrl);
 
 const STATUS_STYLES = {
   Pending: 'bg-amber-100 text-amber-700',
@@ -31,6 +30,7 @@ export default function MarketingRequests() {
   const { toast } = useToast();
   const [filter, setFilter] = useState('All');
   const [page, setPage] = useState(1);
+  const [materialLead, setMaterialLead] = useState(null); // feature 60 slice 3
 
   const changeFilter = (value) => { setFilter(value); setPage(1); };
 
@@ -44,20 +44,6 @@ export default function MarketingRequests() {
   const pagination = data?.pagination || {};
   const statusCounts = data?.summary || {};
 
-  const comingSoon = () => toast({ title: 'Coming Soon', description: 'Send API is not integrated yet — it will be active soon' });
-
-  const handleSendWhatsApp = async (req) => {
-    if (!req.lead?.mobile) {
-      return toast({ title: 'Error', description: 'No mobile number on file for this lead', variant: 'destructive' });
-    }
-    const links = (req.sentAssets || []).map(a => getFileUrl(a.fileUrl)).join('\n');
-    const msg = `Hi ${req.lead?.contactPerson || ''}, here is the content you requested for ${req.productName}:\n${links}`;
-    const result = await sendWhatsApp(req.lead.mobile, msg);
-    toast({
-      title: result.automatic ? 'Sent!' : 'WhatsApp Opened',
-      description: result.automatic ? 'Content sent automatically via WhatsApp' : 'Opened WhatsApp for manual send'
-    });
-  };
 
   return (
     <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
@@ -113,19 +99,14 @@ export default function MarketingRequests() {
                         </span>
                       </CardTitle>
                       <p className="text-xs text-slate-500 mt-1">
-                        {req.category?.name || 'No category'}{req.subcategory?.name ? ` › ${req.subcategory.name}` : ''}
+                        {req.notes ? `"${req.notes}"` : 'No note'}
                         {' · '}Requested on {new Date(req.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </p>
                     </div>
-                    {req.status === 'Approved' && (
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="outline" className="gap-1 text-xs text-blue-600 hover:bg-blue-50" title="Send via Email" onClick={comingSoon}>
-                          <Mail className="h-3.5 w-3.5" />Mail
-                        </Button>
-                        <Button size="sm" variant="outline" className="gap-1 text-xs text-green-600 hover:bg-green-50" title="Send via WhatsApp" onClick={() => handleSendWhatsApp(req)}>
-                          <MessageSquare className="h-3.5 w-3.5" />WhatsApp
-                        </Button>
-                      </div>
+                    {req.status === 'Approved' && req.lead?._id && (
+                      <Button size="sm" variant="outline" className="gap-1 text-xs text-blue-600 hover:bg-blue-50" title="Open the lead's Material window: the files are at the top" onClick={() => setMaterialLead(req.lead)}>
+                        <Mail className="h-3.5 w-3.5" /><MessageSquare className="h-3.5 w-3.5" />Send to the buyer
+                      </Button>
                     )}
                   </div>
                 </CardHeader>
@@ -163,9 +144,9 @@ export default function MarketingRequests() {
                           <div key={asset._id} className="border border-slate-200 rounded-lg overflow-hidden bg-white group">
                             <div className="h-24 bg-slate-100 flex items-center justify-center overflow-hidden">
                               {IMAGE_TYPES.includes(asset.fileType) ? (
-                                <img src={getFileUrl(asset.fileUrl)} alt={asset.fileName} className="w-full h-full object-cover" onError={e => { e.target.style.display = 'none'; }} />
+                                <img src={getFileUrl(asset)} alt={asset.fileName} className="w-full h-full object-cover" onError={e => { e.target.style.display = 'none'; }} />
                               ) : VIDEO_TYPES.includes(asset.fileType) ? (
-                                <video src={getFileUrl(asset.fileUrl)} className="w-full h-full object-cover" muted preload="metadata" />
+                                <video src={getFileUrl(asset)} className="w-full h-full object-cover" muted preload="metadata" />
                               ) : (
                                 <FileText className="h-8 w-8 text-slate-400" />
                               )}
@@ -175,7 +156,7 @@ export default function MarketingRequests() {
                                 {VIDEO_TYPES.includes(asset.fileType) ? <Film className="h-3 w-3 text-purple-500 shrink-0" /> : IMAGE_TYPES.includes(asset.fileType) ? <ImageIcon className="h-3 w-3 text-blue-500 shrink-0" /> : <FileText className="h-3 w-3 text-slate-400 shrink-0" />}
                                 {asset.fileName}
                               </p>
-                              <Button size="sm" variant="ghost" className="w-full h-6 mt-1 text-[10px] gap-1" onClick={() => window.open(getFileUrl(asset.fileUrl), '_blank')}>
+                              <Button size="sm" variant="ghost" className="w-full h-6 mt-1 text-[10px] gap-1" onClick={() => window.open(getFileUrl(asset), '_blank')}>
                                 <Eye className="h-3 w-3" />View
                               </Button>
                             </div>
@@ -190,6 +171,8 @@ export default function MarketingRequests() {
           })}
         </div>
       )}
+
+      <MaterialWindow lead={materialLead} open={!!materialLead} onClose={() => setMaterialLead(null)} />
 
       {pagination.pages > 1 && (
         <div className="flex items-center justify-center gap-2">

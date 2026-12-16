@@ -15,7 +15,12 @@ import { InfoTip, Tile } from "@/components/dashboard/DashboardKit";
 import ReportFooter, { reportFooterText } from "@/components/dashboard/ReportFooter"; // feature 56
 import { useLeadDiscipline } from "@/components/leads/leadDiscipline";
 import { GST_STATES } from "@/lib/gstStates";
-import { Megaphone, Plus, Download, Wallet, Target, Trophy, TrendingUp, Link2, Receipt, Pencil, Trash2, RefreshCw } from "lucide-react";
+import { Megaphone, Plus, Download, Wallet, Target, Trophy, TrendingUp, Link2, Receipt, Pencil, Trash2, RefreshCw, Globe, CalendarDays } from "lucide-react";
+// Feature 66 slice 2 (16 Dec 2026): Google Ads linked to campaigns — the Ads tab, the link dialog, the daily view.
+import AdsTab from "@/components/marketing/AdsTab";
+import GoogleLinkDialog from "@/components/marketing/GoogleLinkDialog";
+import CampaignAdsDialog from "@/components/marketing/CampaignAdsDialog";
+const GOOGLE_LINKABLE = ["Google Ads", "YouTube"];
 
 const inr = (n) => (n == null ? "–" : `₹${Math.round(n).toLocaleString("en-IN")}`);
 const roasText = (v) => (v == null ? "–" : `${v}×`);
@@ -34,6 +39,7 @@ const T = {
   roas: ["Pakka bills (Bill + GST) of its leads' orders ÷ spend. Cash is never included, so a deal with a cash part shows a lower return than the real one.", "Uski leads ke orders ke Pakka bill (Bill + GST) ÷ spend. Cash kabhi nahi juda, isliye cash wale deal mein return asal se kam dikhta hai."],
   budget: ["Spend ÷ (monthly budget × the months the period touches).", "Spend ÷ (monthly budget × period ke mahine)."],
   general: ["Marketing expenses with no campaign (e.g. a video shoot). Shown here; not in any campaign's figures.", "Bina campaign wali marketing expenses (jaise video shoot). Yahan dikhti hain; kisi campaign ke figure mein nahi."],
+  google: ["Google Ads figures of the Google campaigns linked to this one, in the period, before GST. CTR = clicks ÷ impressions; CPC = Google's cost ÷ clicks; Google conv. = Google's own conversion count (not the ERP's leads). Google's cost is also in Spend, as locked \"Ads Cost\" entries.", "Is campaign se linked Google campaigns ke Google Ads figure, period ke, GST se pehle. CTR = clicks ÷ impressions; CPC = Google cost ÷ clicks; Google conv. = Google ka apna conversion count (ERP ki leads nahi). Google ka cost Spend mein bhi hai, locked \"Ads Cost\" entries ke roop mein."], // feature 66 slice 2
   link: ["Automatic: a lead whose source is the campaign's (and, if set, carries one of its ad ids), created within its dates. Two campaigns fitting equally → none (pick by hand on the lead). A campaign picked by hand is never changed. A lead's order and money count for the source and campaign the lead came with.", "Automatic: jis lead ka source campaign wala hai (aur ad id set ho to wahi id), aur jo campaign ki dates mein bani. Do campaign barabar fit hon → koi nahi (lead par haath se chunein). Haath se chuna campaign kabhi nahi badalta. Lead ka order aur paisa usi source aur campaign mein gina jaata hai jisse lead aayi thi."],
 };
 
@@ -56,10 +62,12 @@ function CampaignForm({ open, onClose, campaign, meta, decides, owners = [], can
     platform: campaign.platform, product: campaign.product, region: campaign.region, objective: campaign.objective,
     startDate: dayOf(campaign.startDate), endDate: dayOf(campaign.endDate), monthlyBudget: campaign.monthlyBudget || "",
     source: campaign.match?.source || "", adIds: (campaign.match?.adIds || []).join(", "), notes: campaign.notes || "", paused: !!campaign.paused,
-    owner: campaign.ownerId || "",
-  } : { platform: "IndiaMART", product: "All products", region: "All India", objective: "Leads", startDate: dayOf(new Date()), endDate: "", monthlyBudget: "", source: "", adIds: "", notes: "", paused: false, owner: me };
+    owner: campaign.ownerId || "", agency: campaign.agency || "",
+  } : { platform: "IndiaMART", product: "All products", region: "All India", objective: "Leads", startDate: dayOf(new Date()), endDate: "", monthlyBudget: "", source: "", adIds: "", notes: "", paused: false, owner: me, agency: "" };
   const [f, setF] = useState(init);
   const [busy, setBusy] = useState(false);
+  // Feature 62: the agency running it (active agencies; a campaign keeps an exited one until changed).
+  const agencies = useQuery({ queryKey: ["agency-options"], queryFn: () => apiRequest("GET", "/api/marketing/agencies/options"), enabled: open, staleTime: 60 * 1000, retry: false }).data?.agencies || [];
   React.useEffect(() => { if (open) setF(init()); }, [open, campaign?._id]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const sources = meta?.sources || [];
@@ -103,6 +111,12 @@ function CampaignForm({ open, onClose, campaign, meta, decides, owners = [], can
             <select className={sel} value={f.owner} onChange={set("owner")} disabled={!canOwner}>
               {!f.owner && <option value="">{campaign ? campaign.ownerName || "–" : "Me"}</option>}
               {[...owners, ...(f.owner && !owners.some((o) => o.id === f.owner) ? [{ id: f.owner, name: campaign?.ownerName || "–", role: "" }] : [])].map((o) => <option key={o.id} value={o.id}>{o.name}{o.role ? ` (${o.role})` : ""}</option>)}
+            </select>
+          </Field>
+          <Field label="Agency (if an agency runs it)">
+            <select className={sel} value={f.agency || ""} onChange={set("agency")}>
+              <option value="">None (our own)</option>
+              {[...agencies, ...(f.agency && !agencies.some((a) => a.id === f.agency) ? [{ id: f.agency, name: campaign?.agencyName || "–" }] : [])].map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </Field>
         </div>
@@ -180,9 +194,9 @@ function SpendList({ campaign, onClose }) {
         <DialogTitle>Spend: {campaign?.name}</DialogTitle>
         {q.isLoading ? <p className="text-sm text-gray-400">Loading…</p> : (
           <div className="max-h-[60vh] overflow-auto">
-            <p className="mb-2 text-sm text-gray-600">{q.data?.total || 0} entries, {inr(q.data?.amount)} in all. Change or delete them on Marketing Expenses.</p>
+            <p className="mb-2 text-sm text-gray-600">{q.data?.total || 0} entries, {inr(q.data?.amount)} in all. Change or delete them on Marketing Expenses (entries from Google Ads change with Google).</p>
             <table className="w-full text-sm"><tbody>
-              {(q.data?.expenses || []).map((e) => <tr key={e._id} className="border-t border-gray-100"><td className="py-1">{dayOf(e.date)}</td><td>{e.category}</td><td className="text-right tabular-nums">{inr(e.amount)}</td><td className="pl-3 text-xs text-gray-500">{e.addedBy?.fullName || e.addedBy?.username || ""}</td></tr>)}
+              {(q.data?.expenses || []).map((e) => <tr key={e._id} className="border-t border-gray-100"><td className="py-1">{dayOf(e.date)}</td><td>{e.category}{e.ads?.extId && <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700" title={e.notes}>Google Ads, before GST</span>}</td><td className="text-right tabular-nums">{inr(e.amount)}</td><td className="pl-3 text-xs text-gray-500">{e.ads?.extId ? "Google Ads" : e.addedBy?.fullName || e.addedBy?.username || ""}</td></tr>)}
             </tbody></table>
           </div>
         )}
@@ -207,6 +221,9 @@ export default function Campaigns() {
   const [form, setForm] = useState(null); // { campaign | null }
   const [spendFor, setSpendFor] = useState(null);
   const [listFor, setListFor] = useState(null);
+  const [tab, setTab] = useState("campaigns"); // feature 66 slice 2: campaigns | ads
+  const [googleFor, setGoogleFor] = useState(null);
+  const [dailyFor, setDailyFor] = useState(null);
   const pq = period === "custom" ? `period=custom&from=${from}&to=${to}` : `period=${period}`;
   const reg = useQuery({ queryKey: ["campaigns", "list"], queryFn: () => apiRequest("GET", "/api/campaigns") });
   const res = useQuery({ queryKey: ["campaigns", "results", pq], queryFn: () => apiRequest("GET", `/api/campaigns/results?${pq}`) });
@@ -219,6 +236,10 @@ export default function Campaigns() {
   const byId = useMemo(() => new Map((res.data?.rows || []).map((r) => [r.key, r])), [res.data]);
   const k = res.data?.kpis || {};
   const noCampaign = (res.data?.rows || []).find((r) => r.key === "none");
+  // Feature 66 slice 2: the Google columns show when reporting is on or any campaign is linked.
+  const adsBy = res.data?.ads?.byCampaign || {};
+  const adsOn = !!res.data?.ads?.on || Object.keys(adsBy).length > 0;
+  const gCols = adsOn ? ["Impr.", "Clicks", "CTR", "CPC", "Google conv."] : [];
   const allCampaigns = reg.data?.campaigns || [];
   const campaigns = !ownerFilter ? allCampaigns : allCampaigns.filter((c) => c.ownerId === (ownerFilter === "mine" ? myId : ownerFilter));
 
@@ -248,9 +269,10 @@ export default function Campaigns() {
     catch (e) { toast({ title: "Not deleted", description: e.message, variant: "destructive" }); }
   };
   const csv = () => exportCSV(campaigns.map((c) => { const r = byId.get(String(c._id)) || {}; return {
-    Campaign: c.name, Owner: c.ownerName || "", Platform: c.platform, Status: c.status, Starts: dayOf(c.startDate), Ends: dayOf(c.endDate), "Monthly budget": c.monthlyBudget || "",
+    Campaign: c.name, Owner: c.ownerName || "", Agency: c.agencyName || "", Platform: c.platform, Status: c.status, Starts: dayOf(c.startDate), Ends: dayOf(c.endDate), "Monthly budget": c.monthlyBudget || "",
     Spend: r.spend ?? 0, "Budget used %": r.budgetUsed ?? "", Leads: r.leads || 0, Qualified: r.qualified || 0, "Hot %": r.hotPct ?? "", "Hot leads": r.quality?.first?.Hot ?? "", "Labelled leads": r.quality?.labelled ?? "", Won: r.won || 0, "Billed (Pakka)": Math.round(r.billed || 0),
-    CPL: r.cpl ?? "", "Qualified CPL": r.qualifiedCpl ?? "", "Cost per order": r.costPerOrder ?? "", ROAS: r.roas ?? "" };
+    CPL: r.cpl ?? "", "Qualified CPL": r.qualifiedCpl ?? "", "Cost per order": r.costPerOrder ?? "", ROAS: r.roas ?? "",
+    ...(adsOn ? (() => { const a = adsBy[String(c._id)]; return { "Google cost (before GST)": a?.cost ?? "", Impressions: a?.impressions ?? "", Clicks: a?.clicks ?? "", "CTR %": a?.ctr ?? "", CPC: a?.cpc ?? "", "Google conversions": a?.conversions ?? "" }; })() : {}) };
   }), "campaigns", res.data ? reportFooterText(footer) : "");
 
   return (
@@ -269,6 +291,11 @@ export default function Campaigns() {
         </div>
       </div>
 
+      <div className="flex gap-1 border-b border-gray-200">
+        {[["campaigns", "Campaigns"], ["ads", "Ads"]].map(([k, l]) => <button key={k} type="button" onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-1.5 text-sm ${tab === k ? "border-blue-600 font-semibold text-blue-700" : "border-transparent text-gray-500 hover:text-gray-800"}`}>{l}</button>)}
+      </div>
+
+      {tab === "ads" ? <AdsTab pq={pq} campaigns={allCampaigns} canEdit={canEdit} /> : (<>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Tile icon={Wallet} tone="blue" title="Spend" value={inr(k.spend || 0)} text={T.spend} />
         <Tile icon={Target} tone="purple" title="Cost per lead" value={inr(k.cpl)} sub={res.data ? `${res.data.funnel.leads.toLocaleString("en-IN")} leads` : ""} text={T.cpl} />
@@ -290,16 +317,19 @@ export default function Campaigns() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="bg-gray-50 text-[11px] uppercase text-gray-500">
-                {["Campaign", "Budget / month", "Spend", "Budget used", "Leads", "Qualified", "Hot %", "Won", "Billed", "CPL", "Qualified CPL", "Cost per order", "ROAS", ""].map((h, i) => <th key={i} className={`px-2 py-1.5 ${i ? "text-right" : "text-left"}`}>{h}{h === "ROAS" && <InfoTip text={T.roas} />}{h === "Hot %" && <InfoTip text={T.hot} />}</th>)}
+                {["Campaign", "Budget / month", "Spend", "Budget used", "Leads", "Qualified", "Hot %", "Won", "Billed", "CPL", "Qualified CPL", "Cost per order", "ROAS", ...gCols, ""].map((h, i) => <th key={i} className={`px-2 py-1.5 ${i ? "text-right" : "text-left"}`}>{h}{h === "ROAS" && <InfoTip text={T.roas} />}{h === "Hot %" && <InfoTip text={T.hot} />}{h === "Impr." && <InfoTip text={T.google} />}</th>)}
               </tr></thead>
               <tbody>
                 {campaigns.map((c) => {
                   const r = byId.get(String(c._id)) || {};
+                  const g = adsBy[String(c._id)]; // feature 66 slice 2
                   return (
                     <tr key={c._id} className="border-t border-gray-100 align-top">
                       <td className="px-2 py-2">
                         <p className="font-medium text-gray-900">{c.name}</p>
                         {c.ownerName && <p className="text-[11px] text-gray-500">Owner: {c.ownerName}</p>}
+                        {c.agencyName && <p className="text-[11px] text-gray-500">Agency: {c.agencyName}</p>}
+                        {g?.linked > 0 && <p className="text-[11px] text-blue-700">Google: {g.linked} linked</p>}
                         <p className="text-xs text-gray-500"><span className={`mr-1.5 rounded px-1.5 py-0.5 ${STATUS_TONE[c.status] || ""}`}>{c.status}</span>{c.platform} · source "{c.match?.source}"{c.match?.adIds?.length ? ` · ad ids ${c.match.adIds.join(", ")}` : ""} · {dayOf(c.startDate)} → {c.endDate ? dayOf(c.endDate) : "running"}</p>
                       </td>
                       <td className="px-2 text-right tabular-nums">
@@ -322,10 +352,13 @@ export default function Campaigns() {
                       <td className="px-2 text-right tabular-nums">{inr(r.qualifiedCpl)}</td>
                       <td className="px-2 text-right tabular-nums">{inr(r.costPerOrder)}</td>
                       <td className="px-2 text-right font-semibold tabular-nums">{roasText(r.roas)}</td>
+                      {adsOn && (g ? <>{[g.impressions, g.clicks].map((v, i) => <td key={i} className="px-2 text-right tabular-nums">{(v || 0).toLocaleString("en-IN")}</td>)}<td className="px-2 text-right tabular-nums">{g.ctr == null ? "–" : `${g.ctr}%`}</td><td className="px-2 text-right tabular-nums">{g.cpc == null ? "–" : `₹${g.cpc.toLocaleString("en-IN")}`}</td><td className="px-2 text-right tabular-nums">{(g.conversions || 0).toLocaleString("en-IN")}</td></> : gCols.map((h) => <td key={h} className="px-2 text-right text-gray-400">–</td>))}
                       <td className="whitespace-nowrap px-2 text-right">
                         {canEdit && <Button size="sm" variant="ghost" title="Add spend" onClick={() => setSpendFor(c)}><Wallet className="h-4 w-4" /></Button>}
                         <Button size="sm" variant="ghost" title="Spend list" onClick={() => setListFor(c)}><Receipt className="h-4 w-4" /></Button>
                         {canEdit && <Button size="sm" variant="ghost" title="Link past leads" onClick={() => link(c)}><Link2 className="h-4 w-4" /></Button>}
+                        {GOOGLE_LINKABLE.includes(c.platform) && (adsOn || g) && <Button size="sm" variant="ghost" title="Google campaigns (link Google Ads)" onClick={() => setGoogleFor(c)}><Globe className="h-4 w-4" /></Button>}
+                        {g?.linked > 0 && <Button size="sm" variant="ghost" title="Google Ads day by day" onClick={() => setDailyFor(c)}><CalendarDays className="h-4 w-4" /></Button>}
                         {canEdit && <Button size="sm" variant="ghost" title="Edit" onClick={() => setForm({ campaign: c })}><Pencil className="h-4 w-4" /></Button>}
                         {canDelete && <Button size="sm" variant="ghost" title="Delete (only with no spend)" className="text-red-600" onClick={() => remove(c)}><Trash2 className="h-4 w-4" /></Button>}
                       </td>
@@ -340,7 +373,7 @@ export default function Campaigns() {
                     <td className="px-2 text-right tabular-nums" title={hotTitle(noCampaign)}>{noCampaign.hotPct == null ? "–" : `${noCampaign.hotPct}%`}</td>
                     <td className="px-2 text-right tabular-nums">{(noCampaign.won || 0).toLocaleString("en-IN")}</td>
                     <td className="px-2 text-right tabular-nums">{noCampaign.billed ? inr(noCampaign.billed) : "–"}</td>
-                    <td colSpan={5} />
+                    <td colSpan={5 + gCols.length} />
                   </tr>
                 )}
               </tbody>
@@ -349,6 +382,9 @@ export default function Campaigns() {
         )}
       </div>
       {res.data && <ReportFooter {...footer} />}
+      </>)}
+      <GoogleLinkDialog campaign={googleFor} canEdit={canEdit} onClose={() => setGoogleFor(null)} />
+      <CampaignAdsDialog campaign={dailyFor} onClose={() => setDailyFor(null)} />
       <CampaignForm open={!!form} campaign={form?.campaign || null} meta={meta} decides={isCA || ["Super Admin", "Superadmin"].includes(user?.role)} owners={owners} canOwner={canOwner} me={myId} onClose={() => setForm(null)} />
       <SpendForm campaign={spendFor} meta={meta} onClose={() => setSpendFor(null)} />
       <SpendList campaign={listFor} onClose={() => setListFor(null)} />

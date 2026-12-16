@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiRequest, queryClient } from '@/lib/queryClient';
@@ -810,7 +812,7 @@ export default function PendingRequestsTab() {
                     </CardTitle>
                     <div className="flex items-center gap-2 text-sm text-slate-500 flex-wrap">
                       <span className="font-medium text-blue-700 bg-blue-100/50 px-2 rounded-md">
-                        {order.machineCode} - {order.machineName}
+                        {order.machineCode} - {productLabel({ name: order.machineName, variant: order.machineVariant })}
                       </span>
                       {order.orderKind === 'ChildPart' && (
                         <span className="text-[11px] font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">

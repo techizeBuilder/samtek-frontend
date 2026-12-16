@@ -99,7 +99,8 @@ function TaskSizesCard({ canEdit }) {
           <span className="text-slate-600">Long = more, split into steps of ≤ {s.stepMaxDays} working days ({s.stepMaxDays * s.hoursPerDay} h)</span>
           <span className="text-slate-400">A working day = {s.hoursPerDay} h</span>
           <span className="text-slate-600">On time with a grace of {s.graceShortMinutes} min (short) · {s.graceMediumHours} h (medium) · {s.graceLongDays} day{s.graceLongDays === 1 ? '' : 's'} (long)</span>
-          {canEdit && <Button size="sm" variant="outline" className="h-7 ml-auto" onClick={() => setF({ shortMaxHours: s.shortMaxHours, mediumMaxDays: s.mediumMaxDays, hoursPerDay: s.hoursPerDay, stepMaxDays: s.stepMaxDays, graceShortMinutes: s.graceShortMinutes, graceMediumHours: s.graceMediumHours, graceLongDays: s.graceLongDays })}><Pencil className="h-3.5 w-3.5 mr-1" /> Change</Button>}
+          <span className="text-slate-600">Tell management after {s.escalateAfterDays ?? 3} working days overdue</span>
+          {canEdit && <Button size="sm" variant="outline" className="h-7 ml-auto" onClick={() => setF({ shortMaxHours: s.shortMaxHours, mediumMaxDays: s.mediumMaxDays, hoursPerDay: s.hoursPerDay, stepMaxDays: s.stepMaxDays, graceShortMinutes: s.graceShortMinutes, graceMediumHours: s.graceMediumHours, graceLongDays: s.graceLongDays, escalateAfterDays: s.escalateAfterDays ?? 3 })}><Pencil className="h-3.5 w-3.5 mr-1" /> Change</Button>}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -109,6 +110,7 @@ function TaskSizesCard({ canEdit }) {
           <span>A step ≤{num('stepMaxDays')}working days</span>
           <span>A working day ={num('hoursPerDay', 1)}h</span>
           <span>Grace: short{num('graceShortMinutes', 5)}min · medium{num('graceMediumHours')}h · long{num('graceLongDays')}days</span>
+          <span>Tell management after{num('escalateAfterDays')}working days overdue</span>
           <span className="ml-auto flex gap-2"><Button size="sm" className="h-7" disabled={busy} onClick={save}>Save</Button><Button size="sm" variant="ghost" className="h-7" onClick={() => setF(null)}>Cancel</Button></span>
           <p className="w-full text-[11px] text-slate-400">New sizes apply to tasks given from now on; tasks already given keep their size. The grace is how late a first submission can be and still count as on time in the score (No delay).</p>
         </div>

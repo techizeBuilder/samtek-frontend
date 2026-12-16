@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -318,7 +320,7 @@ const PackedOrders = () => {
       toast({ title: "Error", description: "Mobile number not found", variant: "destructive" });
       return;
     }
-    const message = `Dear ${item.customer.name},\n\nYour order *${item.orderCode}* for *${item.machineName || 'machinery'}* has been packed and is ready for dispatch.\n\n*Total Amount:* ₹${(item.displayTotal || 0).toLocaleString('en-IN')}\n*Amount Paid:* ₹${(item.displayPaid || 0).toLocaleString('en-IN')}\n*Balance Due:* ₹${(item.displayDue || 0).toLocaleString('en-IN')}\n\nKindly clear the final payment and share the payment receipt/proof so we can initiate dispatch.\n\nThank you,\nAccounts Team\n${displayCompanyName}`;
+    const message = `Dear ${item.customer.name},\n\nYour order *${item.orderCode}* for *${item.machineName ? productLabel({ name: item.machineName, variant: item.machineVariant }) : 'machinery'}* has been packed and is ready for dispatch.\n\n*Total Amount:* ₹${(item.displayTotal || 0).toLocaleString('en-IN')}\n*Amount Paid:* ₹${(item.displayPaid || 0).toLocaleString('en-IN')}\n*Balance Due:* ₹${(item.displayDue || 0).toLocaleString('en-IN')}\n\nKindly clear the final payment and share the payment receipt/proof so we can initiate dispatch.\n\nThank you,\nAccounts Team\n${displayCompanyName}`;
     const result = await sendWhatsApp(item.customer.mobile, message);
     if (result.automatic) {
       toast({ title: "Sent!", description: "Payment request sent automatically via WhatsApp" });
@@ -340,7 +342,7 @@ const PackedOrders = () => {
       return;
     }
     const subject = `Payment Request: Order ${item.orderCode} Packed & Ready | ${displayCompanyName}`;
-    const body = `Dear ${item.customer.name},\n\nWe are pleased to inform you that your order ${item.orderCode} has been successfully packed and is ready for dispatch.\n\nSummary:\n- Order: ${item.orderCode}\n- Packed Items: ${item.machineName || 'Machinery'} (Serial: ${item.serialNumber || 'N/A'})\n- Total Amount: Rs. ${(item.displayTotal || 0).toLocaleString('en-IN')}\n- Paid Amount: Rs. ${(item.displayPaid || 0).toLocaleString('en-IN')}\n- Balance Amount: Rs. ${(item.displayDue || 0).toLocaleString('en-IN')}\n\nPlease transfer the balance amount and send us the transaction receipt.\n\nBest regards,\nAccounts Department\n${displayCompanyName}`;
+    const body = `Dear ${item.customer.name},\n\nWe are pleased to inform you that your order ${item.orderCode} has been successfully packed and is ready for dispatch.\n\nSummary:\n- Order: ${item.orderCode}\n- Packed Items: ${item.machineName ? productLabel({ name: item.machineName, variant: item.machineVariant }) : 'Machinery'} (Serial: ${item.serialNumber || 'N/A'})\n- Total Amount: Rs. ${(item.displayTotal || 0).toLocaleString('en-IN')}\n- Paid Amount: Rs. ${(item.displayPaid || 0).toLocaleString('en-IN')}\n- Balance Amount: Rs. ${(item.displayDue || 0).toLocaleString('en-IN')}\n\nPlease transfer the balance amount and send us the transaction receipt.\n\nBest regards,\nAccounts Department\n${displayCompanyName}`;
     setEmailModal({ open: true, to: item.customer.email, subject, message: body });
   };
 
@@ -489,7 +491,7 @@ const PackedOrders = () => {
                               // before the pointer ever reached the scrollable list).
                               <div className="relative inline-block group cursor-pointer">
                                 <div className="truncate">
-                                  <span className="font-medium text-slate-800 text-sm">{first.machineName}</span>
+                                  <ProductName name={first.machineName} variant={first.machineVariant} nameClassName="font-medium text-slate-800 text-sm" subClassName="text-xs font-normal text-slate-500" />
                                   {extra > 0 && (
                                     <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 align-middle">
                                       +{extra} more
@@ -506,7 +508,7 @@ const PackedOrders = () => {
                                     <div className="space-y-1.5 max-h-56 overflow-y-auto">
                                       {list.map((pj, idx) => (
                                         <div key={pj.jobId || idx} className="leading-normal">
-                                          <div className="font-medium text-slate-100">{pj.machineName}</div>
+                                          <ProductName name={pj.machineName} variant={pj.machineVariant} nameClassName="font-medium text-slate-100" subClassName="text-xs text-slate-300" />
                                           <div className="text-slate-400">SN: {pj.serialNumber || 'N/A'}</div>
                                         </div>
                                       ))}
@@ -772,7 +774,7 @@ const PackedOrders = () => {
                       <div className="space-y-1.5">
                         {(viewDetailItem.packedJobs && viewDetailItem.packedJobs.length > 0 ? viewDetailItem.packedJobs : [viewDetailItem]).map((pj, idx) => (
                           <div key={pj.jobId || idx} className="flex items-center justify-between text-sm bg-white rounded-lg border border-slate-100 px-3 py-1.5">
-                            <span className="font-bold text-slate-800">{pj.machineName || '—'}</span>
+                            <ProductName name={pj.machineName || '—'} variant={pj.machineVariant} nameClassName="font-bold text-slate-800" subClassName="text-xs font-normal text-slate-500" />
                             <span className="font-mono text-xs text-slate-500">{pj.machineCode} · SN: {pj.serialNumber || 'N/A'}</span>
                           </div>
                         ))}

@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -289,7 +291,7 @@ const NocRequest = () => {
         startY: 108,
         head: [['Sr.', 'Description of Goods', 'Qty', 'Unit']],
         body: [
-          ['1', `${data.machineName} (${data.machineCode})\nSN: ${data.serialNumber}`, '1', 'Lot']
+          ['1', `${productLabel({ name: data.machineName, variant: data.machineVariant })} (${data.machineCode})\nSN: ${data.serialNumber}`, '1', 'Lot']
         ],
         theme: 'grid',
         headStyles: {
@@ -647,7 +649,7 @@ const NocRequest = () => {
                     <div className="text-xs text-slate-500">{item.customerMobile}</div>
                   </TableCell>
                   <TableCell>
-                    <div className="font-medium text-slate-900">{item.machineName}</div>
+                    <ProductName name={item.machineName} variant={item.machineVariant} nameClassName="font-medium text-slate-900" subClassName="text-xs font-normal text-slate-500" />
                     <div className="text-xs text-slate-500">SN: {item.serialNumber}</div>
                   </TableCell>
                   <TableCell className="text-right">

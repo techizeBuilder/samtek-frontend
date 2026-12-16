@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -102,7 +104,7 @@ export default function StoreTransferLogsTab() {
                         {group.machineCode || group.order?.machineCode || 'Unknown Machine'}
                       </span>
                       {group.order?.machineName && (
-                        <span className="text-slate-500 font-medium">— {group.order.machineName}</span>
+                        <span className="text-slate-500 font-medium">— {productLabel({ name: group.order.machineName, variant: group.order.machineVariant })}</span>
                       )}
                     </div>
                   </div>

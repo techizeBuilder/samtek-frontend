@@ -130,6 +130,8 @@ export default function MarketingExpenses() {
   // Marketing Head (or Superadmin) can manage everyone's entries; Marketing
   // Employee can only manage their own — mirrors the backend's canManage rule.
   const canManage = (exp) => {
+    if (exp.agency || exp.bill?.status) return false; // feature 62 slice 2: an agency bill is changed on the Agencies page
+    if (exp.ads?.extId) return false; // feature 66 slice 2: from Google Ads, changes with Google
     if (user?.role === 'Marketing Head' || user?.role === 'Superadmin' || user?.role === 'Super Admin') return true;
     return exp.addedBy?._id === user?._id || exp.addedBy === user?._id;
   };
@@ -243,11 +245,13 @@ export default function MarketingExpenses() {
                     </TableCell>
                     <TableCell className="font-bold text-slate-900">₹{exp.amount.toLocaleString()}</TableCell>
                     <TableCell className="max-w-[220px] truncate text-sm text-slate-600" title={exp.notes}>
+                      {exp.agency?.name && <span className="mr-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-800" title="An agency bill: changed on the Agencies page">{exp.agency.name}{exp.bill?.status && exp.bill.status !== 'Approved' ? ` · ${exp.bill.status} (not counted)` : ''}</span>}
+                      {exp.ads?.extId && <span className="mr-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700" title="From Google Ads: it changes with Google. Unlink the Google campaign on Campaigns to remove it.">From Google Ads, before GST</span>}
                       {exp.campaignId?.name && <span className="mr-1.5 rounded bg-purple-50 px-1.5 py-0.5 text-[11px] text-purple-700" title="Campaign">{exp.campaignId.name}</span>}
                       {exp.notes || <span className="text-slate-300">—</span>}
                     </TableCell>
                     <TableCell className="text-sm font-medium text-slate-700">
-                      {exp.addedBy?.fullName || exp.addedBy?.username || '—'}
+                      {exp.ads?.extId ? 'Google Ads' : exp.addedBy?.fullName || exp.addedBy?.username || '—'}
                     </TableCell>
                     <TableCell className="text-xs text-slate-500 whitespace-nowrap">
                       {new Date(exp.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
@@ -282,6 +286,7 @@ export default function MarketingExpenses() {
           <div className="text-sm text-slate-500">
             Showing {expenses.length} of {pagination.totalRecords} entries
             {pagination.totalRecords > 0 && <span className="ml-2 font-medium text-slate-700">· Page total: ₹{periodTotal.toLocaleString()}</span>}
+            {listRes?.waiting?.count > 0 && <span className="ml-2 text-amber-700">· ₹{listRes.waiting.total.toLocaleString()} in agency bills waiting for the Company Admin (not counted)</span>}
           </div>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>

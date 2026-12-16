@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { orderApi } from '@/api/orderService';
@@ -455,7 +457,7 @@ const DealVerifications = () => {
                           {products.length > 0
                             ? products.map((p, i) => (
                                 <span key={i}>
-                                  {p.product?.name || p.product?.itemName || p.product || 'Item'} ×{p.quantity}
+                                  {p.product?.name ? productLabel(p.product) : (p.product?.itemName || p.product || 'Item')} ×{p.quantity}
                                   {i < products.length - 1 ? ', ' : ''}
                                 </span>
                               ))
@@ -875,7 +877,7 @@ const DealVerifications = () => {
                                       : '-';
                                     return (
                                       <span key={p.product?._id || i} className="block text-gray-700 mt-0.5">
-                                        {p.product?.name || 'Item'}: <strong className="text-blue-700">{wLabel}</strong>
+                                        {p.product?.name ? productLabel(p.product) : 'Item'}: <strong className="text-blue-700">{wLabel}</strong>
                                       </span>
                                     );
                                   })
@@ -1060,7 +1062,7 @@ const DealVerifications = () => {
                       {o.products.map((p, i) => (
                         <div key={i} className="flex justify-between text-sm py-1 border-b border-gray-100 last:border-0">
                           <div>
-                            <span className="font-medium">{p.product?.name || p.product?.itemName || `Item ${i+1}`}</span>
+                            {p.product?.name ? <ProductName item={p.product} nameClassName="font-medium" /> : <span className="font-medium">{p.product?.itemName || `Item ${i+1}`}</span>}
                             <span className="text-gray-500 text-xs ml-2">× {p.quantity} @ {fmtAmt(p.price)}</span>
                           </div>
                           <span className="font-semibold text-green-700">{fmtAmt(p.total)}</span>

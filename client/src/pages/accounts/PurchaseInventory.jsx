@@ -4,7 +4,7 @@ import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Wrench, Package, Cog, Search, Save, IndianRupee, Boxes, Layers, Puzzle, Timer, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Wrench, Package, Cog, Search, Save, IndianRupee, Boxes, Layers, Puzzle, Timer, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 
 // Purchase > Inventory — three read views over the same Item collection R&D
 // uses (Inventory / Product Master / Motor Master), bucketed by productKind,
@@ -97,6 +97,72 @@ const stockWeightKg = (item) =>
 // delivery estimate will use — history from 3 receipts / trips first.
 const PAGE_SIZE = 50;
 
+// ── Feature 70 (16 Dec 2026): a fabrication item's price is per SIZE. docs/client-features-2026-12/70-*.md ──
+const sizeText = (v) => [v.designation, Object.entries(v.values || {}).map(([k, x]) => `${k} ${x}`).join(' · ')].filter(Boolean).join(' — ') || 'Size';
+const dateText = (d) => (d ? new Date(d).toLocaleDateString('en-IN') : '');
+const priceSourceText = (v) => {
+  if (!(Number(v.weightUnitPrice) > 0)) return { text: 'Price pending', cls: 'text-amber-700 font-semibold' };
+  if (v.priceSource === 'Purchase') return { text: `Last purchase · ${dateText(v.priceAt)}${v.priceRef ? ` · ${v.priceRef}` : ''}`, cls: 'text-emerald-700' };
+  if (v.priceSource === 'ItemCopy') return { text: "Manual (from the item's old price)", cls: 'text-slate-500' };
+  return { text: `Manual · ${dateText(v.priceAt)}${v.priceByName ? ` · ${v.priceByName}` : ''}`, cls: 'text-slate-500' };
+};
+/** The item row's summary: "₹230–295/kg", "₹295/kg", plus "· 3 of 7 pending". */
+const sizesSummary = (item) => {
+  const sizes = (item.dimensionVariants || []);
+  const priced = sizes.map((v) => Number(v.weightUnitPrice)).filter((p) => p > 0);
+  const pending = sizes.length - priced.length;
+  const range = priced.length ? (Math.min(...priced) === Math.max(...priced) ? `₹${Math.min(...priced).toLocaleString('en-IN')}/kg` : `₹${Math.min(...priced).toLocaleString('en-IN')}–${Math.max(...priced).toLocaleString('en-IN')}/kg`) : '';
+  return { range, pending, total: sizes.length };
+};
+
+function SizePrices({ item, canEdit, onSaved, accent }) {
+  const { toast } = useToast();
+  const [drafts, setDrafts] = useState({});
+  const [saving, setSaving] = useState(null);
+  const sizes = item.dimensionVariants || [];
+  const save = async (v) => {
+    const val = drafts[v._id];
+    if (!(Number(val) > 0)) { toast({ title: 'Invalid price', description: 'Enter a price per kg above 0.', variant: 'destructive' }); return; }
+    setSaving(v._id);
+    try {
+      await apiRequest('PUT', `/api/accounts/purchases/inventory/${item._id}/sizes/${v._id}/weight-unit-price`, { weightUnitPrice: Number(val) });
+      toast({ title: 'Saved', description: `${item.code} · ${sizeText(v)}: ₹${Number(val).toLocaleString('en-IN')}/kg` });
+      setDrafts((d) => ({ ...d, [v._id]: undefined }));
+      onSaved();
+    } catch (err) {
+      toast({ title: 'Save Failed', description: err.message || 'Could not save', variant: 'destructive' });
+    } finally { setSaving(null); }
+  };
+  if (!sizes.length) return <p className="px-4 py-3 text-xs text-slate-400">No sizes on this item.</p>;
+  return (
+    <table className="w-full text-xs">
+      <thead className="text-[11px] uppercase text-slate-400">
+        <tr><th className="px-3 py-1.5 text-left">Size</th><th className="px-3 py-1.5 text-right">Stock</th><th className="px-3 py-1.5 text-right">Price per kg</th><th className="px-3 py-1.5 text-left">From</th><th /></tr>
+      </thead>
+      <tbody>{sizes.map((v) => {
+        const src = priceSourceText(v);
+        const draft = drafts[v._id] ?? (Number(v.weightUnitPrice) > 0 ? String(v.weightUnitPrice) : '');
+        return (
+          <tr key={v._id} className="border-t border-slate-100">
+            <td className="px-3 py-1.5 text-slate-700">{sizeText(v)}{v.isLeftover && <span className="ml-1.5 rounded bg-slate-100 px-1 text-[10px] text-slate-500">leftover</span>}{v.isDiscontinued && <span className="ml-1.5 rounded bg-slate-100 px-1 text-[10px] text-slate-500">retired</span>}</td>
+            <td className="px-3 py-1.5 text-right text-slate-600 tabular-nums">{Number(v.subStock || 0).toLocaleString('en-IN')} pcs · {(Number(v.subStock || 0) * Number(v.weightPerPieceKg || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg</td>
+            <td className="px-3 py-1.5 text-right">
+              <span className="text-slate-400">₹</span>
+              <input type="number" min={0} step="0.01" placeholder="pending" value={draft} disabled={!canEdit}
+                onChange={(e) => setDrafts((d) => ({ ...d, [v._id]: e.target.value }))}
+                className={`ml-1 w-24 rounded-md border border-slate-300 px-2 py-1 text-right text-xs focus:outline-none focus:ring-2 ${accent.ring} disabled:opacity-50`} />
+              <span className="ml-1 text-slate-400">/kg</span>
+            </td>
+            <td className={`px-3 py-1.5 ${src.cls}`}>{src.text}</td>
+            <td className="px-3 py-1.5 text-right">{canEdit && <button type="button" disabled={saving === v._id || draft === (Number(v.weightUnitPrice) > 0 ? String(v.weightUnitPrice) : '')} onClick={() => save({ ...v, _id: v._id })}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-white disabled:opacity-40 ${accent.button}`}><Save className="h-3 w-3" />{saving === v._id ? 'Saving…' : 'Save'}</button>}</td>
+          </tr>
+        );
+      })}</tbody>
+    </table>
+  );
+}
+
 function buyDaysLine(b) {
   if (!b) return null;
   const sofar = b.receipts ? ` · ${b.receipts} receipt${b.receipts === 1 ? '' : 's'} so far (history from 3)` : '';
@@ -135,7 +201,9 @@ function InventoryCostPanel({ tab }) {
   // Fabrication items (Item.fabricationRef set) are priced per kg
   // (weightUnitPrice), not per piece (purchaseCost) — see Inventory.js's
   // weightUnitPrice field comment for why the two can't be the same field.
-  const costOf = (it) => (it.fabricationRef ? it.weightUnitPrice : it.purchaseCost);
+  // Feature 70: a fabrication item is priced per size (its own rows below), never by the item's one ₹/kg.
+  const costOf = (it) => (it.fabricationRef ? null : it.purchaseCost);
+  const [openSizes, setOpenSizes] = useState({});
   const savedCost = (it) => (costOf(it) != null ? String(costOf(it)) : '');
   const savedDays = (it) => (Number(it.leadTime) > 0 ? String(it.leadTime) : '');
   useEffect(() => {
@@ -154,7 +222,7 @@ function InventoryCostPanel({ tab }) {
     const isFabrication = !!item.fabricationRef;
     const cost = String(d.cost ?? '');
     const days = String(d.days ?? '').trim();
-    const costChanged = cost !== savedCost(item);
+    const costChanged = !isFabrication && cost !== savedCost(item);
     const daysChanged = days !== savedDays(item);
     if (!costChanged && !daysChanged) {
       toast({ title: 'Nothing changed', description: `${item.code}: the cost and the usual days to buy are as saved.` });
@@ -266,8 +334,10 @@ function InventoryCostPanel({ tab }) {
                 </tr>
               ) : items.map((item) => {
                 const line = buyDaysLine(item.buyDays);
+                const summ = item.fabricationRef ? sizesSummary(item) : null; // feature 70
                 return (
-                  <tr key={item._id} className="border-t border-slate-50 hover:bg-slate-50/70 transition-colors">
+                  <React.Fragment key={item._id}>
+                  <tr className="border-t border-slate-50 hover:bg-slate-50/70 transition-colors">
                     <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700">{item.code}</td>
                     <td className="px-4 py-3">
                       <div className="font-medium text-slate-900">{item.name}</div>
@@ -287,6 +357,14 @@ function InventoryCostPanel({ tab }) {
                         : <>{item.qty ?? 0} {item.unit || ''}</>}
                     </td>
                     <td className="px-4 py-3">
+                      {summ ? (
+                        <div className="text-right">
+                          <button type="button" onClick={() => setOpenSizes((o) => ({ ...o, [item._id]: !o[item._id] }))} className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-900">
+                            {summ.range || <span className="text-amber-700">Price pending</span>}<ChevronDown className={`h-3.5 w-3.5 transition-transform ${openSizes[item._id] ? 'rotate-180' : ''}`} />
+                          </button>
+                          <div className="text-[11px] text-slate-400">{summ.total} size{summ.total === 1 ? '' : 's'}{summ.pending ? <span className="text-amber-700"> · {summ.pending} pending</span> : ''}</div>
+                        </div>
+                      ) : (
                       <div className="flex items-center justify-end gap-1">
                         <span className="text-slate-400 text-xs">₹</span>
                         <input
@@ -299,8 +377,8 @@ function InventoryCostPanel({ tab }) {
                           disabled={!canEdit}
                           className={`w-28 border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-right focus:outline-none focus:ring-2 ${tab.accent.ring} disabled:opacity-50 disabled:cursor-not-allowed`}
                         />
-                        {item.fabricationRef && <span className="text-slate-400 text-xs">/kg</span>}
                       </div>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
@@ -334,6 +412,10 @@ function InventoryCostPanel({ tab }) {
                       )}
                     </td>
                   </tr>
+                  {summ && openSizes[item._id] && (
+                    <tr className="bg-slate-50/60"><td colSpan={9} className="px-4 pb-3"><SizePrices item={item} canEdit={canEdit} onSaved={refetch} accent={tab.accent} /></td></tr>
+                  )}
+                  </React.Fragment>
                 );
               })}
             </tbody>

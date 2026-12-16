@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
 import { apiRequest } from '@/lib/queryClient';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -384,8 +385,9 @@ export default function PlantMaster() {
             return (
               <div key={entry.item} className="bg-slate-50 border border-slate-100 rounded-md px-2.5 py-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-slate-700 truncate">
-                    <span className="font-mono font-semibold text-blue-700">{it?.code || '—'}</span> {it?.name || '(item no longer available)'}
+                  <span className="flex min-w-0 items-start gap-1.5 text-xs text-slate-700">
+                    <span className="font-mono font-semibold text-blue-700">{it?.code || '—'}</span>
+                    {it ? <ProductName item={it} nameClassName="text-slate-700" subClassName="text-[11px] text-slate-500" /> : '(item no longer available)'}
                   </span>
                   <div className="flex items-center gap-2 flex-shrink-0">
                     <Input type="number" min="1" className="w-16 h-7 text-xs bg-white" value={entry.quantity} onChange={e => setQty('machines', state, setState, entry.item, e.target.value)} onBlur={() => normalizeQty('machines', state, setState, entry.item)} />
@@ -681,7 +683,7 @@ export default function PlantMaster() {
                       return (
                         <div key={i} className="py-1.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs"><span className="font-mono font-semibold text-blue-700">{e.item?.code || '—'}</span> {e.item?.name || '(removed)'}</span>
+                            <span className="flex min-w-0 items-start gap-1.5 text-xs"><span className="font-mono font-semibold text-blue-700">{e.item?.code || '—'}</span>{e.item ? <ProductName item={e.item} nameClassName="text-slate-800" subClassName="text-[11px] text-slate-500" /> : '(removed)'}</span>
                             <span className="text-xs font-semibold text-slate-600">x{e.quantity}</span>
                           </div>
                           {power && <p className="text-[10px] text-amber-700 mt-0.5 flex items-center gap-1"><Zap className="h-3 w-3" /> {power}</p>}
@@ -699,7 +701,7 @@ export default function PlantMaster() {
                   <div className="divide-y divide-slate-100">
                     {selected.motors.map((e, i) => (
                       <div key={i} className="flex items-center justify-between py-1.5">
-                        <span className="text-xs"><span className="font-mono font-semibold text-blue-700">{e.item?.code || '—'}</span> {e.item?.name || '(removed)'}</span>
+                        <span className="flex min-w-0 items-start gap-1.5 text-xs"><span className="font-mono font-semibold text-blue-700">{e.item?.code || '—'}</span>{e.item ? <ProductName item={e.item} nameClassName="text-slate-800" subClassName="text-[11px] text-slate-500" /> : '(removed)'}</span>
                         <span className="text-xs font-semibold text-slate-600">x{e.quantity}</span>
                       </div>
                     ))}
@@ -857,7 +859,7 @@ function AddMachineDialog({ machines, masterOptions, existingIds, powerLine, onA
               <label key={m._id} className="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 cursor-pointer text-sm">
                 <input type="radio" name="machine-pick" checked={selectedId === m._id} onChange={() => setSelectedId(m._id)} />
                 <span className="font-mono text-xs font-semibold text-blue-700">{m.code}</span>
-                <span className="text-slate-700 truncate">{m.name}</span>
+                <ProductName item={m} nameClassName="text-slate-700" subClassName="text-xs text-slate-500" />
               </label>
             ))}
           </div>
@@ -920,7 +922,7 @@ function AddMotorDialog({ motors, existingIds, onAdd, onClose }) {
               <label key={m._id} className="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 cursor-pointer text-sm">
                 <input type="radio" name="motor-pick" checked={selectedId === m._id} onChange={() => setSelectedId(m._id)} />
                 <span className="font-mono text-xs font-semibold text-blue-700">{m.code}</span>
-                <span className="text-slate-700 truncate">{m.name}</span>
+                <ProductName item={m} nameClassName="text-slate-700" subClassName="text-xs text-slate-500" />
               </label>
             ))}
           </div>

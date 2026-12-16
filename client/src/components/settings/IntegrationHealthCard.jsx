@@ -81,8 +81,8 @@ export default function IntegrationHealthCard() {
                       <div className="whitespace-nowrap">{when(r.lastFailAt)}</div>
                       {r.lastError && (r.status === 'failing' || r.status === 'failed') && <div className="mt-0.5 max-w-[260px] text-[11px] text-red-600">{r.lastError}</div>}
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums text-slate-800">{r.enabled ? r.leadsToday : '–'}</td>
-                    <td className="py-2 whitespace-nowrap text-slate-600">{when(r.lastLeadAt)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums text-slate-800">{r.enabled && r.kind !== 'report' ? r.leadsToday : '–'}</td>
+                    <td className="py-2 whitespace-nowrap text-slate-600">{r.kind === 'report' ? '–' : when(r.lastLeadAt)}</td>
                   </tr>
                 );
               })}

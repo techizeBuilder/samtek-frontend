@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState } from 'react';
 import { usePackagingDispatch } from '@/contexts/PackagingDispatchContext';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -84,7 +86,7 @@ function CreateDispatchModal({ group, onClose }) {
             <ul className="space-y-0.5 max-h-24 overflow-y-auto">
               {group.jobs.map(s => (
                 <li key={s._id} className="text-xs text-indigo-800">
-                  {s.machineName}{(s.quantity || 1) > 1 ? ` ×${s.quantity}` : ''} · SN: {s.serialNumber}
+                  {productLabel({ name: s.machineName, variant: s.machineVariant })}{(s.quantity || 1) > 1 ? ` ×${s.quantity}` : ''} · SN: {s.serialNumber}
                 </li>
               ))}
             </ul>
@@ -300,7 +302,7 @@ export default function DispatchPlanning() {
                     {group.jobs.map(j => (
                       <div key={j._id} className="flex items-start gap-2">
                         <Package className="h-3.5 w-3.5 text-slate-400 mt-0.5 flex-shrink-0" />
-                        <span>{j.machineName}{(j.quantity || 1) > 1 ? ` ×${j.quantity}` : ''} — <span className="text-slate-400">SN: {j.serialNumber}</span></span>
+                        <span>{productLabel({ name: j.machineName, variant: j.machineVariant })}{(j.quantity || 1) > 1 ? ` ×${j.quantity}` : ''} — <span className="text-slate-400">SN: {j.serialNumber}</span></span>
                       </div>
                     ))}
                   </div>

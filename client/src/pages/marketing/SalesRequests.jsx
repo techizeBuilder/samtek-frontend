@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { mediaUrl } from '@/lib/mediaUrl';
 import {
   Inbox, Clock, CheckCircle2, XCircle, User, Building2, Send,
   Film, FileText, Image as ImageIcon, SearchX, CheckSquare, Square, RefreshCw
@@ -17,10 +18,8 @@ import {
 const IMAGE_TYPES = ['JPG', 'JPEG', 'PNG', 'WEBP'];
 const VIDEO_TYPES = ['MP4', 'MOV'];
 
-const getFileUrl = (fileUrl) => {
-  const base = window.location.origin.replace(':5173', ':5000').replace(':3000', ':5000');
-  return `${base}/${fileUrl}`;
-};
+// Feature 60 slice 3: a library file's address (a YouTube / Drive link as it is).
+const getFileUrl = (asset) => mediaUrl(asset?.link || asset?.fileUrl);
 
 const STATUS_STYLES = {
   Pending: 'bg-amber-100 text-amber-700',
@@ -30,9 +29,9 @@ const STATUS_STYLES = {
 const STATUS_ICONS = { Pending: Clock, Approved: CheckCircle2, Rejected: XCircle };
 
 const MATCH_MESSAGES = {
-  product: { text: 'Matching content found by product name', cls: 'bg-green-50 border-green-200 text-green-700' },
-  subcategory: { text: 'No exact match by product name — showing Sub-Category content', cls: 'bg-blue-50 border-blue-200 text-blue-700' },
-  category: { text: 'No match by product/sub-category — showing Category content', cls: 'bg-amber-50 border-amber-200 text-amber-700' },
+  // Feature 60 slice 3: the product picked with the request, else its name; categories went with the Library.
+  product: { text: "This product's approved files", cls: 'bg-green-50 border-green-200 text-green-700' },
+  name: { text: "Approved files whose product name matches the request's", cls: 'bg-blue-50 border-blue-200 text-blue-700' },
 };
 
 export default function SalesRequests() {
@@ -159,7 +158,7 @@ export default function SalesRequests() {
                         </span>
                       </CardTitle>
                       <p className="text-xs text-slate-500 mt-1">
-                        {req.category?.name || 'No category'}{req.subcategory?.name ? ` › ${req.subcategory.name}` : ''}
+                        {req.notes ? `"${req.notes}"` : 'No note'}
                         {' · '}{new Date(req.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </p>
                     </div>
@@ -226,7 +225,7 @@ export default function SalesRequests() {
               <Send className="h-5 w-5 text-green-600" />Send Content — {approveReq?.productName}
             </DialogTitle>
             <DialogDescription>
-              {approveReq?.category?.name || 'No category'}{approveReq?.subcategory?.name ? ` › ${approveReq.subcategory.name}` : ''} · Lead {approveReq?.lead?.leadCode}
+              {approveReq?.notes ? `"${approveReq.notes}" · ` : ''}Lead {approveReq?.lead?.leadCode}
             </DialogDescription>
           </DialogHeader>
 
@@ -236,7 +235,7 @@ export default function SalesRequests() {
             <div className="py-12 text-center text-slate-400">
               <SearchX className="h-10 w-10 mx-auto mb-3" />
               <p className="font-medium text-slate-600">Not Found</p>
-              <p className="text-sm">No content related to this product, sub-category or category exists in the library.<br />Please add content via Upload Content first.</p>
+              <p className="text-sm">No approved file of this product is in the Library yet.<br />Add it in Marketing → Library (and approve it) first.</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -260,9 +259,9 @@ export default function SalesRequests() {
                       </div>
                       <div className="h-24 bg-slate-100 flex items-center justify-center overflow-hidden">
                         {IMAGE_TYPES.includes(asset.fileType) ? (
-                          <img src={getFileUrl(asset.fileUrl)} alt={asset.fileName} className="w-full h-full object-cover" onError={e => { e.target.style.display = 'none'; }} />
+                          <img src={getFileUrl(asset)} alt={asset.fileName} className="w-full h-full object-cover" onError={e => { e.target.style.display = 'none'; }} />
                         ) : VIDEO_TYPES.includes(asset.fileType) ? (
-                          <video src={getFileUrl(asset.fileUrl)} className="w-full h-full object-cover" muted preload="metadata" />
+                          <video src={getFileUrl(asset)} className="w-full h-full object-cover" muted preload="metadata" />
                         ) : (
                           <FileText className="h-8 w-8 text-slate-400" />
                         )}
@@ -272,7 +271,7 @@ export default function SalesRequests() {
                           {VIDEO_TYPES.includes(asset.fileType) ? <Film className="h-3 w-3 text-purple-500 shrink-0" /> : IMAGE_TYPES.includes(asset.fileType) ? <ImageIcon className="h-3 w-3 text-blue-500 shrink-0" /> : <FileText className="h-3 w-3 text-slate-400 shrink-0" />}
                           {asset.fileName}
                         </p>
-                        <p className="text-[10px] text-slate-400 truncate">{asset.product || asset.category?.name || asset.fileType}</p>
+                        <p className="text-[10px] text-slate-400 truncate">{asset.kind || asset.product || asset.fileType}</p>
                       </div>
                     </div>
                   );

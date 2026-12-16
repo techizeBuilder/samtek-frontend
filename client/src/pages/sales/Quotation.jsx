@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { provisionalNote } from '@/utils/priceProvisional';
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { resolveLeadProducts, productLabel, plantLabel, variantOf } from '@/lib/productLabel'; // feature 68
 import { useLocation } from 'wouter';
 import {
   ArrowLeft,
@@ -507,8 +509,8 @@ const Quotation = () => {
     // 2026-09-03).
     if (itemsLoading || plantsLoading) return;
 
-    const names = leadData.productRequired.split(',').map(s => s.trim()).filter(Boolean);
-    if (names.length === 0) return;
+    // Feature 68: the lead's picks by id; an old lead's text only when exactly one product / plant fits (never guessed).
+    const wanted = resolveLeadProducts(leadData, productsList, allPlants);
 
     const picked = [];
     const pickedIds = new Set();
@@ -525,20 +527,21 @@ const Quotation = () => {
     };
 
     const blockedPlants = [];
-    names.forEach(name => {
-      const plant = allPlants.find(pl => pl.name === name);
-      if (plant) {
-        // Picked on the lead before one of its machines/motors was
-        // discontinued or un-released — same rule as the Plant dropdown:
-        // not selectable now, so its items aren't auto-added either.
-        if (plant.unavailableItems?.length > 0) { blockedPlants.push(plant); return; }
-        (plant.machines || []).forEach(m => { if (m.item) addPicked(m.item, m.quantity); });
-        (plant.motors || []).forEach(m => { if (m.item) addPicked(m.item, m.quantity); });
-        return;
-      }
-      const item = productsList.find(p => p.name === name);
-      if (item) addPicked(item, 1);
+    wanted.plants.forEach(plant => {
+      // Picked on the lead before one of its machines/motors was
+      // discontinued or un-released — same rule as the Plant dropdown:
+      // not selectable now, so its items aren't auto-added either.
+      if (plant.unavailableItems?.length > 0) { blockedPlants.push(plant); return; }
+      (plant.machines || []).forEach(m => { if (m.item) addPicked(m.item, m.quantity); });
+      (plant.motors || []).forEach(m => { if (m.item) addPicked(m.item, m.quantity); });
     });
+    wanted.products.forEach(item => addPicked(item, 1));
+    if (wanted.ambiguous.length > 0) {
+      toast({
+        title: 'Pick the variant',
+        description: wanted.ambiguous.map(a => `${a.text}: ${a.count} ${a.kind === 'Plant' ? 'plants' : 'variants'} have this name. Add the one you mean.`).join(' · '),
+      });
+    }
 
     if (picked.length > 0) {
       setSelectedItems(picked);
@@ -571,7 +574,7 @@ const Quotation = () => {
       handleUpdateItem(item.id, 'price', msp);
       toast({
         title: 'Price adjusted to MSP',
-        description: `${item.name}: price cannot go below the Minimum Selling Price of ₹${msp.toLocaleString()}.`,
+        description: `${productLabel(item)}: price cannot go below the Minimum Selling Price of ₹${msp.toLocaleString()}.`,
         variant: 'destructive'
       });
     }
@@ -1023,7 +1026,7 @@ const Quotation = () => {
 
       if (af.mode === 'keyword') {
         const kw = af.keyword.toLowerCase();
-        return p.name?.toLowerCase().includes(kw) || p.code?.toLowerCase().includes(kw);
+        return p.name?.toLowerCase().includes(kw) || p.code?.toLowerCase().includes(kw) || variantOf(p).toLowerCase().includes(kw); // feature 68: + the variant
       }
 
       if (af.mode === 'filter') {
@@ -1137,7 +1140,7 @@ const Quotation = () => {
                         (server's getSalesPlants → unavailableItems). */}
                     {allPlants.map(pl => (
                       <SelectItem key={pl._id} value={pl._id} disabled={pl.unavailableItems?.length > 0}>
-                        {pl.name}
+                        {plantLabel(pl)}
                         {pl.unavailableItems?.length > 0 && (
                           <span className="block text-[10px] text-amber-700">
                             Not available — {pl.unavailableItems.map(u => `${u.name} (${u.code}) is ${u.reason === 'Discontinued' ? 'discontinued' : 'not released'}`).join('; ')}
@@ -1308,7 +1311,7 @@ const Quotation = () => {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 font-medium">{p.name}</td>
+                      <td className="px-4 py-3 max-w-[280px]"><ProductName item={p} /></td>
                       <td className="px-4 py-3 text-gray-500">{p.code || '-'}</td>
                       <td className="px-4 py-3">₹{(p.mrp || 0).toLocaleString()}</td>
                       <td className="px-4 py-3">{p.unit}</td>
@@ -1403,6 +1406,7 @@ const Quotation = () => {
                               </button>
                             </div>
                           )}
+                          {variantOf(item) && <div className="text-sm font-medium text-gray-700 truncate" title={variantOf(item)}>{variantOf(item)}</div>}
                           <div className="text-xs text-gray-500">Code: {item.code}</div>
                           {/* Editable Specs + Usage line (replaces description) */}
                           {(() => {
@@ -1943,7 +1947,10 @@ const Quotation = () => {
                         <td className="p-4 border-r border-gray-400 text-left">
                           <div className="flex gap-4">
                             <div className="flex-1 space-y-2">
-                              <div className="text-sm font-bold text-blue-900 border-b pb-1">{item.name}</div>
+                              <div className="border-b pb-1">
+                                <div className="text-sm font-bold text-blue-900">{item.name}</div>
+                                {variantOf(item) && <div className="text-xs font-semibold text-gray-700">{variantOf(item)}</div>}
+                              </div>
                               <div className="font-bold">Product Code: <span className="text-blue-600">{item.code || '-'}</span></div>
                               {(() => {
                                 const buildSpecUsageText = (it) => {

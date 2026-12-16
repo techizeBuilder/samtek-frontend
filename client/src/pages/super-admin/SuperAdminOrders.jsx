@@ -1,4 +1,6 @@
 // Super Admin → Orders (feature 26, 24 Nov 2026): per company, all 8 statuses, paged on the server.
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useEffect, useState } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Receipt, Search } from 'lucide-react';
@@ -105,7 +107,7 @@ function OrderDialog({ id, onClose }) {
                   <tbody>
                     {o.products.map((it, i) => (
                       <tr key={i} className="border-t border-slate-100">
-                        <td className="py-1.5">{it.product?.name || it.name || '–'}</td><td className="py-1.5 text-xs">{it.product?.code || it.code || '–'}</td>
+                        <td className="py-1.5"><ProductName item={it.product} name={it.product?.name || it.name || '–'} nameClassName="" /></td><td className="py-1.5 text-xs">{it.product?.code || it.code || '–'}</td>
                         <td className="py-1.5 text-right tabular-nums">{it.quantity}</td><td className="py-1.5 text-right tabular-nums">{rupees(it.price)}</td>
                         <td className="py-1.5 text-right font-semibold tabular-nums">{rupees((it.quantity || 0) * (it.price || 0))}</td>
                       </tr>

@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -1016,7 +1018,7 @@ export default function SalesOrderList() {
                             <TableRow key={index}>
                               <TableCell>
                                 <div>
-                                  <p className="font-medium">{item.product?.name || item.productName || 'N/A'}</p>
+                                  {item.product?.name ? <ProductName item={item.product} nameClassName="font-medium" /> : <p className="font-medium">{item.productName || 'N/A'}</p>}
                                   <p className="text-sm text-gray-500">{item.product?.code}</p>
                                 </div>
                               </TableCell>

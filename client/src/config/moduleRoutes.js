@@ -26,6 +26,7 @@ const superAdminMenuItems = [
   // { label: 'Inventory', path: '/super-admin/inventory', icon: Package, module: 'inventory' },
   { label: 'Customers', path: '/super-admin/customers', icon: Users, module: 'customers' },
   { label: 'Companies', path: '/super-admin/companies', icon: Building2, module: 'companies' },
+  { label: 'Login log', path: '/super-admin/login-log', icon: History, module: 'companies' }, // feature 64
   // Feature 27 (24 Nov 2026): Role & Permissions removed from the Super Admin (the client's ask);
   // each company's Company Admin sets their people's permissions on their own page.
   { label: 'Settings', path: '/admin/settings', icon: Settings, module: 'settings' },
@@ -446,6 +447,9 @@ const companyAdminMenuItems = [
   { label: 'Sales Funnel', path: '/hrms/CompanyAdmin/sales-funnel', icon: TrendingUp, module: 'hrms' }, // feature 47 slice 2
   { label: 'Campaigns', path: '/hrms/CompanyAdmin/campaigns', icon: Megaphone, module: 'hrms' }, // feature 47 slice 3
   { label: 'Marketing Library', path: '/hrms/CompanyAdmin/library', icon: Image, module: 'hrms' }, // feature 60 slice 2: sees it, approves
+  { label: 'Agencies', path: '/hrms/CompanyAdmin/agencies', icon: Handshake, module: 'hrms' }, // feature 62
+  { label: 'Login log', path: '/hrms/CompanyAdmin/login-log', icon: History, module: 'hrms' }, // feature 64
+  { label: 'Import leads', path: '/hrms/CompanyAdmin/lead-import', icon: Upload, module: 'hrms' }, // feature 65
   // Feature 39 (1 Dec 2026): no Employee Management for the Company Admin (it's HR's work); their people
   // page is Roles & Permissions. The employeeManagement switch stays: it allows their add / edit / delete there.
   { label: 'My Company', path: '/hrms/CompanyAdmin/companies', icon: Building2, module: 'hrms', feature: 'myCompany' },
@@ -577,6 +581,8 @@ const marketingMenuItems = [
   { label: 'Reports', path: '/marketing/reports', icon: BarChart, module: 'marketing', feature: 'reports' },
   { label: 'Sales Funnel', path: '/marketing/funnel', icon: TrendingUp, module: 'marketing', feature: 'salesFunnel' }, // feature 47 slice 2
   { label: 'Campaigns', path: '/marketing/campaigns', icon: Megaphone, module: 'marketing', feature: 'campaigns' }, // feature 47 slice 3
+  { label: 'Agencies', path: '/marketing/agencies', icon: Handshake, module: 'marketing', feature: 'agencies' }, // feature 62
+  { label: 'Import leads', path: '/marketing/lead-import', icon: Upload, module: 'marketing' }, // feature 65 (the Marketing Head)
   { label: 'Audit Logs', path: '/marketing/audit-logs', icon: History, module: 'marketing', feature: 'auditLogs' },
   { label: 'Notifications', path: '/marketing/notifications', icon: Bell, module: 'marketing', feature: 'notifications' },
 ];
@@ -589,6 +595,7 @@ const marketingEmployeeMenuItems = [
   { label: 'My Task', path: '/marketing/my-task', icon: CheckSquare, module: 'marketing' },
   { label: 'Event Flyer', path: '/marketing/events', icon: Image, module: 'marketing', feature: 'eventFlyer' },
   { label: 'Marketing Expenses', path: '/marketing/expenses', icon: Receipt, module: 'marketing', feature: 'expenses' },
+  { label: 'Agencies', path: '/marketing/agencies', icon: Handshake, module: 'marketing', feature: 'agencies' }, // feature 62 (View)
 ];
 
 const storeMenuItems = [

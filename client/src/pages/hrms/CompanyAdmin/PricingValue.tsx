@@ -1,4 +1,6 @@
 /** @format */
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { Percent, Save, Search, ShieldCheck, X } from "lucide-react";
@@ -282,7 +284,7 @@ export default function PricingValue() {
                   <tr key={item._id} className="border-t border-gray-100">
                     <td className="px-2 py-3 font-medium text-gray-800">{item.code}</td>
                     <td className="px-2 py-3 text-gray-600">
-                      {item.name}
+                      <ProductName item={item} nameClassName="text-gray-600" subClassName="text-xs text-gray-500" />
                       {!cost && (
                         <span className="block text-[11px] text-gray-400 italic mt-0.5">
                           Cost not resolved yet — MRP/Sale Price will update once known

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { isBuiltMachine } from '@/lib/machineSource'; // 16 Dec 2026
 import LabourExplain, { LabourMissingNote, PartsProvisionalNote } from '@/components/production/LabourExplain';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRD } from '@/contexts/RDContext';
@@ -32,7 +33,6 @@ const RD_HEAD_ROLE = 'Research & Development Head';
 // per-machine "Child Part / Machine BOM (Legacy)" tab, which stays fully
 // intact and untouched — every manufacturing Machine/Motor is still just one
 // Item either way; only the BOM DOCUMENT is new and parallel.
-const MANUFACTURING_SOURCE_TYPES = ['In House Manufacturing', 'Out Source Manufactured'];
 
 const resolveMediaUrl = (url) => (!url ? '' : (url.startsWith('http') || url.startsWith('data:')) ? url : `${config.baseURL}${url}`);
 const isPdfUrl = (url) => !!url && /\.pdf(\?|$)/i.test(url);
@@ -383,7 +383,7 @@ function MaterialRowsDialog({ open, onClose, mode, inventoryItems, fabricationCa
 export default function MachineBOMTab() {
   const qc = useQueryClient();
   const { machines } = useRD();
-  const manufacturingMachines = machines.filter(m => !m.isDiscontinued && MANUFACTURING_SOURCE_TYPES.includes(m.pSourceType));
+  const manufacturingMachines = machines.filter(m => !m.isDiscontinued && isBuiltMachine(m)); // make choice / forward, not the Source Type text
   const [selectedMachineId, setSelectedMachineId] = useState('');
   const [creatingBom, setCreatingBom] = useState(false);
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false);
@@ -928,7 +928,7 @@ export default function MachineBOMTab() {
                     <td className="px-4 py-3 text-slate-800">{mat.item}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{mat.quantity}</td>
                     <td className="px-4 py-3 text-slate-600">{mat.unit}</td>
-                    <td className="px-4 py-3 text-slate-700">{fmtMoney(mat.totalPrice)} <span className="text-[10px] text-slate-400">({fmtMoney(mat.unitPrice)}/unit)</span></td>
+                    <td className="px-4 py-3 text-slate-700">{fmtMoney(mat.totalPrice)} <span className="text-[10px] text-slate-400">({fmtMoney(mat.unitPrice)}/unit)</span>{mat.pricePending && <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700" title="This size has no price per kg yet (Purchase → Inventory, or its first purchase). The price shown is the last one worked out.">Price pending</span>}</td>
                     <td className="px-4 py-3 text-teal-700 font-semibold">{fmtWeightOrDash(mat.weightKg)}</td>
                     <td className="px-4 py-3">
                       {mat.isDiscontinued
@@ -966,7 +966,7 @@ export default function MachineBOMTab() {
                     <td className="px-4 py-3 text-slate-800">{mat.item}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{mat.quantity}</td>
                     <td className="px-4 py-3 text-slate-600">{mat.unit}</td>
-                    <td className="px-4 py-3 text-slate-700">{fmtMoney(mat.totalPrice)} <span className="text-[10px] text-slate-400">({fmtMoney(mat.unitPrice)}/unit)</span></td>
+                    <td className="px-4 py-3 text-slate-700">{fmtMoney(mat.totalPrice)} <span className="text-[10px] text-slate-400">({fmtMoney(mat.unitPrice)}/unit)</span>{mat.pricePending && <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700" title="This size has no price per kg yet (Purchase → Inventory, or its first purchase). The price shown is the last one worked out.">Price pending</span>}</td>
                     <td className="px-4 py-3 text-teal-700 font-semibold">{fmtWeightOrDash(mat.weightKg)}</td>
                     <td className="px-4 py-3">
                       {mat.isDiscontinued

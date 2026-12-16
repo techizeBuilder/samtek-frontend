@@ -32,6 +32,7 @@ const EXPLAIN = {
   leadSettings: ["The Sales Head's requests to change Lead & Quotation settings.", "Sales Head ki Lead & Quotation settings badalne ki requests."],
   campaignBudgets: ["Campaign budgets the Marketing Head set or changed, waiting for your approval (the approved budget applies meanwhile).", "Marketing Head ne campaign ka budget set ya badla, aapki approval ka intezaar (tab tak purana approved budget chalta hai)."],
   marketingFiles: ["Marketing files that need your approval before they can be used or sent: brochures and spec sheets (you pick the types in the library).", "Marketing files jinhe use ya bhejne se pehle aapki approval chahiye: brochure aur spec sheet (types aap library mein chunte hain)."],
+  agencyBills: ["Agency bills Marketing entered: each waits for your OK before it counts as spend. Approve (a note when the month's delivery was short) or send back on the agency's page.", "Marketing ke daale agency bills: aapke OK ke baad hi spend me ginte hain. Agency ke page par approve karein (delivery kam ho to note) ya wapas bhejein."], // feature 62 slice 2
   people: ["Active people of your company. Present = punched in today (Present or Half day). On leave = an approved leave covering today. Not in yet = everyone else.", "Company ke active log. Present = aaj punch kiya (Present ya Half day). Leave = aaj ki approved leave. Abhi nahi aaye = baaki sab."],
   deliveries: ["Open orders not yet delivered whose delivery date is today, and those due within the next 7 days (today included).", "Khule orders jo deliver nahi hue aur jinki delivery date aaj hai, aur agle 7 din mein (aaj milake)."],
   moneyIn: ["Customer payments Accounts verified today (billed side).", "Aaj Accounts ne customer ke jo payments verify kiye (billed side)."],
@@ -66,6 +67,7 @@ const QUEUE = {
   leadSettings: { label: "Lead & Quotation settings", icon: ClipboardList, href: "/hrms/CompanyAdmin/lead-settings" },
   campaignBudgets: { label: "Campaign budgets", icon: Megaphone, href: "/hrms/CompanyAdmin/campaigns" }, // feature 47 slice 4
   marketingFiles: { label: "Marketing files", icon: ClipboardList, href: "/hrms/CompanyAdmin/library?tab=approval" }, // feature 60 slice 2
+  agencyBills: { label: "Agency bills", icon: ClipboardList, href: "/hrms/CompanyAdmin/agencies" }, // feature 62 slice 2
 };
 function QueueCard({ q }) {
   const meta = QUEUE[q.key];

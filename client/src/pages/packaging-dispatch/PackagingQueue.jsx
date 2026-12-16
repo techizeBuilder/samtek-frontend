@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState } from 'react';
 import { usePackagingDispatch } from '@/contexts/PackagingDispatchContext';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -61,7 +63,7 @@ function CreateJobModal({ order, onClose }) {
           <div className="p-3 bg-slate-50 rounded-lg">
             <p className="text-xs text-slate-500">Order</p>
             <p className="font-medium text-slate-800">{order.orderId}</p>
-            <p className="text-sm text-slate-600">{order.machineName} ({order.machineCode})</p>
+            <p className="text-sm text-slate-600">{productLabel({ name: order.machineName, variant: order.machineVariant })} ({order.machineCode})</p>
             {unitsTotal > 1 && (
               <p className="text-xs text-indigo-600 mt-1 flex items-center gap-1">
                 <Boxes className="h-3.5 w-3.5" />
@@ -181,7 +183,7 @@ export default function PackagingQueue() {
                     <div>
                       <p className="font-semibold text-slate-800">{order.orderId}</p>
                       <p className="text-sm text-slate-500">
-                        {order.machineName}
+                        <ProductName name={order.machineName} variant={order.machineVariant} nameClassName="text-slate-600" subClassName="text-xs text-slate-500" />
                         {(order.quantity || 1) > 1 && (
                           <span className="ml-1.5 text-xs font-medium text-indigo-600">× {order.quantity}</span>
                         )}

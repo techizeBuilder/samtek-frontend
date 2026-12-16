@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearch } from 'wouter';
 import SerialPicker, { emptyPick } from '@/components/serials/SerialPicker';
@@ -903,7 +905,7 @@ export default function ProcessExecution() {
     setBomActionLoading(true);
     try {
       const blob = await fetchBomPdfBlob();
-      setPreviewFile({ name: `BOM — ${selectedOrder.machineName}`, fileUrl: window.URL.createObjectURL(blob) });
+      setPreviewFile({ name: `BOM — ${productLabel({ name: selectedOrder.machineName, variant: selectedOrder.machineVariant })}`, fileUrl: window.URL.createObjectURL(blob) });
     } catch (error) {
       showSmartToast(error, 'Load BOM PDF');
     } finally {
@@ -1019,7 +1021,7 @@ export default function ProcessExecution() {
             >
               <span className={`truncate ${selectedOrder ? 'text-slate-800' : 'text-slate-400'}`}>
                 {selectedOrder
-                  ? `${selectedOrder.orderId || selectedOrder.id} — ${selectedOrder.machineName} [${selectedOrder.status}]`
+                  ? `${selectedOrder.orderId || selectedOrder.id} — ${productLabel({ name: selectedOrder.machineName, variant: selectedOrder.machineVariant })} [${selectedOrder.status}]`
                   : '-- Select an order --'}
               </span>
               <ChevronDown className="h-4 w-4 text-slate-400 flex-shrink-0" />
@@ -1073,7 +1075,7 @@ export default function ProcessExecution() {
                           onClick={() => selectOrder(o, false)}
                           className={`w-full text-left px-4 py-2 text-xs hover:bg-blue-50 transition-colors ${selectedOrderId === String(o._id || o.id) ? 'bg-blue-50 font-semibold' : ''}`}
                         >
-                          {o.orderId || o.id} — {o.machineName} <span className="text-slate-400">[{o.status}]</span>
+                          {o.orderId || o.id} — {productLabel({ name: o.machineName, variant: o.machineVariant })} <span className="text-slate-400">[{o.status}]</span>
                         </button>
                       ))
                     ) : completedLoading ? (
@@ -1087,7 +1089,7 @@ export default function ProcessExecution() {
                         onClick={() => selectOrder(o, true)}
                         className={`w-full text-left px-4 py-2 text-xs hover:bg-emerald-50 transition-colors ${selectedOrderId === String(o._id || o.id) ? 'bg-emerald-50 font-semibold' : ''}`}
                       >
-                        {o.orderId || o.id} — {o.machineName} <span className="text-emerald-500">[Completed]</span>
+                        {o.orderId || o.id} — {productLabel({ name: o.machineName, variant: o.machineVariant })} <span className="text-emerald-500">[Completed]</span>
                       </button>
                     ))}
                   </div>
@@ -1140,7 +1142,7 @@ export default function ProcessExecution() {
               <div className="flex flex-col md:flex-row md:items-center gap-4 justify-between">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="font-bold text-slate-900">{selectedOrder.machineName}</h2>
+                    <h2><ProductName name={selectedOrder.machineName} variant={selectedOrder.machineVariant} nameClassName="font-bold text-slate-900" subClassName="text-sm font-medium text-slate-500" /></h2>
                     <span className="font-mono text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded">{selectedOrder.machineCode}</span>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">{selectedOrder.orderId || selectedOrder.id}{selectedOrder.orderCode ? ` · ${selectedOrder.orderCode}` : ''}</p>
@@ -2002,8 +2004,8 @@ export default function ProcessExecution() {
                 <h3 className="font-bold text-emerald-800 text-lg">All Processes Completed!</h3>
                 <p className="text-emerald-700 text-sm mt-1">
                   {isSubChildPartOrder
-                    ? `${unitCount} unit${unitCount > 1 ? 's' : ''} of ${selectedOrder.machineName} added to Child Part Inventory.`
-                    : `${selectedOrder.machineName} is ready to be forwarded to Quality / Dispatch.`}
+                    ? `${unitCount} unit${unitCount > 1 ? 's' : ''} of ${productLabel({ name: selectedOrder.machineName, variant: selectedOrder.machineVariant })} added to Child Part Inventory.`
+                    : `${productLabel({ name: selectedOrder.machineName, variant: selectedOrder.machineVariant })} is ready to be forwarded to Quality / Dispatch.`}
                 </p>
               </CardContent>
             </Card>
@@ -2457,7 +2459,7 @@ export default function ProcessExecution() {
           plain version tag). Picking one opens the shared preview below. */}
       <Dialog open={designPickerOpen} onOpenChange={setDesignPickerOpen}>
         <DialogContent className="max-w-md">
-          <DialogHeader><DialogTitle>Design Files — {selectedOrder?.machineName}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Design Files — {selectedOrder ? productLabel({ name: selectedOrder.machineName, variant: selectedOrder.machineVariant }) : ''}</DialogTitle></DialogHeader>
           <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
             {(bomDesign?.designFiles || []).map(file => (
               <div key={file._id} className="flex items-center justify-between bg-white border border-slate-200 p-2 rounded-md">
@@ -2494,7 +2496,7 @@ export default function ProcessExecution() {
       <Dialog open={bomViewOpen} onOpenChange={setBomViewOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>BOM — {selectedOrder?.machineName}</DialogTitle>
+            <DialogTitle>BOM — {selectedOrder ? productLabel({ name: selectedOrder.machineName, variant: selectedOrder.machineVariant }) : ''}</DialogTitle>
             <p className="text-xs text-slate-400">Materials per one piece</p>
           </DialogHeader>
           <div className="max-h-96 overflow-y-auto -mx-1">

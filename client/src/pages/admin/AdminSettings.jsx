@@ -23,6 +23,7 @@ import { apiRequest } from '@/lib/queryClient';
 import { CrudSection } from '@/components/settings/CrudSection';
 import BrandLogo, { brandLogoUrl, suggestShape } from '@/components/BrandLogo'; // feature 38
 import PlatformBackup from '@/components/settings/PlatformBackup'; // feature 40
+import AdsPlatformKey from '@/components/settings/AdsPlatformKey'; // feature 66
 
 const selectClass = 'h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300';
 
@@ -216,6 +217,8 @@ export default function AdminSettings() {
     // Feature 37 (1 Dec 2026): General (SMTP) and API are each company's own now (Company Admin → Company
     // Settings → Email / Integrations). The backup is the whole database (every company), so it stays here.
     { id: 'backup',  label: 'Platform Backup', icon: Settings },
+    // Feature 66 (15 Dec 2026): the ERP's own Google key for every company's Google Ads reporting.
+    { id: 'ads',     label: 'Ads reporting', icon: Key },
   ];
 
   return (
@@ -326,6 +329,7 @@ export default function AdminSettings() {
 
         {/* ════════════════ PLATFORM BACKUP (feature 40, 2 Dec 2026: it never worked before) ════════════════ */}
         {category === 'backup' && <PlatformBackup />}
+        {category === 'ads' && <AdsPlatformKey />}
 
       </div>
     </div>

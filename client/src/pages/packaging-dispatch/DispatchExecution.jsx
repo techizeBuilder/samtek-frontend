@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState } from 'react';
 import { usePackagingDispatch } from '@/contexts/PackagingDispatchContext';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -100,7 +102,7 @@ function ExecuteDispatchModal({ group, onClose }) {
             {group.jobs.length > 1 && (
               <ul className="mt-2 pt-2 border-t border-slate-200 space-y-0.5">
                 {group.jobs.map(j => (
-                  <li key={j._id} className="text-xs text-slate-500">{j.machineName} · SN: {j.serialNumber}</li>
+                  <li key={j._id} className="text-xs text-slate-500">{productLabel({ name: j.machineName, variant: j.machineVariant })} · SN: {j.serialNumber}</li>
                 ))}
               </ul>
             )}
@@ -440,7 +442,7 @@ function DispatchGroupCard({ group, canEdit, canCloseHistory }) {
               {group.jobs.map(d => (
                 <div key={d._id} className="flex items-start gap-2">
                   <Package className="h-3.5 w-3.5 text-slate-400 mt-0.5 flex-shrink-0" />
-                  <span>{d.machineName} — <span className="text-slate-400">SN: {d.serialNumber}</span></span>
+                  <span>{productLabel({ name: d.machineName, variant: d.machineVariant })} — <span className="text-slate-400">SN: {d.serialNumber}</span></span>
                   {!uniformStatus && (
                     <span className={`ml-auto text-[10px] font-medium px-1.5 py-0.5 rounded-full ${statusColor[d.status]}`}>{d.status}</span>
                   )}

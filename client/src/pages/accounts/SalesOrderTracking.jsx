@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -388,7 +390,7 @@ const SalesOrderTracking = () => {
                   <tbody className="divide-y divide-slate-100">
                     {selectedOrderDetails?.products?.map((item, idx) => (
                       <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="p-4 font-bold text-slate-900">{item.product?.name}</td>
+                        <td className="p-4"><ProductName item={item.product} nameClassName="font-bold text-slate-900" /></td>
                         <td className="p-4 text-center font-black text-slate-500">{item.quantity}</td>
                         <td className="p-4 text-right font-bold text-slate-500">₹{item.price?.toLocaleString()}</td>
                         <td className="p-4 text-right font-black text-slate-900">₹{item.total?.toLocaleString()}</td>

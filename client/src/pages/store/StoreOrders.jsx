@@ -1,3 +1,5 @@
+import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
+import { productLabel, variantOf } from '@/lib/productLabel'; // feature 68: one line in sentences
 import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -769,7 +771,7 @@ const StoreOrders = () => {
                       selectedOrderDetails.products.map((p, idx) => (
                         <tr key={idx} className="hover:bg-slate-50/60">
                           <td className="px-4 py-3 text-slate-400 text-xs">{idx + 1}</td>
-                          <td className="px-4 py-3 font-medium text-slate-800">{p.product?.name || '—'}</td>
+                          <td className="px-4 py-3"><ProductName item={p.product} name={p.product?.name || '—'} nameClassName="font-medium text-slate-800" /></td>
                           <td className="px-4 py-3 text-xs text-slate-500">{formatSpecifications(p.product?.specifications) || '—'}</td>
                           <td className="px-4 py-3 text-center">
                             <span className="bg-slate-100 text-slate-700 text-xs font-medium px-2 py-0.5 rounded">{p.quantity}</span>
