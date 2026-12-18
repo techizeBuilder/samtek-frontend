@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { provisionalNote } from '@/utils/priceProvisional';
 import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
 import { resolveLeadProducts, productLabel, plantLabel, variantOf } from '@/lib/productLabel'; // feature 68
+import { autoHeading, tagPlant } from '@/lib/quotationHeading'; // feature 74: the heading names the product / plant
+import { buildPriceList, DEFAULT_FORMAT } from '@/lib/priceListTable'; // feature 73: the Price List from today's Product / Motor Master
+import PriceListFormatModal from '@/components/sales/PriceListFormatModal'; // feature 73
 import { useLocation } from 'wouter';
 import {
   ArrowLeft,
@@ -19,7 +22,8 @@ import {
   Building,
   CheckCircle2,
   History,
-  X
+  X,
+  Settings2 // feature 73: the Price List Format button
 } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,6 +82,9 @@ const Quotation = () => {
 
   // Item name/description inline editing
   const [editingItemField, setEditingItemField] = useState(null); // {id, field} or null
+  // Feature 74: the salesperson's own heading ('' = automatic) and its edit box (null = closed).
+  const [customHeading, setCustomHeading] = useState('');
+  const [headingDraft, setHeadingDraft] = useState(null);
 
   const getImageUrl = (path) => {
     if (!path || path.trim() === '') return null; // no image
@@ -193,6 +200,21 @@ const Quotation = () => {
       return res.data;
     }
   });
+
+  // Feature 73 (17 Dec 2026): which product fields the Price List shows (the company's Price List Format).
+  const { data: priceListFormatResponse } = useQuery({
+    queryKey: ['price-list-format'],
+    queryFn: async () => {
+      const token = localStorage.getItem('token');
+      const res = await axios.get(`${import.meta.env.VITE_API_URL || '/api'}/sales/price-list-format`, { headers: { Authorization: `Bearer ${token}` } });
+      return res.data?.data;
+    },
+    staleTime: 60 * 1000,
+  });
+  const [showPriceListFormat, setShowPriceListFormat] = useState(false);
+  // Feature 75 (18 Dec 2026): switches changed for the list on screen only ("Apply to this list"; null = the person's
+  // default, else the company's). Not saved; gone when the page is left. docs/client-features-2026-12/75-…-logic.md
+  const [listFormat, setListFormat] = useState(null);
 
   // Group items by SubCategory for the Price List (one entry per SubCategory,
   // containing every Product item that belongs to it)
@@ -314,24 +336,50 @@ const Quotation = () => {
   // ─── localStorage key for this lead's quotation state ────────
   const quotationStateKey = leadId ? `quotation_state_${leadId}` : null;
 
-  // Restore saved quotation state immediately on mount (Update Quotation flow)
-  // Runs once when component mounts — if saved state exists, restore and skip select_type
+  // Restore the saved quotation (Update Quotation flow) and skip "Select Type".
+  // Feature 76 (18 Dec 2026): the server's copy first (any computer, anyone on the lead), else this browser's copy (a
+  // quotation saved before the build). Waits for a fresh fetch (gcTime 0: never a cached older copy). Runs once.
+  // docs/client-features-2026-12/76-quotation-saved-on-server-logic.md
+  const draftQuery = useQuery({
+    queryKey: ['quotation-draft', leadId],
+    queryFn: async () => (await leadApi.getQuotationDraft(leadId))?.data || null,
+    enabled: !!leadId,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const draftSettled = !leadId || draftQuery.isFetchedAfterMount || draftQuery.isError;
+  const draftRestoreDoneRef = useRef(false);
+  const draftRestoredRef = useRef(false); // a saved quotation was put back → the lead's picks don't fill it again
   useEffect(() => {
-    if (!quotationStateKey) return;
-    try {
-      const saved = localStorage.getItem(quotationStateKey);
-      if (!saved) return;
-      const state = JSON.parse(saved);
-      if (!state.selectedItems?.length) return; // nothing useful saved
-      setSelectedItems(state.selectedItems);
-      if (state.quotationType) setQuotationType(state.quotationType);
-      if (state.selectedTerms?.length) setSelectedTerms(state.selectedTerms);
-      if (state.selectedNotes?.length) setSelectedNotes(state.selectedNotes);
-      if (state.additionalCharges?.length) setAdditionalCharges(state.additionalCharges.map(c => ({ ...c, gst: c.gst ?? 18 })));
-      // Jump straight to product selection — skip "Select Type" screen
-      setStep('product_selection');
-    } catch (e) { /* ignore */ }
-  }, []); // intentionally empty — run only once on mount
+    if (draftRestoreDoneRef.current || !quotationStateKey || !draftSettled) return;
+    draftRestoreDoneRef.current = true;
+    let state = draftQuery.data?.state;
+    if (!state?.selectedItems?.length) {
+      try { state = JSON.parse(localStorage.getItem(quotationStateKey) || 'null'); } catch (e) { state = null; }
+    }
+    if (!state?.selectedItems?.length) return; // nothing useful saved
+    draftRestoredRef.current = true;
+    setSelectedItems(state.selectedItems);
+    if (state.quotationType) setQuotationType(state.quotationType);
+    if (state.selectedTerms?.length) setSelectedTerms(state.selectedTerms);
+    if (state.selectedNotes?.length) setSelectedNotes(state.selectedNotes);
+    if (state.additionalCharges?.length) setAdditionalCharges(state.additionalCharges.map(c => ({ ...c, gst: c.gst ?? 18 })));
+    if (typeof state.customHeading === 'string') setCustomHeading(state.customHeading); // feature 74
+    // Jump straight to product selection — skip "Select Type" screen
+    setStep('product_selection');
+  }, [draftSettled]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Feature 76: save the quotation on the server (with this browser's copy) — never blocks a download / send.
+  const saveQuotationState = () => {
+    const state = { selectedItems, quotationType, selectedTerms, selectedNotes, additionalCharges, customHeading };
+    if (quotationStateKey) {
+      try { localStorage.setItem(quotationStateKey, JSON.stringify(state)); } catch (e) { /* full / private mode */ }
+    }
+    if (leadId && selectedItems.length) {
+      leadApi.saveQuotationDraft(leadId, state).catch(err => console.error('Failed to save the quotation on the server:', err));
+    }
+  };
 
   // Fetch Plants (Plant Master) — used purely as a filter to narrow the item
   // list down to just the machines/motors mapped into a selected plant. A
@@ -381,29 +429,9 @@ const Quotation = () => {
   const productsList = itemsResponse?.items || [];
   const categories = [...new Set(productsList.map(p => p.category))];
 
-  // ─── Quotation heading derived from selected items + applied filter mode ───
-  const quotationHeading = (() => {
-    if (selectedItems.length === 0) return leadData?.productRequired || '';
-
-    // Filter mode with subCategory selected → use subCategory as heading
-    if (appliedFilters.mode === 'filter' && appliedFilters.subCategory && appliedFilters.subCategory !== 'All') {
-      return appliedFilters.subCategory.toUpperCase();
-    }
-
-    // Keyword or no-filter mode → derive from selected items' subCategories (comma-separated)
-    const uniqueSubCategories = [...new Set(selectedItems.map(i => i.subCategory).filter(Boolean))];
-    if (uniqueSubCategories.length >= 1) {
-      return uniqueSubCategories.join(', ').toUpperCase();
-    }
-
-    // Fallback to categories if no subCategory data exists on items
-    const uniqueCategories = [...new Set(selectedItems.map(i => i.category).filter(Boolean))];
-    if (uniqueCategories.length >= 1) {
-      return uniqueCategories.join(', ').toUpperCase();
-    }
-
-    return leadData?.productRequired || '';
-  })();
+  // ─── Quotation heading (feature 74): the salesperson's own, else the plant(s), else the Product Names ───
+  // lib/quotationHeading.js; docs/client-features-2026-12/74-quotation-heading-logic.md
+  const quotationHeading = (customHeading.trim() || autoHeading(selectedItems, leadData?.productRequired)).toUpperCase();
 
   // Plants available to filter by (Plant Master bundles for this company)
   const allPlants = plantsResponse?.data || [];
@@ -427,9 +455,11 @@ const Quotation = () => {
   // the picker is showing. Used to seed a selected item's quantity so the
   // quotation total reflects the plant's real bill of materials instead of
   // silently defaulting every item to 1.
+  // Feature 74: the plant the picker is filtered by (null = none) — a line added from it remembers it (the heading).
+  const appliedPlantDoc = appliedFilters.plantId === 'All' ? null : (allPlants.find(pl => pl._id === appliedFilters.plantId) || null);
   const appliedPlantItemQuantities = (() => {
     if (appliedFilters.plantId === 'All') return null;
-    const plant = allPlants.find(pl => pl._id === appliedFilters.plantId);
+    const plant = appliedPlantDoc;
     if (!plant) return new Map();
     const map = new Map();
     (plant.machines || []).forEach(m => { if (m.item?._id) map.set(m.item._id, m.quantity || 1); });
@@ -472,13 +502,13 @@ const Quotation = () => {
       setSelectedItems(selectedItems.filter(item => item.id !== product._id));
       return;
     }
-    setSelectedItems([...selectedItems, {
+    setSelectedItems([...selectedItems, tagPlant({
       ...product,
       id: product._id,
       price: buyerType === 'Dealer' ? (product.dealerPrice || product.mrp || 0) : (product.mrp || 0),
       quantity: appliedPlantItemQuantities?.get(product._id) || 1,
       gst: 18
-    }]);
+    }, appliedPlantItemQuantities?.has(product._id) ? appliedPlantDoc : null)]); // feature 74: a line added under the Plant filter remembers the plant
   };
 
   const handleRemoveItem = (id) => {
@@ -497,6 +527,9 @@ const Quotation = () => {
   // selectedItems non-empty by the time this fires, so it naturally skips.
   useEffect(() => {
     if (autoSelectedFromLeadRef.current) return;
+    // Feature 76: wait for the saved quotation (server) — when one was put back, the lead's picks don't refill it.
+    if (!draftSettled) return;
+    if (draftRestoredRef.current) { autoSelectedFromLeadRef.current = true; return; }
     if (!leadId || !leadData?.productRequired) return;
     if (selectedItems.length > 0) return;
     // Wait for BOTH queries to actually settle — checking array length alone
@@ -514,16 +547,23 @@ const Quotation = () => {
 
     const picked = [];
     const pickedIds = new Set();
-    const addPicked = (product, quantity) => {
-      if (!product || pickedIds.has(product._id)) return;
+    // Feature 74: `plant` = the plant this line came from (the heading names it); a line already added from
+    // another plant (or as a machine) still gets this plant's tag.
+    const addPicked = (product, quantity, plant = null) => {
+      if (!product) return;
+      if (pickedIds.has(product._id)) {
+        const i = picked.findIndex(x => x.id === product._id);
+        if (i >= 0 && plant) picked[i] = tagPlant(picked[i], plant);
+        return;
+      }
       pickedIds.add(product._id);
-      picked.push({
+      picked.push(tagPlant({
         ...product,
         id: product._id,
         price: buyerType === 'Dealer' ? (product.dealerPrice || product.mrp || 0) : (product.mrp || 0),
         quantity: quantity || 1,
         gst: 18,
-      });
+      }, plant));
     };
 
     const blockedPlants = [];
@@ -532,8 +572,8 @@ const Quotation = () => {
       // discontinued or un-released — same rule as the Plant dropdown:
       // not selectable now, so its items aren't auto-added either.
       if (plant.unavailableItems?.length > 0) { blockedPlants.push(plant); return; }
-      (plant.machines || []).forEach(m => { if (m.item) addPicked(m.item, m.quantity); });
-      (plant.motors || []).forEach(m => { if (m.item) addPicked(m.item, m.quantity); });
+      (plant.machines || []).forEach(m => { if (m.item) addPicked(m.item, m.quantity, plant); });
+      (plant.motors || []).forEach(m => { if (m.item) addPicked(m.item, m.quantity, plant); });
     });
     wanted.products.forEach(item => addPicked(item, 1));
     if (wanted.ambiguous.length > 0) {
@@ -557,7 +597,7 @@ const Quotation = () => {
     // whose picks don't resolve to real catalog rows (renamed/discontinued
     // since) doesn't keep retrying every time productsList/allPlants refetch.
     autoSelectedFromLeadRef.current = true;
-  }, [leadId, leadData, productsList, allPlants, selectedItems, buyerType, itemsLoading, plantsLoading]);
+  }, [leadId, leadData, productsList, allPlants, selectedItems, buyerType, itemsLoading, plantsLoading, draftSettled]);
 
   const handleUpdateItem = (id, field, value) => {
     setSelectedItems(selectedItems.map(item =>
@@ -702,11 +742,7 @@ const Quotation = () => {
         returnBase64: false
       });
 
-      if (quotationStateKey) {
-        localStorage.setItem(quotationStateKey, JSON.stringify({
-          selectedItems, quotationType, selectedTerms, selectedNotes, additionalCharges
-        }));
-      }
+      saveQuotationState(); // this browser + the server (feature 76)
       persistQuotationSnapshot();
       toast({ title: "Downloaded!", description: "Quotation PDF saved successfully." });
     } catch (err) {
@@ -859,16 +895,8 @@ const Quotation = () => {
       });
 
       if (res.data.success) {
-        // Save quotation state for future "Update Quotation" restores
-        if (quotationStateKey) {
-          localStorage.setItem(quotationStateKey, JSON.stringify({
-            selectedItems,
-            quotationType,
-            selectedTerms,
-            selectedNotes,
-            additionalCharges
-          }));
-        }
+        // Save quotation state for future "Update Quotation" restores (this browser + the server, feature 76)
+        saveQuotationState();
         persistQuotationSnapshot();
         toast({
           title: "Success!",
@@ -1051,14 +1079,14 @@ const Quotation = () => {
         // Select all filtered products that aren't already selected
         const newItems = filteredProducts
           .filter(p => !selectedItems.find(i => i.id === p._id))
-          .map(p => ({
+          .map(p => tagPlant({
             ...p,
             id: p._id,
             quantity: appliedPlantItemQuantities?.get(p._id) || 1,
             price: quotationType === 'Dealer' ? (p.dealerPrice || p.mrp || 0) : (p.mrp || 0),
             gst: p.gst || 18,
             description: p.description || ''
-          }));
+          }, appliedPlantItemQuantities?.has(p._id) ? appliedPlantDoc : null)); // feature 74
         setSelectedItems([...selectedItems, ...newItems]);
       }
     };
@@ -1834,6 +1862,13 @@ const Quotation = () => {
     const subTotal = itemsSubTotal + chargesSubTotal;
     const totalGst = itemsGst + chargesGst;
     const totalAmount = subTotal + totalGst;
+    // Feature 74: a heading saved as the automatic one (or empty) stays automatic, so later picks still update it.
+    const saveHeading = () => {
+      const v = String(headingDraft || '').replace(/\s+/g, ' ').trim();
+      const auto = autoHeading(selectedItems, leadData?.productRequired);
+      setCustomHeading(v && v.toUpperCase() !== auto.toUpperCase() ? v : '');
+      setHeadingDraft(null);
+    };
 
     return (
       <div className="space-y-6 pb-20">
@@ -1918,7 +1953,32 @@ const Quotation = () => {
             {/* Title Section */}
             <div className="py-6 text-center space-y-2">
               <div className="text-2xl font-black text-red-600 underline underline-offset-4 tracking-widest">QUOTATION</div>
-              <div className="text-lg font-bold text-blue-800 underline underline-offset-4 uppercase">{quotationHeading || leadData?.productRequired || 'QUOTATION'}</div>
+              {/* Feature 74: the product / plant name; the pencil lets the salesperson write their own, Reset goes back */}
+              {headingDraft !== null ? (
+                <div className="flex items-center justify-center gap-2" data-html2canvas-ignore="true">
+                  <Input autoFocus value={headingDraft} maxLength={200} className="max-w-md h-8 text-sm font-bold uppercase"
+                    placeholder={autoHeading(selectedItems, leadData?.productRequired).toUpperCase() || 'QUOTATION'}
+                    onChange={(e) => setHeadingDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveHeading();
+                      if (e.key === 'Escape') setHeadingDraft(null);
+                    }} />
+                  <Button size="sm" className="h-8" onClick={saveHeading}>Save</Button>
+                  <Button size="sm" variant="ghost" className="h-8" onClick={() => setHeadingDraft(null)}>Cancel</Button>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center gap-2 group">
+                  <div className="text-lg font-bold text-blue-800 underline underline-offset-4 uppercase">{quotationHeading || leadData?.productRequired || 'QUOTATION'}</div>
+                  <button type="button" data-html2canvas-ignore="true" onClick={() => setHeadingDraft(customHeading || quotationHeading)}
+                    className="text-orange-400 hover:text-orange-600" title="Edit the heading">
+                    <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+                  </button>
+                  {customHeading && (
+                    <button type="button" data-html2canvas-ignore="true" onClick={() => setCustomHeading('')}
+                      className="text-xs text-gray-500 underline hover:text-gray-700" title="Back to the product / plant name">Reset to automatic</button>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="px-6 space-y-4">
@@ -2127,20 +2187,11 @@ const Quotation = () => {
 
     const products = category.products || [];
     const firstProduct = products[0] || {};
-
-    // Table headers = ordered union of specification keys across every product in the subcategory
-    let dynamicColumns = [];
-    const seenKeys = new Set();
-    products.forEach(p => {
-      (p.specifications || []).forEach(spec => {
-        const key = (spec.key || '').trim();
-        if (key && !seenKeys.has(key.toLowerCase())) {
-          seenKeys.add(key.toLowerCase());
-          dynamicColumns.push(key);
-        }
-      });
-    });
-    if (dynamicColumns.length === 0) dynamicColumns = ['Details'];
+    // Feature 73: columns, the line above the table, the tick box and the price label from today's Product Master /
+    // Motor Master fields and the company's format (a shared value once above, a differing one as a column).
+    const pl = buildPriceList(products, listFormat || priceListFormatResponse || DEFAULT_FORMAT); // feature 75: this list's switches first
+    const plImage = pl.image ? getImageUrl(pl.image) : null;
+    const [priceWord, priceNote] = pl.priceLabel === 'PRICE' ? ['PRICE', ''] : ['PRICE', '(WITHOUT MOTOR)'];
 
     return (
       <div className="space-y-6 pb-20">
@@ -2149,6 +2200,12 @@ const Quotation = () => {
             <ArrowLeft className="h-4 w-4" /> Back to selection
           </Button>
           <div className="flex gap-3">
+            {/* Feature 75: everyone — this list, my default, and (Sales Head) the company's */}
+            {priceListFormatResponse && (
+              <Button variant="outline" onClick={() => setShowPriceListFormat(true)} className="gap-2" title="Which product fields this price list shows">
+                <Settings2 className="h-4 w-4" /> Price List Format{listFormat ? ' (changed)' : ''}
+              </Button>
+            )}
             <Button variant="outline" onClick={generatePDF} className="gap-2">
               <Download className="h-4 w-4" /> Download
             </Button>
@@ -2164,6 +2221,15 @@ const Quotation = () => {
             </Button>
           </div>
         </div>
+
+        {/* Feature 73: things to check, on the screen only (outside the PDF). */}
+        {pl.warnings.length > 0 && (
+          <div className="max-w-[210mm] mx-auto rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 space-y-1">
+            {pl.warnings.map((w) => <p key={w}>{w}</p>)}
+          </div>
+        )}
+        <PriceListFormatModal open={showPriceListFormat} onOpenChange={setShowPriceListFormat} format={priceListFormatResponse}
+          current={listFormat} onApply={setListFormat} />
 
         {/* Price List PDF Document Structure */}
         <div className="max-w-[210mm] mx-auto bg-white shadow-2xl p-0 overflow-hidden border" ref={pdfRef}>
@@ -2196,6 +2262,10 @@ const Quotation = () => {
               {(firstProduct.description || '').split('\n').map((line, i) => (
                 <p key={i}>{line}</p>
               ))}
+              {/* Feature 73: what every product in this list shares */}
+              {pl.header.length > 0 && (
+                <p className="pt-1">- {pl.header.map((h) => `${h.label.toUpperCase()}: ${h.value}`).join(' · ')}</p>
+              )}
             </div>
 
             {/* Main Content: Machine Image and Features */}
@@ -2220,18 +2290,18 @@ const Quotation = () => {
                 </div>
 
                 {/* Checklist */}
-                <div className="border-2 border-blue-600 rounded-xl p-4 space-y-2">
-                  {(firstProduct.applications || []).map((feature, i) => (
+                {pl.ticks.length > 0 && <div className="border-2 border-blue-600 rounded-xl p-4 space-y-2">
+                  {pl.ticks.map((feature, i) => (
                     <div key={i} className="flex items-center gap-2 text-xs font-bold text-blue-800">
                       <CheckCircle2 className="h-3 w-3 text-blue-600 shrink-0" />
                       <span>{feature}</span>
                     </div>
                   ))}
-                </div>
+                </div>}
               </div>
 
               <div className="col-span-4 flex justify-center">
-                <img src={firstProduct.image || "/flour_mill_machine.png"} alt="Machine" className="max-h-[350px] w-auto object-contain" />
+                {plImage && <img src={plImage} alt={category.subCategory} className="max-h-[350px] w-auto object-contain" />}
               </div>
             </div>
 
@@ -2242,26 +2312,22 @@ const Quotation = () => {
               <table className="w-full text-sm">
                 <thead className="bg-blue-800 text-white">
                   <tr>
-                    {dynamicColumns.map((col) => (
-                      <th key={col} className="px-4 py-3 text-center border-r border-blue-700 uppercase">
-                        {col.replace(/([A-Z])/g, ' $1').trim()}
+                    {pl.columns.map((col) => (
+                      <th key={col.key} className="px-4 py-3 text-center border-r border-blue-700 uppercase">
+                        {col.label}
                       </th>
                     ))}
-                    <th className="px-4 py-3 text-right">PRICE<br /><span className="text-[10px] font-normal">(WITHOUT MOTOR)</span></th>
+                    <th className="px-4 py-3 text-right">{priceWord}{priceNote && <><br /><span className="text-[10px] font-normal">{priceNote}</span></>}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {products.map((p, idx) => (
+                  {pl.rows.map(({ product: p, cells }, idx) => (
                     <tr key={p._id || idx} className={`${idx % 2 === 0 ? "bg-orange-500 text-white" : "bg-white text-blue-800"} pdf-section`}>
-                      {dynamicColumns.map(col => {
-                        const spec = (p.specifications || []).find(s => (s.key || '').trim().toLowerCase() === col.toLowerCase());
-                        const val = spec && spec.value ? spec.value : 'N/A';
-                        return (
-                          <td key={col} className="px-4 py-2 text-center font-bold border-r border-white/20 uppercase">
-                            {val}
-                          </td>
-                        );
-                      })}
+                      {pl.columns.map((col) => (
+                        <td key={col.key} className="px-4 py-2 text-center font-bold border-r border-white/20 uppercase">
+                          {cells[col.key] || '—'}
+                        </td>
+                      ))}
                       <td className="px-4 py-2 text-right font-black">{priceOf(p).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
                     </tr>
                   ))}

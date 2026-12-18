@@ -114,6 +114,19 @@ const KINDS = {
       "A Department Head waits for the Company Admin's approval. People without a login come in without their Aadhaar: upload it afterwards on Document Verification.",
     ],
   },
+  // Feature 71 (17 Dec 2026): fill the people already in the ERP from HR's Google Form responses.
+  peopleDetails: {
+    path: 'people-details',
+    title: "Fill details from the employee form's responses",
+    what: 'people',
+    file: 'employee-form-template.xlsx',
+    steps: [
+      "In the Google Form's response sheet: File → Download → Microsoft Excel (.xlsx). Upload that file as it is (or fill the template).",
+      'Each answer is matched to a person already here by "Mobile Number". Someone not here yet: add them with Add User first. A person who answered twice: the latest answer counts.',
+      'A filled cell is saved, a blank one leaves what is here. Name, date of birth, gender and joining date only fill blanks.',
+      'Department, designation, managers, official email, salary and the uploaded files are not imported: set them on the profile.',
+    ],
+  },
   plantMaster: {
     path: 'plant-master',
     title: 'Bulk import: Plant Master',
@@ -203,7 +216,7 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
   const pages = Math.max(1, Math.ceil(problems.length / PAGE));
   const shown = useMemo(() => problems.slice((page - 1) * PAGE, page * PAGE), [problems, page]);
   const ready = result?.ok;
-  const n = { inventory: result?.counts?.items, productMaster: result?.counts?.products, motorMaster: result?.counts?.motors, plantMaster: result?.counts?.plants, people: result?.counts?.people }[kind] ?? result?.counts?.entries;
+  const n = { inventory: result?.counts?.items, productMaster: result?.counts?.products, motorMaster: result?.counts?.motors, plantMaster: result?.counts?.plants, people: result?.counts?.people, peopleDetails: result?.counts?.people }[kind] ?? result?.counts?.entries;
   const sheets = problems.some((p) => p.sheet); // Product Master: problems from three sheets
 
   return (
@@ -212,7 +225,7 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><FileSpreadsheet className="h-5 w-5 text-blue-600" />{K.title}</DialogTitle>
           <DialogDescription>
-            Every row is checked first. If any row has a problem, nothing is imported: fix the file and upload it again. New {K.what} only.
+            Every row is checked first. If any row has a problem, nothing is imported: fix the file and upload it again. {kind === 'peopleDetails' ? 'Only people already here are filled in.' : `New ${K.what} only.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -259,6 +272,7 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
               {kind === 'inventory' && done.listsAdded > 0 && ` ${done.listsAdded} new value${done.listsAdded === 1 ? '' : 's'} added to the dropdown lists.`}
               {kind === 'motorMaster' && done.added?.types > 0 && ` Added ${done.added.types} Motor Type${done.added.types === 1 ? '' : 's'}.`}
               {kind === 'people' && ` (${done.login} with a login, ${done.noLogin} without)`}
+              {kind === 'peopleDetails' && done.batch && <span className="block text-xs text-emerald-700 mt-1">Batch {done.batch} (to undo, ask the developer with this name).</span>}
               {kind === 'people' && done.waiting > 0 && ` ${done.waiting} Department Head${done.waiting === 1 ? '' : 's'} wait${done.waiting === 1 ? 's' : ''} for the Company Admin's approval.`}
               {kind === 'plantMaster' && done.added?.tree > 0 && ` Added ${done.added.tree} tree value${done.added.tree === 1 ? '' : 's'}.`}
               {kind === 'productMaster' && done.added && (done.added.tree + done.added.templateFields + done.added.lists) > 0
@@ -275,6 +289,25 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
             <ul className="text-xs text-slate-700 grid sm:grid-cols-2 gap-x-4 max-h-40 overflow-y-auto">
               {done.aadhaarMissing.map((a) => <li key={a.employeeId}>{a.name} <span className="text-slate-500">· {a.employeeId}</span></li>)}
             </ul>
+          </div>
+        )}
+
+        {kind === 'peopleDetails' && done?.warnings?.length > 0 && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm space-y-1">
+            <p className="font-semibold text-amber-800">Please check</p>
+            <ul className="text-xs text-slate-700 list-disc pl-4">{done.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+          </div>
+        )}
+
+        {kind === 'peopleDetails' && result && ((result.skipped || []).length > 0 || (result.ignored || []).length > 0) && (
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm space-y-1">
+            {(result.skipped || []).length > 0 && (<>
+              <p className="font-semibold text-slate-700">Not filled in ({result.skipped.length} row{result.skipped.length === 1 ? '' : 's'})</p>
+              <ul className="text-xs text-slate-600 max-h-40 overflow-y-auto">
+                {result.skipped.map((s) => <li key={s.row}>Row {s.row}{s.name ? ` · ${s.name}` : ''}{s.mobile ? ` · ${s.mobile}` : ''}: {s.why}</li>)}
+              </ul>
+            </>)}
+            {(result.ignored || []).length > 0 && <p className="text-xs text-slate-500">Not imported from the form: {result.ignored.join(', ')}, and the uploaded files.</p>}
           </div>
         )}
 
@@ -360,7 +393,20 @@ export default function BulkImportDialog({ kind = 'inventory', onClose, onImport
               {kind === 'people' && ` (${result.counts.login} with a login, ${result.counts.noLogin} without${result.counts.waiting ? `; ${result.counts.waiting} Head${result.counts.waiting === 1 ? '' : 's'} will wait for the Company Admin` : ''})`}.
             </p>
             <div className="overflow-x-auto border border-slate-200 rounded max-h-72">
-              {kind === 'people' ? (
+              {kind === 'peopleDetails' ? (
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-2 py-1.5">Row</th><th className="text-left px-2 py-1.5">Person</th><th className="text-left px-2 py-1.5">Details to save</th><th className="text-left px-2 py-1.5">Weekly off</th><th className="text-left px-2 py-1.5">Notes</th></tr></thead>
+                  <tbody>{(result.preview || []).map((p) => (
+                    <tr key={p.row} className="border-t border-slate-100 align-top">
+                      <td className="px-2 py-1.5 tabular-nums">{p.row}</td>
+                      <td className="px-2 py-1.5">{p.name}{p.employeeId && <span className="block text-[10px] text-slate-400">{p.employeeId}</span>}</td>
+                      <td className="px-2 py-1.5 tabular-nums">{p.fields}</td>
+                      <td className="px-2 py-1.5">{p.weekly || '—'}</td>
+                      <td className="px-2 py-1.5 text-slate-500">{(p.notes || []).join('; ') || '—'}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ) : kind === 'people' ? (
                 <table className="w-full text-xs">
                   <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-2 py-1.5">Row</th><th className="text-left px-2 py-1.5">Name</th><th className="text-left px-2 py-1.5">Login</th><th className="text-left px-2 py-1.5">Department / Designation</th><th className="text-left px-2 py-1.5">Manager</th><th className="text-left px-2 py-1.5">Device code</th></tr></thead>
                   <tbody>{(result.preview || []).map((p) => (

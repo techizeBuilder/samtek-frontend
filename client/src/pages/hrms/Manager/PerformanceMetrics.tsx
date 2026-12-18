@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { photoUrl } from '@/lib/mediaUrl'; // 17 Dec: profile photos at /uploads/profiles
 import axios from "axios";
 import { 
   TrendingUp, 
@@ -320,7 +321,7 @@ const PerformanceMetrics = () => {
                       <div className="flex items-center gap-3">
                         <div className="h-10 w-10 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-700 font-bold group-hover:bg-indigo-100 transition-colors">
                           {member.profilePicture ? (
-                            <img src={member.profilePicture} alt="" className="h-full w-full object-cover rounded-2xl" />
+                            <img src={photoUrl(member.profilePicture) || undefined} alt="" className="h-full w-full object-cover rounded-2xl" />
                           ) : (
                             member.name.charAt(0)
                           )}

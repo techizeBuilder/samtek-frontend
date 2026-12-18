@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import axios from "axios";
+import { photoUrl } from '@/lib/mediaUrl'; // 17 Dec: profile photos at /uploads/profiles
 import {
   MoreVertical,
   LayoutGrid,
@@ -672,7 +673,7 @@ export default function Employee() {
                 {emp.profilePicture || emp.avatar ? (
                   <img
                     src={emp.profilePicture
-                      ? (emp.profilePicture.startsWith('http') ? emp.profilePicture : `${import.meta.env.VITE_API_URL?.replace('/api', '')}${emp.profilePicture}`)
+                      ? photoUrl(emp.profilePicture)
                       : emp.avatar
                     }
                     alt={emp.name}
@@ -764,7 +765,7 @@ export default function Employee() {
                           {emp.profilePicture || emp.avatar ? (
                             <img
                               src={emp.profilePicture
-                                ? (emp.profilePicture.startsWith('http') ? emp.profilePicture : `${import.meta.env.VITE_API_URL?.replace('/api', '')}${emp.profilePicture}`)
+                                ? photoUrl(emp.profilePicture)
                                 : emp.avatar
                               }
                               alt={emp.name}

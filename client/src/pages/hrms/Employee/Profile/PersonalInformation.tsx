@@ -23,6 +23,8 @@ import {
 } from "lucide-react";
 import Loader from "../../Loader";
 import { toast } from "@/pages/Alert/Toast";
+import { photoUrl } from '@/lib/mediaUrl'; // 17 Dec: profile photos at /uploads/profiles
+import EmployeeDetailsSections from "@/components/users/EmployeeDetailsSections"; // feature 71
 import ChangePasswordModal from "@/pages/ChangePasswordModal";
 
 const API = import.meta.env.VITE_API_URL;
@@ -217,7 +219,7 @@ export default function PersonalInformation() {
 
   const profilePicUrl = profilePicPreview ||
     (user.profilePicture
-      ? (user.profilePicture.startsWith("http") ? user.profilePicture : `${BASE_URL}${user.profilePicture}`)
+      ? photoUrl(user.profilePicture) // 17 Dec: the photo's real address
       : null);
 
   return (
@@ -367,9 +369,9 @@ export default function PersonalInformation() {
             title="Contact Information"
             onEdit={() => setOpenContact(true)}
           >
-            <Info label="Email" value={user.email} icon={<Mail />} />
+            <Info label="Official Email" value={user.email} icon={<Mail />} />
             <Info label="Mobile" value={user.mobile} icon={<Phone />} />
-            <Info label="Address" value={user.address} icon={<MapPin />} />
+            <Info label="Current Address" value={user.address} icon={<MapPin />} />
           </Section>
 
           {/* -------- Job Information -------- */}
@@ -387,8 +389,13 @@ export default function PersonalInformation() {
               icon={<Briefcase />}
             />
             <Info
-              label="Reporting Manager"
+              label="Reporting Manager 1"
               value={user.reportingManager?.fullName || user.reportingManager?.name || user.managerId?.name}
+              icon={<Users />}
+            />
+            <Info
+              label="Reporting Manager 2"
+              value={user.reportingManager2?.fullName || user.reportingManager2?.name}
               icon={<Users />}
             />
             <Info label="Employment Type" value={user.employeeType || user.employmentType} />
@@ -397,6 +404,9 @@ export default function PersonalInformation() {
               value={user.probationEndDate && !isNaN(new Date(user.probationEndDate).getTime()) ? new Date(user.probationEndDate).toLocaleDateString() : "—"}
             />
           </Section>
+
+          {/* Feature 71: the rest of HR's employee form; the person edits their family / education details. */}
+          <EmployeeDetailsSections user={user} userId={userId} selfEdit onSaved={fetchUser} />
 
           {/* -------- Probation / Confirmation Details -------- */}
           <div className="bg-white border rounded-xl shadow-sm p-6 space-y-4">

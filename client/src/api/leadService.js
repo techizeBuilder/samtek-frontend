@@ -70,6 +70,14 @@ export const leadApi = {
     });
   },
 
+  // Feature 76 (18 Dec 2026): the quotation saved on the server for "Update Quotation" (any computer, anyone on the lead).
+  getQuotationDraft: (id) => apiRequest(`/leads/${id}/quotation-draft`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` } }),
+  saveQuotationDraft: (id, state) => apiRequest(`/leads/${id}/quotation-draft`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+    body: JSON.stringify(state)
+  }),
+
   update: (id, updateData) => {
     const token = localStorage.getItem('token');
     return apiRequest(`/leads/${id}`, {

@@ -1,6 +1,7 @@
 import { useAuthContext } from '@/contexts/AuthContext';
 import { useSettings } from '@/hooks/useSettings';
 import { config } from '@/config/environment';
+import { photoUrl } from '@/lib/mediaUrl'; // 17 Dec: profile photos at /uploads/profiles
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -25,11 +26,7 @@ export default function SimpleHeader({ title = "Dashboard", onSidebarToggle }) {
   const { user, logout } = useAuthContext();
   const { settings } = useSettings();
 
-  const getProfileImageUrl = (profilePicture) => {
-    if (!profilePicture) return null;
-    if (profilePicture.startsWith('http')) return profilePicture;
-    return `${config.baseURL}${profilePicture}`;
-  };
+  const getProfileImageUrl = (profilePicture) => photoUrl(profilePicture); // 17 Dec: the photo's real address
 
   // Check if notifications are enabled for this user's role
   const isNotificationEnabled = () => {

@@ -24,6 +24,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { config } from '@/config/environment';
+import { photoUrl } from '@/lib/mediaUrl'; // 17 Dec: profile photos at /uploads/profiles
 import {
   User,
   Mail,
@@ -41,11 +42,7 @@ export default function Profile() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const getProfileImageUrl = (profilePicture) => {
-    if (!profilePicture) return null;
-    if (profilePicture.startsWith('http')) return profilePicture;
-    return `${config.baseURL}${profilePicture}`;
-  };
+  const getProfileImageUrl = (profilePicture) => photoUrl(profilePicture); // 17 Dec: the photo's real address
   
   // State
   const [isEditingProfile, setIsEditingProfile] = useState(false);

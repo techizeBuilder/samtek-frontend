@@ -205,19 +205,6 @@ export const unitHeadSalesApi = {
     });
   },
 
-  // Create new sales person
-  createSalesPerson: (data) => {
-    const token = localStorage.getItem('token');
-    return apiRequest('/unit-head/sales-persons', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(data)
-    });
-  },
-
   // Update sales person
   updateSalesPerson: (id, data) => {
     const token = localStorage.getItem('token');

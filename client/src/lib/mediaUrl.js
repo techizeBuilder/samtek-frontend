@@ -8,6 +8,17 @@ export const mediaOrigin = () => {
   try { return new URL(config.baseURL || window.location.origin, window.location.origin).origin; } catch { return window.location.origin; }
 };
 
+/**
+ * 17 Dec 2026: a person's profile photo as stored → a full address. The server keeps the file name ("profile-1.jpg"),
+ * /api/profile gives "/uploads/profiles/profile-1.jpg", and the file is served at /uploads/profiles/<name>.
+ */
+export const photoUrl = (p) => {
+  if (!p) return null;
+  const s = String(p);
+  if (/^(https?:|data:|blob:)/i.test(s)) return s;
+  return mediaUrl(s.includes('/') ? s : `uploads/profiles/${s}`);
+};
+
 /** A stored address → a full one. */
 export const mediaUrl = (u) => {
   if (!u) return null;

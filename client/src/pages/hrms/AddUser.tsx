@@ -13,6 +13,8 @@ import { useNavigate } from "react-router-dom";
 import { modulesForRole, PERMISSION_ACTIONS, getDefaultModulesForRole, modulesForCustomRole, customRoleDefaults, isHeadBaseRole } from "@/lib/roleModulesConfig";
 import BulkImportDialog from "@/components/inventory/BulkImportDialog";
 import { HRMS_ROLES, DEPARTMENT_HEAD_ROLES, COMPANY_ADMIN_ROLES, MANAGER_OPTIONAL_ROLES, roleValue, roleLabel, usesModulePermissionsGrid } from "./loginRoles";
+// Feature 71 (17 Dec 2026): the rest of HR's employee form.
+import { EmployeeExtrasForm, EMPTY_EXTRAS, validateExtras, appendExtras } from "@/components/users/EmployeeExtras";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
@@ -54,6 +56,7 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
 
   /* ================= BULK IMPORT ================= */
   const [showBulkModal, setShowBulkModal] = useState(false);
+  const [showDetailsModal, setShowDetailsModal] = useState(false); // feature 71: fill from the employee form
 
   /* ================= BASIC INFORMATION ================= */
   const [formData, setFormData] = useState({
@@ -82,6 +85,7 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
     managerId: "",
     employmentType: "",
   });
+  const [extras, setExtras] = useState(EMPTY_EXTRAS); // feature 71
 
   /* ================= DROPDOWNS ================= */
   const [companies, setCompanies] = useState<any[]>([]);
@@ -303,6 +307,7 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
     if (!managerOptional && !job.managerId) {
       e.managerId = "Required";
     }
+    Object.assign(e, validateExtras(extras)); // feature 71
 
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -344,11 +349,12 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
         data.append("role", rr);
         if (selectedCustom) data.append("customRoleId", selectedCustom._id); // feature 34: saved as its base role
         data.append("isTrainee", String(formData.isTrainee));
-      } else {
-        Object.entries(docFiles).forEach(([key, file]) => {
-          data.append(key === "AADHAAR" ? "aadhaar" : `doc_${key}`, file);
-        });
       }
+      // Feature 71: HR's documents for everyone (saved as Verified); Aadhaar is required only with no login.
+      Object.entries(docFiles).forEach(([key, file]) => {
+        data.append(key === "AADHAAR" ? "aadhaar" : `doc_${key}`, file);
+      });
+      appendExtras(data, extras, formData.address); // feature 71
 
       // HIERARCHY
       if (formData.companyId) data.append("companyId", formData.companyId);
@@ -397,6 +403,8 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
         title: res.data?.pendingApproval ? "Sent for approval" : "User Created",
         description: res.data?.message || "User has been created successfully.",
       });
+      if (res.data?.warnings?.length) toast({ title: "Please check", description: res.data.warnings.join(" ") }); // feature 71: a PAN / Aadhaar on someone else
+      setExtras(EMPTY_EXTRAS);
 
       // ✅ RESET FORM
       setHasLogin(forCompanyAdmin ? true : null);
@@ -451,6 +459,7 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
     <div className="p-6 space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-semibold">Add User</h1>
+        <div className="flex items-center gap-2">
         {/* Bulk Import stays HR's (feature 30) */}
         {!forCompanyAdmin && <Button
           variant="outline"
@@ -460,6 +469,16 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
           <Upload size={18} />
           Bulk Import
         </Button>}
+        {/* Feature 71: fill the people already here from HR's employee form (Google Form responses) */}
+        {!forCompanyAdmin && <Button
+          variant="outline"
+          className="flex items-center gap-2 border-[#49A7F5] text-[#49A7F5] hover:bg-[#49A7F5]/5 transition-all shadow-sm active:scale-95"
+          onClick={() => setShowDetailsModal(true)}
+        >
+          <Upload size={18} />
+          Fill details from form responses
+        </Button>}
+        </div>
       </div>
 
       {/* ================= BASIC INFORMATION ================= */}
@@ -561,7 +580,7 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
 
             <div>
               <Label>
-                Email {hasLogin === true && <span className="text-red-500">*</span>}
+                {hasLogin === false ? "Email" : "Official Email (login)"} {hasLogin === true && <span className="text-red-500">*</span>}
                 {hasLogin === false && <span className="text-[10px] text-gray-400 font-normal">(optional)</span>}
               </Label>
               <Input
@@ -685,7 +704,7 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
             </div>}
 
             <div className="col-span-2">
-              <Label>Address</Label>
+              <Label>Current Address</Label>
               <textarea
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
@@ -698,13 +717,13 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
         </CardContent>
       </Card>
 
-      {/* ================= DOCUMENTS (NO LOGIN ONLY) ================= */}
-      {hasLogin === false && (
+      {/* ================= DOCUMENTS (feature 71: for everyone; Aadhaar required with no login) ================= */}
+      {hasLogin !== null && (
         <Card className="max-w-4xl">
           <CardHeader>
             <CardTitle className="text-lg font-medium">Documents</CardTitle>
             <p className="text-xs text-gray-500 mt-1">
-              They can't upload these themselves. Aadhaar is required. The rest are optional, and can be added later on Document Verification. PDF, JPG or PNG, up to 10 MB each.
+              {hasLogin === false ? "They can't upload these themselves. Aadhaar is required. The rest are optional" : "Optional: what HR has in hand (saved as verified)"}, and can be added later on Document Verification. PDF, JPG or PNG, up to 10 MB each.
             </p>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -714,7 +733,7 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
               return (
                 <div key={dt.key}>
                   <Label className="flex items-center gap-1">
-                    {dt.label} {isAadhaar
+                    {dt.label} {isAadhaar && hasLogin === false
                       ? <span className="text-red-500">*</span>
                       : <span className="text-[10px] text-gray-400 font-normal">(optional)</span>}
                   </Label>
@@ -857,7 +876,7 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
 
           <div>
             <Label>
-              Reporting Manager
+              Reporting Manager 1
               {!managerOptional && <span className="text-red-500"> *</span>}
               {managerOptional && <span className="text-gray-400 text-xs font-normal"> (Optional)</span>}
             </Label>
@@ -874,7 +893,24 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
               ))}
             </select>
             {errors.managerId && <p className="text-sm text-red-500">{errors.managerId}</p>}
+            <p className="text-xs text-gray-400 mt-0.5">Approves their leave, attendance, expenses and reviews their tasks.</p>
           </div>
+
+          {/* Feature 71: the employee form's second manager, next to the first (17 Dec, the user). */}
+          {hasLogin !== null && <div>
+            <Label>Reporting Manager 2 <span className="text-gray-400 text-xs font-normal">(Optional)</span></Label>
+            <select
+              value={extras.reportingManager2}
+              onChange={(e) => setExtras({ ...extras, reportingManager2: e.target.value })}
+              className="w-full h-10 border rounded-md px-3"
+            >
+              <option value="">Select Manager (Optional)</option>
+              {managers?.filter((m) => m._id !== job.managerId).map((m) => (
+                <option key={m._id} value={m._id}>{m.fullName || m.name}</option>
+              ))}
+            </select>
+            <p className="text-xs text-gray-400 mt-0.5">A record only: approvals stay with Reporting Manager 1.</p>
+          </div>}
 
           <div>
             <Label>Employee Type</Label>
@@ -903,6 +939,11 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
           </div>}
         </CardContent>
       </Card>
+
+      {/* ================= FEATURE 71: THE REST OF HR'S EMPLOYEE FORM ================= */}
+      {hasLogin !== null && (
+        <EmployeeExtrasForm value={extras} onChange={setExtras} errors={errors} managers={managers} joiningDate={formData.joiningDate} />
+      )}
 
       {/* ================= IVR / CALLING SETTINGS (SALES EMPLOYEE ONLY) ================= */}
       {(rr === 'Sales Employee' || rr === 'Sales Head' || rr === 'Sales') && (
@@ -1107,6 +1148,9 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
       {/* Feature 32 (25 Nov 2026): HR's people import (login and no login), the same window as R&D's imports */}
       {showBulkModal && !forCompanyAdmin && (
         <BulkImportDialog kind="people" onClose={() => setShowBulkModal(false)} />
+      )}
+      {showDetailsModal && !forCompanyAdmin && (
+        <BulkImportDialog kind="peopleDetails" onClose={() => setShowDetailsModal(false)} />
       )}
     </div>
   );

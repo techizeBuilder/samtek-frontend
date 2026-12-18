@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { photoUrl } from '@/lib/mediaUrl'; // 17 Dec: profile photos at /uploads/profiles
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, Clock, Calculator, Briefcase, Calendar, Shield } from 'lucide-react';
 import axios from 'axios';
@@ -86,7 +87,7 @@ export default function HRMSDashboard() {
                     <div className="flex items-center space-x-4">
                       {record.user?.profilePicture ? (
                         <img 
-                          src={record.user.profilePicture.startsWith('http') ? record.user.profilePicture : `${import.meta.env.VITE_API_URL?.replace('/api', '')}${record.user.profilePicture}`}
+                          src={photoUrl(record.user.profilePicture) || undefined}
                           alt={record.user?.fullName} 
                           className="w-10 h-10 rounded-full object-cover" 
                         />

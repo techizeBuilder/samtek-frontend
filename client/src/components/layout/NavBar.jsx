@@ -16,6 +16,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { config } from '@/config/environment';
+import { photoUrl } from '@/lib/mediaUrl'; // 17 Dec: profile photos at /uploads/profiles
 import { useLocation, Link } from 'wouter';
 import { 
   Menu,
@@ -42,11 +43,7 @@ export default function NavBar({ onSidebarToggle }) {
   });
   const barName = isSuperAdmin ? platformName : (myCompany?.company?.name || 'Samtek Machinery');
 
-  const getProfileImageUrl = (profilePicture) => {
-    if (!profilePicture) return null;
-    if (profilePicture.startsWith('http')) return profilePicture;
-    return `${config.baseURL}${profilePicture}`;
-  };
+  const getProfileImageUrl = (profilePicture) => photoUrl(profilePicture); // 17 Dec: the photo's real address
 
   return (
     <nav className="h-16 bg-white/80 backdrop-blur-sm border-b border-slate-200 px-6">

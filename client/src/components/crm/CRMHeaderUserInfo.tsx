@@ -1,6 +1,7 @@
 /** @format */
 
 import React from "react";
+import { photoUrl } from '@/lib/mediaUrl'; // 17 Dec: profile photos at /uploads/profiles
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface CRMHeaderUserInfoProps {
@@ -17,7 +18,7 @@ export const CRMHeaderUserInfo: React.FC<CRMHeaderUserInfoProps> = ({
   return (
     <div className="flex items-center gap-3">
       <Avatar className="h-9 w-9 border border-slate-200 shadow-sm">
-        <AvatarImage src={profilePicture} alt={name} />
+        <AvatarImage src={photoUrl(profilePicture) || undefined} alt={name} />
         <AvatarFallback className="bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-xs">
           {name ? name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) : "U"}
         </AvatarFallback>

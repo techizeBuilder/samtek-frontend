@@ -20,7 +20,10 @@ import {
   Users,
   Trophy,
   XCircle,
-  CalendarClock
+  CalendarClock,
+  Sparkles,
+  AlarmClock,
+  CalendarDays
 } from 'lucide-react';
 import { useLocation } from 'wouter';
 
@@ -106,7 +109,8 @@ const SalesDashboard = () => {
   });
 
   const { data: leadStatsData, isLoading: leadStatsLoading } = useQuery({
-    queryKey: ['/api/leads/dashboard-stats'],
+    // Feature 72: the Leads page's key (same API), so any lead change there refreshes these cards too.
+    queryKey: ['leads', 'tab-counts'],
     queryFn: () => leadApi.getDashboardStats(),
     staleTime: 30000, // 30 seconds
   });
@@ -196,6 +200,67 @@ const SalesDashboard = () => {
             </CardContent>
           </Card>
 
+          {/* Feature 72 (17 Dec 2026): New, Pending and Upcoming as in the old CRM; each opens its Leads tab. */}
+          <Card
+            className="cursor-pointer transition-shadow hover:shadow-md"
+            onClick={() => handleLeadCardClick("New Leads")}
+          >
+            <CardContent className="p-6 text-center">
+              <div className="w-12 h-12 bg-sky-100 rounded-full flex items-center justify-center mx-auto mb-2">
+                <Sparkles className="h-6 w-6 text-sky-600" />
+              </div>
+              <p className="text-2xl font-bold text-sky-600">
+                {leadStatsLoading ? '...' : (leadStats.newLeads ?? 0)}
+              </p>
+              <p className="text-sm font-medium text-gray-600">New Leads</p>
+            </CardContent>
+          </Card>
+
+          <Card
+            className="cursor-pointer transition-shadow hover:shadow-md"
+            onClick={() => handleLeadCardClick("Today's Follow-up")}
+          >
+            <CardContent className="p-6 text-center">
+              <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-2">
+                <CalendarClock className="h-6 w-6 text-orange-600" />
+              </div>
+              <p className="text-2xl font-bold text-orange-600">
+                {leadStatsLoading ? '...' : leadStats.todayFollowUp}
+              </p>
+              <p className="text-sm font-medium text-gray-600">Today's Follow-up</p>
+            </CardContent>
+          </Card>
+
+          <Card
+            className="cursor-pointer transition-shadow hover:shadow-md"
+            onClick={() => handleLeadCardClick("Pending Follow-up")}
+          >
+            <CardContent className="p-6 text-center">
+              <div className="w-12 h-12 bg-rose-100 rounded-full flex items-center justify-center mx-auto mb-2">
+                <AlarmClock className="h-6 w-6 text-rose-600" />
+              </div>
+              <p className="text-2xl font-bold text-rose-600">
+                {leadStatsLoading ? '...' : (leadStats.pendingFollowUp ?? 0)}
+              </p>
+              <p className="text-sm font-medium text-gray-600">Pending Follow-up</p>
+            </CardContent>
+          </Card>
+
+          <Card
+            className="cursor-pointer transition-shadow hover:shadow-md"
+            onClick={() => handleLeadCardClick("Upcoming Follow-up")}
+          >
+            <CardContent className="p-6 text-center">
+              <div className="w-12 h-12 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-2">
+                <CalendarDays className="h-6 w-6 text-indigo-600" />
+              </div>
+              <p className="text-2xl font-bold text-indigo-600">
+                {leadStatsLoading ? '...' : (leadStats.upcomingFollowUp ?? 0)}
+              </p>
+              <p className="text-sm font-medium text-gray-600">Upcoming Follow-up</p>
+            </CardContent>
+          </Card>
+
           <Card
             className="cursor-pointer transition-shadow hover:shadow-md"
             onClick={() => handleLeadCardClick('Won')}
@@ -223,21 +288,6 @@ const SalesDashboard = () => {
                 {leadStatsLoading ? '...' : (leadStats.lost ?? leadStats.disqualified)}
               </p>
               <p className="text-sm font-medium text-gray-600">Lost</p>
-            </CardContent>
-          </Card>
-
-          <Card
-            className="cursor-pointer transition-shadow hover:shadow-md"
-            onClick={() => handleLeadCardClick("Today's Follow-up")}
-          >
-            <CardContent className="p-6 text-center">
-              <div className="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-2">
-                <CalendarClock className="h-6 w-6 text-orange-600" />
-              </div>
-              <p className="text-2xl font-bold text-orange-600">
-                {leadStatsLoading ? '...' : leadStats.todayFollowUp}
-              </p>
-              <p className="text-sm font-medium text-gray-600">Today's Follow-up</p>
             </CardContent>
           </Card>
         </div>

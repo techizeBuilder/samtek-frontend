@@ -28,6 +28,8 @@ import { openUserDocument } from "./openUserDocument";
 import Loader from "@/pages/hrms/Loader";
 import { Camera } from "lucide-react";
 import { toast } from "@/pages/Alert/Toast";
+import { photoUrl } from '@/lib/mediaUrl'; // 17 Dec: profile photos at /uploads/profiles
+import EmployeeDetailsSections from "@/components/users/EmployeeDetailsSections"; // feature 71
 
 const API = import.meta.env.VITE_API_URL;
 const BASE_URL = API?.replace("/api", "") || "";
@@ -180,6 +182,7 @@ export default function Profile() {
 
   const [jobForm, setJobForm] = useState({
     managerId: "",
+    reportingManager2: "",
     employmentType: "",
     employmentStatus: "",
     probationEndDate: "",
@@ -228,6 +231,7 @@ export default function Profile() {
 
         setJobForm({
           managerId: userData.reportingManager || "",
+          reportingManager2: userData.reportingManager2?._id || userData.reportingManager2 || "", // feature 71
           employmentType: userData.employeeType || "",
           employmentStatus: userData.employmentStatus || "",
           probationEndDate: userData.probationEndDate?.slice(0, 10) || "",
@@ -407,7 +411,7 @@ export default function Profile() {
 
   const profilePicUrl = profilePicPreview ||
     (user.profilePicture
-      ? (user.profilePicture.startsWith("http") ? user.profilePicture : `${BASE_URL}${user.profilePicture}`)
+      ? photoUrl(user.profilePicture) // 17 Dec: the photo's real address
       : null);
 
   return (
@@ -570,8 +574,9 @@ export default function Profile() {
             title="Contact Information"
             onEdit={() => setOpenContact(true)}
           >
-            <Info label="Email" value={user.email} icon={<Mail />} />
+            <Info label="Official Email" value={user.email} icon={<Mail />} />
             <Info label="Mobile" value={user.mobile} icon={<Phone />} />
+            <Info label="Current Address" value={(user as any).address} />
           </Section>
 
           <Section title="Job Information" onEdit={() => setOpenJobInfo(true)}>
@@ -591,11 +596,16 @@ export default function Profile() {
               icon={<Users />}
             />
             <Info
-              label="Reporting Manager"
+              label="Reporting Manager 1"
               value={user.reportingManager?.fullName || user.reportingManager?.name || "—"}
               icon={<Users />}
             />
-            <Info label="Employment Type" value={user.employmentType} />
+            <Info
+              label="Reporting Manager 2"
+              value={(user as any).reportingManager2?.fullName || (user as any).reportingManager2?.name || "—"}
+              icon={<Users />}
+            />
+            <Info label="Employment Type" value={(user as any).employeeType || user.employmentType} />
             <Info
               label="Probation Ends"
               value={user.probationEndDate ? new Date(user.probationEndDate).toDateString() : "—"}
@@ -612,6 +622,16 @@ export default function Profile() {
           >
             <Info label="Device Code" value={user.deviceCode} />
           </Section>
+
+          {/* Feature 71: the rest of HR's employee form; Bank & ID only for this person, HR and the Company Admin. */}
+          <EmployeeDetailsSections
+            user={user}
+            userId={userId || ""}
+            hrEdit={canEditEmployee}
+            selfEdit={(() => { const me = JSON.parse(localStorage.getItem("user") || "{}"); return String(me.id || me._id || "") === String(userId); })()}
+            showMissing
+            onSaved={fetchUser}
+          />
 
           {/* Module Permissions box removed 26 Nov 2026: HR doesn't edit modules (see the note further down). */}
 
@@ -825,7 +845,7 @@ export default function Profile() {
           </Select>
 
           <Select
-            label="Reporting Manager"
+            label="Reporting Manager 1"
             value={jobForm.managerId}
             onChange={(e: any) =>
               setJobForm({ ...jobForm, managerId: e.target.value })
@@ -833,6 +853,21 @@ export default function Profile() {
           >
             <option value="">Select Manager</option>
             {managers.map((m) => (
+              <option key={m._id} value={m._id}>
+                {m.fullName || m.name}
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            label="Reporting Manager 2 (a record only)"
+            value={jobForm.reportingManager2}
+            onChange={(e: any) =>
+              setJobForm({ ...jobForm, reportingManager2: e.target.value })
+            }
+          >
+            <option value="">None</option>
+            {managers.filter((m) => String(m._id) !== String(userId)).map((m) => (
               <option key={m._id} value={m._id}>
                 {m.fullName || m.name}
               </option>
@@ -878,6 +913,7 @@ export default function Profile() {
             onSave={() => {
               updateUser({
                 managerId: jobForm.managerId as any,
+                reportingManager2: jobForm.reportingManager2 as any, // feature 71
                 employmentType: jobForm.employmentType,
                 employmentStatus: jobForm.employmentStatus as any,
                 probationEndDate: jobForm.probationEndDate,

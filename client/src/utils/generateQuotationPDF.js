@@ -331,11 +331,16 @@ function drawFullHeader(doc,logo,cd,ld,qm){
   const hd=(qm.heading||ld.productRequired||'').toUpperCase();
   if(hd){
     doc.setFont('helvetica','bold'); doc.setFontSize(12); rgb(doc,NAVY);
-    doc.text(hd,PW/2,y,{align:'center'});
-    const hw=doc.getTextWidth(hd);
     draw(doc,NAVY); doc.setLineWidth(0.4);
-    doc.line(PW/2-hw/2,y+1.5,PW/2+hw/2,y+1.5);
-    y+=9;
+    // Feature 74: several product / plant names can be long — wrap, each line centred and underlined.
+    const hdLines=doc.splitTextToSize(hd,CW-20);
+    hdLines.forEach((ln,i)=>{
+      const ly=y+i*5.5;
+      doc.text(ln,PW/2,ly,{align:'center'});
+      const hw=doc.getTextWidth(ln);
+      doc.line(PW/2-hw/2,ly+1.5,PW/2+hw/2,ly+1.5);
+    });
+    y+=9+(hdLines.length-1)*5.5;
   }
 
   /* Intro paragraph */

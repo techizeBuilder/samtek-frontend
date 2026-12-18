@@ -98,7 +98,9 @@ import { cn } from '@/lib/utils';
 import OrderFormModal from '@/components/sales/OrderFormModal';
 import DeliveryEstimatorModal from '@/components/sales/DeliveryEstimatorModal';
 // Feature 47 slice 1 (8 Dec 2026): lead discipline (result, reassign reason, qualification, team panel).
-import { LeadResultDialog, ReassignDialog, QualificationDialog, TeamFollowups, LeadResultLine, LeadCampaignLine, useLeadDiscipline, resultOf } from '@/components/leads/leadDiscipline';
+import { LeadResultDialog, ReassignDialog, QualificationDialog, TeamFollowups, LeadResultLine, LeadCampaignLine, useLeadDiscipline, resultOf, todayIndia } from '@/components/leads/leadDiscipline';
+// 17 Dec 2026: a saved date's India day ('YYYY-MM-DD'), whether it was saved at UTC midnight (this ERP) or India midnight (the old system).
+const indiaDay = (d) => new Date(new Date(d).getTime() + 19800000).toISOString().slice(0, 10);
 import { AutoAssignButton } from '@/components/leads/AutoAssignSettings'; // feature 49
 import LeadMoney from '@/components/leads/LeadMoney'; // feature 57
 import { FailedLeadsButton } from '@/components/leads/FailedLeads'; // feature 50 (b)
@@ -505,8 +507,8 @@ const Leads = () => {
     assignedTo: '',
     state: '',
     city: '',
-    enquiryDate: new Date().toISOString().split('T')[0],
-    nextFollowUpDate: new Date().toISOString().split('T')[0],
+    enquiryDate: todayIndia(), // 17 Dec: India's today (the UTC date was yesterday before 05:30)
+    nextFollowUpDate: todayIndia(), // feature 72: India's today (the UTC date was yesterday before 05:30)
     designation: '',
     alternateMobile: '',
     phone: { areaCode: '+91', number: '' },
@@ -991,7 +993,7 @@ const Leads = () => {
     setEditingLeadId(lead._id);
     setClosureDealFormData({
       closureDate: lead.closureDate
-        ? new Date(lead.closureDate).toISOString().split('T')[0]
+        ? indiaDay(lead.closureDate) // 17 Dec: its India day (old-system dates are India midnight)
         : '',
       dealValue: lead.dealValue || '',
       currency: 'INR'
@@ -1163,7 +1165,7 @@ const assignableUsers = (usersData?.users || []).filter(
       existingMeetingRef.current = m;
       setMeetingFormData({
         meetingType: m.meetingType || 'Visit',
-        meetingDate: m.meetingDate ? new Date(m.meetingDate).toISOString().split('T')[0] : '',
+        meetingDate: m.meetingDate ? indiaDay(m.meetingDate) : '', // 17 Dec: its India day
         startTime: m.startTime || '',
         endTime: m.endTime || '',
         assignedTo: m.assignedTo?._id || m.assignedTo || defaultAssignedTo,
@@ -1399,7 +1401,7 @@ const assignableUsers = (usersData?.users || []).filter(
   // verifies this from here on (see updatePaymentCheckStatus).
   const EMPTY_GO_TO_ACCOUNT_PAYMENT = {
     amount: '',
-    paymentDate: new Date().toISOString().split('T')[0],
+    paymentDate: todayIndia(), // 17 Dec: India's today (the UTC date was yesterday before 05:30)
     paymentMethod: 'Bank Transfer',
     bankAccount: '',
     transactionId: '',
@@ -1581,8 +1583,8 @@ const assignableUsers = (usersData?.users || []).filter(
       assignedTo: '',
       state: '',
       city: '',
-      enquiryDate: new Date().toISOString().split('T')[0],
-      nextFollowUpDate: new Date().toISOString().split('T')[0],
+      enquiryDate: todayIndia(), // 17 Dec: India's today (the UTC date was yesterday before 05:30)
+      nextFollowUpDate: todayIndia(), // feature 72: India's today (the UTC date was yesterday before 05:30)
       designation: '',
       alternateMobile: '',
       phone: { areaCode: '+91', number: '' },
@@ -2572,7 +2574,9 @@ const assignableUsers = (usersData?.users || []).filter(
                       <PopoverContent className="w-auto p-0" align="start">
                         <CalendarPicker
                           mode="single"
-                          selected={lead.nextFollowUpDate ? new Date(lead.nextFollowUpDate) : new Date()}
+                          // Feature 72: no day pre-selected when the lead has none (clicking a selected day un-selects it,
+                          // so today couldn't be picked on a new lead); clicking the chosen day keeps it (onSelect undefined).
+                          selected={lead.nextFollowUpDate ? new Date(lead.nextFollowUpDate) : undefined}
                           defaultMonth={lead.nextFollowUpDate ? new Date(lead.nextFollowUpDate) : new Date()}
                           onSelect={(date) => {
                             if (!date) return;
