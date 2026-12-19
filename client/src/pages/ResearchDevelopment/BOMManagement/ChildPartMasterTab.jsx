@@ -1,3 +1,5 @@
+import PartDetailsBlock from './PartDetailsBlock'; // 19 Dec 2026: specification + materials on the picker
+import { subChildPartDetails } from '@/lib/bomPartDetails';
 import React, { useState, useRef, useEffect } from 'react';
 import LabourExplain, { LabourMissingNote, PartsProvisionalNote } from '@/components/production/LabourExplain';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -144,7 +146,7 @@ function SubChildPartPickerModal({ open, onClose, items, excludeIds, onConfirm }
     setSelected(prev => {
       const next = { ...prev };
       if (next[item._id]) delete next[item._id];
-      else next[item._id] = { code: item.code, name: item.name, image: item.image, unit: item.unit || 'Pieces' };
+      else next[item._id] = { code: item.code, name: item.name, image: item.image, unit: item.unit || 'Pieces', details: subChildPartDetails(item) };
       return next;
     });
   };
@@ -153,7 +155,7 @@ function SubChildPartPickerModal({ open, onClose, items, excludeIds, onConfirm }
   const canConfirm = selectedIds.length > 0 && selectedIds.every(id => Number(qtyDraft[id]) > 0);
 
   const handleConfirm = () => {
-    onConfirm(selectedIds.map(id => ({ subChildPartId: id, ...selected[id], quantity: Number(qtyDraft[id]) })));
+    onConfirm(selectedIds.map(id => { const { details, ...row } = selected[id]; return { subChildPartId: id, ...row, quantity: Number(qtyDraft[id]) }; }));
     onClose();
   };
 
@@ -191,6 +193,7 @@ function SubChildPartPickerModal({ open, onClose, items, excludeIds, onConfirm }
                     </div>
                     <p className="text-xs font-mono text-blue-700">{i.code}</p>
                     <p className="text-sm font-medium text-slate-800 whitespace-normal break-words leading-snug" title={i.name}>{i.name}</p>
+                    <PartDetailsBlock details={subChildPartDetails(i)} /> {/* 19 Dec: specification + materials */}
                     {isSelected && <p className="text-[10px] text-blue-600 mt-1 font-semibold">✓ Selected</p>}
                   </button>
                 );
@@ -209,6 +212,7 @@ function SubChildPartPickerModal({ open, onClose, items, excludeIds, onConfirm }
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-mono text-blue-700">{selected[id].code}</p>
                   <p className="text-sm text-slate-800 whitespace-normal break-words leading-snug">{selected[id].name}</p>
+                  <PartDetailsBlock details={selected[id].details} limit={5} />
                 </div>
                 <div className="w-28">
                   <Input type="number" min="1" placeholder="Qty" value={qtyDraft[id] || ''} onChange={e => setQtyDraft(prev => ({ ...prev, [id]: e.target.value }))} />

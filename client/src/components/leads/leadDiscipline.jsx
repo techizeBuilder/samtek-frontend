@@ -369,6 +369,9 @@ export function LeadDisciplineSettings() {
         {field('campaignNoLeadDays', 'A campaign with no new lead for (days)', { type: 'number', min: 1, max: 90 })}
         {field('cplJumpPct', 'Cost per lead jumped by (%) over the 3 months before', { type: 'number', min: 10, max: 500 })}
         {field('cplJumpMinLeads', '…only with at least (leads that month)', { type: 'number', min: 1, max: 1000 })}
+        {/* Feature 66 slice 3: the Google Ads delivery-dropped bell (linked campaigns; the status / ad bells have no setting). */}
+        {field('adsDropPct', 'Google Ads delivery dropped below (%) of the week before', { type: 'number', min: 10, max: 90 })}
+        {field('adsDropMinImpressions', '…only campaigns averaging at least (impressions a day)', { type: 'number', min: 1, max: 100000 })}
         {/* Feature 58: the monthly low lead quality bell. */}
         {field('qualityFloorPct', 'Low lead quality: good leads below (%)', { type: 'number', min: 1, max: 90 })}
         {field('qualityDropPct', '…or fallen by (%) against the 3 months before', { type: 'number', min: 5, max: 90 })}

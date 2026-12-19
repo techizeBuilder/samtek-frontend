@@ -31,6 +31,8 @@ const T = {
   machines: ["Service tickets of the last 90 days, by machine type: think twice before promoting a machine with many complaints.", "Pichhle 90 din ke service tickets, machine ke hisaab se: zyada complaint wali machine ko promote karne se pehle sochein."],
   tasks: ["My open tasks that are overdue, due today, or due in the next 7 days. Daily duties are in My Task.", "Mere khule task jo overdue hain, aaj ke hain, ya agle 7 din mein. Roz ki duties My Task mein."],
   campaigns: ["The campaigns I own (or made, when no owner was set), with this month's leads and spend.", "Mere campaigns (ya jo maine banaye, jab owner set nahi), is mahine ki leads aur spend ke saath."],
+  // Feature 66 slice 3 (19 Dec 2026)
+  google: ["The last day this morning's Google Ads pull brought: Google's cost (before GST), clicks and impressions of the account, and the ERP leads that day on the campaigns linked to Google.", "Aaj subah ke Google Ads pull ka aakhri din: account ka Google cost (GST se pehle), clicks aur impressions, aur us din Google se jude campaigns ki ERP leads."],
 };
 
 const Card = ({ title, tip, href, linkText, children }) => (
@@ -133,6 +135,19 @@ export default function MarketingDashboard() {
               </div>
             </section>
           )}
+          {/* Feature 66 slice 3: yesterday on Google Ads (the Campaigns people, when reporting is on). */}
+          {d.googleYesterday && (() => {
+            const g = d.googleYesterday;
+            const money = g.currency && g.currency !== 'INR' ? `${g.currency} ${(g.cost || 0).toLocaleString('en-IN')}` : inr(g.cost);
+            return (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-2.5 text-sm text-gray-800">
+                <span className="font-semibold">Yesterday ({day(`${g.day}T12:00:00+05:30`)}) on Google Ads:</span>
+                <span className="tabular-nums">{money} · {num(g.clicks)} clicks · {num(g.impressions)} impressions · {num(g.leads)} lead{g.leads === 1 ? '' : 's'}</span>
+                <InfoTip text={T.google} />
+                <Link href={`${LINKS.campaigns}?tab=ads`} className="ml-auto text-xs text-blue-600 hover:underline">Open Ads</Link>
+              </div>
+            );
+          })()}
           {(d.leads || s || d.machines) && (
             <div className="grid gap-4 lg:grid-cols-2">
               <Attention rows={d.attention} can={d.can} />

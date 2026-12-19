@@ -221,7 +221,7 @@ export default function Campaigns() {
   const [form, setForm] = useState(null); // { campaign | null }
   const [spendFor, setSpendFor] = useState(null);
   const [listFor, setListFor] = useState(null);
-  const [tab, setTab] = useState("campaigns"); // feature 66 slice 2: campaigns | ads
+  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get("tab") === "ads" ? "ads" : "campaigns")); // feature 66 slice 2: campaigns | ads (slice 3: ?tab=ads from the dashboard)
   const [googleFor, setGoogleFor] = useState(null);
   const [dailyFor, setDailyFor] = useState(null);
   const pq = period === "custom" ? `period=custom&from=${from}&to=${to}` : `period=${period}`;

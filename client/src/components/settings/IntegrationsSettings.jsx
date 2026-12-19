@@ -14,6 +14,7 @@ import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import IntegrationHealthCard from '@/components/settings/IntegrationHealthCard'; // feature 50
 import GoogleAdsReporting from '@/components/settings/GoogleAdsReporting'; // feature 66
+import MetaAdsReporting from '@/components/settings/MetaAdsReporting'; // feature 67
 
 const SOURCES = [
   ['ivr', 'Acefone (calls)', PhoneCall],
@@ -24,6 +25,7 @@ const SOURCES = [
   ['facebook', 'Facebook Ads', Facebook],
   ['whatsapp', 'WhatsApp', MessageCircle],
   ['googleAdsReporting', 'Google Ads reporting', BarChart3], // feature 66: figures, read only (its own form and save)
+  ['metaAdsReporting', 'Meta ads reporting', BarChart3], // feature 67: figures, read only (its own form and save)
 ];
 const origin = typeof window !== 'undefined' ? window.location.origin : '';
 const randomKey = () => {
@@ -217,6 +219,7 @@ export default function IntegrationsSettings() {
         </>)}
 
         {tab === 'googleAdsReporting' && <GoogleAdsReporting />}
+        {tab === 'metaAdsReporting' && <MetaAdsReporting />}
 
         {tab === 'whatsapp' && (<>
           <Toggle label="WhatsApp sending switched on" note="Send messages directly instead of only opening the WhatsApp app" checked={f.whatsapp.enabled} onChange={(v) => set('whatsapp', { enabled: v })} />
