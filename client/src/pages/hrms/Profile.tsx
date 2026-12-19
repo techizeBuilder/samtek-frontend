@@ -169,6 +169,10 @@ export default function Profile() {
   const [deviceCodeError, setDeviceCodeError] = useState("");
   const { hasFeatureAccess } = usePermissions();
   const canEditEmployee = hasFeatureAccess("hrms", "employeeManagement", "edit");
+  // Feature 79 (decision F): the joining date is changed by HR / the Company Admin only (the server checks it too, and
+  // refuses a change touching a month whose pay is already processed). docs/client-features-2026-12/79-…-logic.md
+  const canEditJoining = ["HR-Admin", "Company Admin", "Super Admin", "Superadmin"].includes(JSON.parse(localStorage.getItem("user") || "{}")?.role);
+  const indiaDay = (v: any) => { if (!v) return ""; const d = new Date(v); return Number.isNaN(d.getTime()) ? "" : new Date(d.getTime() + 19800000).toISOString().slice(0, 10); };
   const [managers, setManagers] = useState<any[]>([]);
   const [selectedFeatures, setSelectedFeatures] = useState<Record<string, boolean>>({});
 
@@ -178,6 +182,8 @@ export default function Profile() {
     dob: "",
     email: "",
     mobile: "",
+    personalEmail: "", // feature 79: Contact Information = the personal email / mobile + address
+    address: "",
   });
 
   const [jobForm, setJobForm] = useState({
@@ -188,6 +194,7 @@ export default function Profile() {
     probationEndDate: "",
     departmentId: "",
     designationId: "",
+    joiningDate: "", // feature 79 (F): HR / the Company Admin
   });
 
   const [departments, setDepartments] = useState<any[]>([]);
@@ -227,6 +234,8 @@ export default function Profile() {
           dob: userData.dob?.slice(0, 10) || "",
           email: userData.email || "",
           mobile: userData.mobile || "",
+          personalEmail: userData.personalEmail || "",
+          address: userData.address || "",
         });
 
         setJobForm({
@@ -237,6 +246,7 @@ export default function Profile() {
           probationEndDate: userData.probationEndDate?.slice(0, 10) || "",
           departmentId: userData.departmentId?._id || "",
           designationId: userData.designationId?._id || "",
+          joiningDate: indiaDay(userData.joiningDate),
         });
 
         setFlowState({
@@ -574,8 +584,9 @@ export default function Profile() {
             title="Contact Information"
             onEdit={() => setOpenContact(true)}
           >
-            <Info label="Official Email" value={user.email} icon={<Mail />} />
-            <Info label="Mobile" value={user.mobile} icon={<Phone />} />
+            {/* feature 79: the personal ones here; the official email (login) and mobile are under Work Details */}
+            <Info label="Personal Email" value={(user as any).personalEmail} icon={<Mail />} />
+            <Info label="Personal Mobile" value={user.mobile} icon={<Phone />} />
             <Info label="Current Address" value={(user as any).address} />
           </Section>
 
@@ -788,18 +799,28 @@ export default function Profile() {
           onClose={() => setOpenContact(false)}
         >
           <Input
-            label="Email"
-            value={form.email}
-            onChange={(e: any) => setForm({ ...form, email: e.target.value })}
+            label="Personal Email"
+            value={form.personalEmail}
+            onChange={(e: any) => setForm({ ...form, personalEmail: e.target.value })}
           />
           <Input
-            label="Mobile"
+            label="Personal Mobile"
             value={form.mobile}
             onChange={(e: any) => setForm({ ...form, mobile: e.target.value })}
           />
+          <div>
+            <label className="text-xs font-bold text-gray-500 uppercase">Current Address</label>
+            <textarea
+              value={form.address}
+              onChange={(e) => setForm({ ...form, address: e.target.value })}
+              rows={3}
+              className="mt-1 w-full border rounded-md px-3 py-2 text-sm resize-none"
+            />
+          </div>
+          <p className="text-xs text-gray-400">The official email (login) and official mobile are under Work Details.</p>
           <ModalActions
             onSave={() => {
-              updateUser({ email: form.email, mobile: form.mobile });
+              updateUser({ personalEmail: form.personalEmail, mobile: form.mobile, address: form.address } as any); // feature 79
               setOpenContact(false);
             }}
             onCancel={() => setOpenContact(false)}
@@ -900,6 +921,15 @@ export default function Profile() {
             <option value="CONFIRMED">CONFIRMED</option>
           </Select>
 
+          {canEditJoining && (
+            <Input
+              type="date"
+              label="Joining Date"
+              value={jobForm.joiningDate}
+              onChange={(e: any) => setJobForm({ ...jobForm, joiningDate: e.target.value })}
+            />
+          )}
+
           <Input
             type="date"
             label="Probation End Date"
@@ -919,6 +949,8 @@ export default function Profile() {
                 probationEndDate: jobForm.probationEndDate,
                 departmentId: jobForm.departmentId as any,
                 designationId: jobForm.designationId as any,
+                // feature 79: sent only when HR changed it (a refused date says why, e.g. a processed month)
+                ...(canEditJoining && jobForm.joiningDate && jobForm.joiningDate !== indiaDay(user?.joiningDate) ? { joiningDate: jobForm.joiningDate } : {}),
               });
               setOpenJobInfo(false);
             }}

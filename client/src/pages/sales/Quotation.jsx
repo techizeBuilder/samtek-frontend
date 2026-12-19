@@ -4,6 +4,7 @@ import ProductName from '@/components/products/ProductName'; // feature 68: name
 import { resolveLeadProducts, productLabel, plantLabel, variantOf } from '@/lib/productLabel'; // feature 68
 import { autoHeading, tagPlant } from '@/lib/quotationHeading'; // feature 74: the heading names the product / plant
 import { buildPriceList, DEFAULT_FORMAT } from '@/lib/priceListTable'; // feature 73: the Price List from today's Product / Motor Master
+import { lineDetailText, motorNotes, needsText, powerNeeds, isMotorNeed, motorFits, isMotor as isMotorItem } from '@/lib/quotationLine'; // feature 73 part 2
 import PriceListFormatModal from '@/components/sales/PriceListFormatModal'; // feature 73
 import { useLocation } from 'wouter';
 import {
@@ -202,7 +203,7 @@ const Quotation = () => {
   });
 
   // Feature 73 (17 Dec 2026): which product fields the Price List shows (the company's Price List Format).
-  const { data: priceListFormatResponse } = useQuery({
+  const { data: priceListFormatResponse, isFetched: formatFetched, isError: formatError } = useQuery({
     queryKey: ['price-list-format'],
     queryFn: async () => {
       const token = localStorage.getItem('token');
@@ -215,6 +216,16 @@ const Quotation = () => {
   // Feature 75 (18 Dec 2026): switches changed for the list on screen only ("Apply to this list"; null = the person's
   // default, else the company's). Not saved; gone when the page is left. docs/client-features-2026-12/75-…-logic.md
   const [listFormat, setListFormat] = useState(null);
+  // Feature 73 part 2 (19 Dec 2026): a Customer / Dealer / PI line's detail text from Product Master's own fields, with the
+  // person's Price List Format (their default, else the company's), stamped when the line is added, so a saved quotation
+  // keeps its text. An empty result isn't stamped (the old rule stays). docs/client-features-2026-12/73-part2-…-plan.md
+  const formatSettled = formatFetched || formatError;
+  const withDetail = (line) => {
+    const text = lineDetailText(line, priceListFormatResponse || DEFAULT_FORMAT);
+    return text ? { ...line, specUsageText: text } : line;
+  };
+  // "Without Motor" / "Motor included (0.5 HP motor, line 2)" per machine line that needs a motor (P3, P6).
+  const lineMotorNotes = motorNotes(selectedItems);
 
   // Group items by SubCategory for the Price List (one entry per SubCategory,
   // containing every Product item that belongs to it)
@@ -502,13 +513,13 @@ const Quotation = () => {
       setSelectedItems(selectedItems.filter(item => item.id !== product._id));
       return;
     }
-    setSelectedItems([...selectedItems, tagPlant({
+    setSelectedItems([...selectedItems, withDetail(tagPlant({
       ...product,
       id: product._id,
       price: buyerType === 'Dealer' ? (product.dealerPrice || product.mrp || 0) : (product.mrp || 0),
       quantity: appliedPlantItemQuantities?.get(product._id) || 1,
       gst: 18
-    }, appliedPlantItemQuantities?.has(product._id) ? appliedPlantDoc : null)]); // feature 74: a line added under the Plant filter remembers the plant
+    }, appliedPlantItemQuantities?.has(product._id) ? appliedPlantDoc : null))]); // feature 74: a line added under the Plant filter remembers the plant
   };
 
   const handleRemoveItem = (id) => {
@@ -541,6 +552,7 @@ const Quotation = () => {
     // retrying once productsList actually loaded (real bug, caught
     // 2026-09-03).
     if (itemsLoading || plantsLoading) return;
+    if (!formatSettled) return; // feature 73 part 2: the person's Price List Format first (the lines' text)
 
     // Feature 68: the lead's picks by id; an old lead's text only when exactly one product / plant fits (never guessed).
     const wanted = resolveLeadProducts(leadData, productsList, allPlants);
@@ -557,13 +569,13 @@ const Quotation = () => {
         return;
       }
       pickedIds.add(product._id);
-      picked.push(tagPlant({
+      picked.push(withDetail(tagPlant({
         ...product,
         id: product._id,
         price: buyerType === 'Dealer' ? (product.dealerPrice || product.mrp || 0) : (product.mrp || 0),
         quantity: quantity || 1,
         gst: 18,
-      }, plant));
+      }, plant)));
     };
 
     const blockedPlants = [];
@@ -597,7 +609,18 @@ const Quotation = () => {
     // whose picks don't resolve to real catalog rows (renamed/discontinued
     // since) doesn't keep retrying every time productsList/allPlants refetch.
     autoSelectedFromLeadRef.current = true;
-  }, [leadId, leadData, productsList, allPlants, selectedItems, buyerType, itemsLoading, plantsLoading, draftSettled]);
+  }, [leadId, leadData, productsList, allPlants, selectedItems, buyerType, itemsLoading, plantsLoading, draftSettled, formatSettled]);
+
+  // Feature 73 part 2 (P6): the picker opens on the motors that fit this machine's motor need.
+  const openMatchingMotors = (item, need) => {
+    setSearchKeyword('');
+    setSearchPlant('All');
+    setSearchCategory('All');
+    setSearchSubCategory('All');
+    setFilterLockedBy(null);
+    setAppliedFilters({ keyword: '', plantId: 'All', plantItemIds: null, category: 'All', subCategory: 'All', mode: 'motorMatch', need, forName: productLabel(item) });
+    setStep('product_selection');
+  };
 
   const handleUpdateItem = (id, field, value) => {
     setSelectedItems(selectedItems.map(item =>
@@ -1052,6 +1075,8 @@ const Quotation = () => {
       // If nothing applied yet, show all
       if (af.mode === null) return true;
 
+      if (af.mode === 'motorMatch') return motorFits(af.need, p); // feature 73 part 2: Matching motors
+
       if (af.mode === 'keyword') {
         const kw = af.keyword.toLowerCase();
         return p.name?.toLowerCase().includes(kw) || p.code?.toLowerCase().includes(kw) || variantOf(p).toLowerCase().includes(kw); // feature 68: + the variant
@@ -1079,14 +1104,14 @@ const Quotation = () => {
         // Select all filtered products that aren't already selected
         const newItems = filteredProducts
           .filter(p => !selectedItems.find(i => i.id === p._id))
-          .map(p => tagPlant({
+          .map(p => withDetail(tagPlant({
             ...p,
             id: p._id,
             quantity: appliedPlantItemQuantities?.get(p._id) || 1,
             price: quotationType === 'Dealer' ? (p.dealerPrice || p.mrp || 0) : (p.mrp || 0),
             gst: p.gst || 18,
             description: p.description || ''
-          }, appliedPlantItemQuantities?.has(p._id) ? appliedPlantDoc : null)); // feature 74
+          }, appliedPlantItemQuantities?.has(p._id) ? appliedPlantDoc : null))); // feature 74
         setSelectedItems([...selectedItems, ...newItems]);
       }
     };
@@ -1303,6 +1328,12 @@ const Quotation = () => {
               </Button>
             </div>
 
+            {af.mode === 'motorMatch' && (
+              <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-800">
+                Motors for <span className="font-semibold">{af.forName}</span>: {af.need?.text}. Add one to make a with-motor quotation, then Proceed.
+              </div>
+            )}
+
             <div className="border rounded-lg overflow-hidden">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 border-b">
@@ -1339,9 +1370,18 @@ const Quotation = () => {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 max-w-[280px]"><ProductName item={p} /></td>
+                      <td className="px-4 py-3 max-w-[280px]">
+                        <ProductName item={p} />
+                        {/* feature 73 part 2 (P4, P5): what power the machine needs */}
+                        {!isMotorItem(p) && (needsText(p)
+                          ? <div className="text-[11px] text-indigo-700 mt-0.5">{needsText(p)}</div>
+                          : <div className="text-[11px] text-gray-400 mt-0.5">Power need not set</div>)}
+                      </td>
                       <td className="px-4 py-3 text-gray-500">{p.code || '-'}</td>
-                      <td className="px-4 py-3">₹{(p.mrp || 0).toLocaleString()}</td>
+                      <td className="px-4 py-3">
+                        ₹{(p.mrp || 0).toLocaleString()}
+                        {powerNeeds(p).some(isMotorNeed) && <div className="text-[10px] text-amber-700">without motor</div>}
+                      </td>
                       <td className="px-4 py-3">{p.unit}</td>
                       <td className="px-4 py-3 text-center">
                         <Button
@@ -1436,6 +1476,17 @@ const Quotation = () => {
                           )}
                           {variantOf(item) && <div className="text-sm font-medium text-gray-700 truncate" title={variantOf(item)}>{variantOf(item)}</div>}
                           <div className="text-xs text-gray-500">Code: {item.code}</div>
+                          {/* feature 73 part 2 (P5, P6) */}
+                          {needsText(item) && <div className="text-xs text-indigo-700">{needsText(item)}</div>}
+                          {(() => {
+                            const need = (lineMotorNotes[item.id]?.missing || []).find(n => n.hp || n.kw);
+                            return need ? (
+                              <Button variant="outline" size="sm" className="h-6 px-2 mt-1 text-[11px] border-blue-300 text-blue-700"
+                                onClick={() => openMatchingMotors(item, need)} title={`Show the motors that fit: ${need.text}`}>
+                                Matching motors
+                              </Button>
+                            ) : null;
+                          })()}
                           {/* Editable Specs + Usage line (replaces description) */}
                           {(() => {
                             // Build default spec+usage text from DB data
@@ -1490,6 +1541,9 @@ const Quotation = () => {
                       />
                       {item.salePrice > 0 && (
                         <div className="text-[10px] text-gray-400 mt-1 text-center">MSP: ₹{Number(item.salePrice).toLocaleString()}</div>
+                      )}
+                      {lineMotorNotes[item.id] && (
+                        <div className={`text-[11px] mt-1 text-center font-medium ${lineMotorNotes[item.id].missing.length ? 'text-amber-700' : 'text-green-700'}`}>{lineMotorNotes[item.id].text}</div>
                       )}
                     </td>
                     <td className="px-4 py-3">
@@ -2040,6 +2094,7 @@ const Quotation = () => {
                         <td className="p-2 border-r border-gray-400 align-top">
                           <div className="border border-gray-300 p-1 rounded font-bold">₹{item.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
                           <div className="text-[8px] text-gray-400 mt-1 italic">Per Piece</div>
+                          {lineMotorNotes[item.id] && <div className="text-[8px] text-gray-700 font-semibold mt-0.5">{lineMotorNotes[item.id].text}</div>}
                         </td>
                         <td className="p-2 border-r border-gray-400 align-top">
                           <div className="font-bold">{item.quantity}</div>

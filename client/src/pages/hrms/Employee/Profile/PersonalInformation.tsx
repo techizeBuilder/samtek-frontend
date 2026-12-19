@@ -107,6 +107,7 @@ export default function PersonalInformation() {
     email: "",
     mobile: "",
     address: "",
+    personalEmail: "", // feature 79
   });
 
   const fetchUser = async () => {
@@ -123,6 +124,7 @@ export default function PersonalInformation() {
         email: userData.email || "",
         mobile: userData.mobile || "",
         address: userData.address || "",
+        personalEmail: userData.personalEmail || "",
       });
     } catch (err) {
       console.error("Failed to fetch user", err);
@@ -369,8 +371,9 @@ export default function PersonalInformation() {
             title="Contact Information"
             onEdit={() => setOpenContact(true)}
           >
-            <Info label="Official Email" value={user.email} icon={<Mail />} />
-            <Info label="Mobile" value={user.mobile} icon={<Phone />} />
+            {/* feature 79: the personal ones here; the official email (login) and mobile are under Work Details (set by HR) */}
+            <Info label="Personal Email" value={(user as any).personalEmail} icon={<Mail />} />
+            <Info label="Personal Mobile" value={user.mobile} icon={<Phone />} />
             <Info label="Current Address" value={user.address} icon={<MapPin />} />
           </Section>
 
@@ -530,12 +533,12 @@ export default function PersonalInformation() {
           onClose={() => setOpenContact(false)}
         >
           <Input
-            label="Email"
-            value={form.email}
-            onChange={(e: any) => setForm({ ...form, email: e.target.value })}
+            label="Personal Email"
+            value={form.personalEmail}
+            onChange={(e: any) => setForm({ ...form, personalEmail: e.target.value })}
           />
           <Input
-            label="Mobile"
+            label="Personal Mobile"
             value={form.mobile}
             onChange={(e: any) => setForm({ ...form, mobile: e.target.value })}
           />
@@ -551,7 +554,7 @@ export default function PersonalInformation() {
           </div>
           <ModalActions
             onSave={() => {
-              updateUser({ email: form.email, mobile: form.mobile, address: form.address });
+              updateUser({ personalEmail: form.personalEmail, mobile: form.mobile, address: form.address } as any); // feature 79: the official email is HR's
               setOpenContact(false);
             }}
             onCancel={() => setOpenContact(false)}

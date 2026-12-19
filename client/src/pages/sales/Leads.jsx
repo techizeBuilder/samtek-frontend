@@ -113,6 +113,17 @@ import LeadSettingsRequestPanel from '@/components/sales/LeadSettingsRequestPane
 import QuotationHistoryModal from '@/components/sales/QuotationHistoryModal';
 import SalesItemRequestModal from '@/components/sales/SalesItemRequestModal';
 
+// Feature 77 (18 Dec 2026): the AI Bot's own Hot / Warm / Cold for a lead it delivered (the status stays New).
+const AI_CHIP = { Hot: 'bg-red-50 text-red-700 border-red-200', Warm: 'bg-amber-50 text-amber-700 border-amber-200', Cold: 'bg-sky-50 text-sky-700 border-sky-200' };
+function AiLabelChip({ lead, className = '' }) {
+  if (!lead?.aiLabel || !AI_CHIP[lead.aiLabel]) return null;
+  return (
+    <span title="The AI Bot's label when it delivered this lead" className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${AI_CHIP[lead.aiLabel]} ${className}`}>
+      AI: {lead.aiLabel}
+    </span>
+  );
+}
+
 // Searchable single-select dropdown (Popover + Command) — used for the
 // Advanced Filters' State/City pickers so a long India-wide list stays
 // typeable instead of a giant scroll.
@@ -471,6 +482,7 @@ const Leads = () => {
     source: '',
     customerType: '',
     leadStatus: '',
+    aiLabel: '', // feature 77: Hot / Warm / Cold, or 'any' AI Bot lead
     enquiryDateFrom: '',
     enquiryDateTo: '',
     nextFollowUpDateFrom: '',
@@ -1851,6 +1863,7 @@ const assignableUsers = (usersData?.users || []).filter(
       source: '',
       customerType: '',
       leadStatus: '',
+      aiLabel: '', // feature 77
       enquiryDateFrom: '',
       enquiryDateTo: '',
       nextFollowUpDateFrom: '',
@@ -2043,6 +2056,7 @@ const assignableUsers = (usersData?.users || []).filter(
                         <div className="flex items-center gap-1.5 mt-0.5">
                           <span className="font-semibold text-blue-600">#{lead.leadCode}</span>
                           <RepeatBadge lead={lead} onShow={(code) => setSearchTerm(code)} />
+                          <AiLabelChip lead={lead} />
                         </div>
                       </div>
                       <div className="flex flex-col">
@@ -2660,7 +2674,8 @@ const assignableUsers = (usersData?.users || []).filter(
                   </div>
                   <div className="flex flex-col">
                     <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Source</span>
-                    <span className="text-xs text-gray-700 line-clamp-1">{lead.source}{lead.enquiryType ? ` · ${lead.enquiryType}` : ''}</span>
+                    <span className="text-xs text-gray-700 line-clamp-1">{lead.source}{lead.enquiryType ? ` · ${lead.enquiryType}` : ''}{lead.viaBot ? ' · via AI Bot' : ''}</span>
+                    <AiLabelChip lead={lead} className="mt-0.5 self-start" />{/* feature 77 */}
                   </div>
                   <div className="flex flex-col col-span-2 md:col-span-2">
                     <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Observer</span>
@@ -3584,6 +3599,21 @@ const assignableUsers = (usersData?.users || []).filter(
                   {STATUSES.map(s => (
                     <SelectItem key={s} value={s}>{s}</SelectItem>
                   ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {/* Feature 77: the AI Bot's leads, by the AI's own label */}
+            <div className="space-y-2">
+              <Label>AI label</Label>
+              <Select value={filters.aiLabel} onValueChange={(val) => handleFilterChange('aiLabel', val)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Any lead" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">Any AI Bot lead</SelectItem>
+                  <SelectItem value="Hot">AI: Hot</SelectItem>
+                  <SelectItem value="Warm">AI: Warm</SelectItem>
+                  <SelectItem value="Cold">AI: Cold</SelectItem>
                 </SelectContent>
               </Select>
             </div>

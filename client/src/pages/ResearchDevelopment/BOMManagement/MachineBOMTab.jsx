@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { isBuiltMachine } from '@/lib/machineSource'; // 16 Dec 2026
+import { useBOMMaterialLists, itemsFor } from '@/lib/useBOMMaterialLists'; // feature 78
 import LabourExplain, { LabourMissingNote, PartsProvisionalNote } from '@/components/production/LabourExplain';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRD } from '@/contexts/RDContext';
@@ -155,7 +156,8 @@ function ChildPartPickerModal({ open, onClose, items, excludeIds, onConfirm }) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+      {/* 18 Dec 2026 (the client): wider, and the whole name shown (long production names were cut) */}
+      <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
         <DialogHeader><DialogTitle>Add Child Part{step === 'qty' ? ' — Quantity' : ''}</DialogTitle></DialogHeader>
         {step === 'pick' ? (
           <div className="space-y-3 py-2">
@@ -180,12 +182,12 @@ function ChildPartPickerModal({ open, onClose, items, excludeIds, onConfirm }) {
                     <div className="h-16 w-full rounded bg-slate-100 flex items-center justify-center overflow-hidden mb-2">
                       {i.image ? (
                         isPdfUrl(i.image)
-                          ? <FileText className="h-6 w-6 text-red-400" />
+                          ? <span className="flex flex-col items-center text-red-500"><FileText className="h-6 w-6" /><span className="text-[10px] font-semibold">PDF design</span></span>
                           : <img src={resolveMediaUrl(i.image)} alt="" className="h-full w-full object-cover" />
                       ) : <Package2 className="h-6 w-6 text-slate-300" />}
                     </div>
                     <p className="text-xs font-mono text-blue-700">{i.code}</p>
-                    <p className="text-sm font-medium text-slate-800 truncate">{i.name}</p>
+                    <p className="text-sm font-medium text-slate-800 whitespace-normal break-words leading-snug" title={i.name}>{i.name}</p>
                     {isSelected && <p className="text-[10px] text-blue-600 mt-1 font-semibold">✓ Selected</p>}
                   </button>
                 );
@@ -197,11 +199,13 @@ function ChildPartPickerModal({ open, onClose, items, excludeIds, onConfirm }) {
             {selectedIds.map(id => (
               <div key={id} className="flex items-center gap-3 border border-slate-200 rounded-lg p-2.5">
                 <div className="h-10 w-10 rounded bg-slate-100 flex items-center justify-center overflow-hidden flex-shrink-0">
-                  {selected[id].image ? <img src={resolveMediaUrl(selected[id].image)} alt="" className="h-full w-full object-cover" /> : <Package2 className="h-4 w-4 text-slate-300" />}
+                  {selected[id].image
+                    ? (isPdfUrl(selected[id].image) ? <FileText className="h-5 w-5 text-red-500" /> : <img src={resolveMediaUrl(selected[id].image)} alt="" className="h-full w-full object-cover" />)
+                    : <Package2 className="h-4 w-4 text-slate-300" />}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-mono text-blue-700">{selected[id].code}</p>
-                  <p className="text-sm text-slate-800 truncate">{selected[id].name}</p>
+                  <p className="text-sm text-slate-800 whitespace-normal break-words leading-snug">{selected[id].name}</p>
                 </div>
                 <div className="w-28">
                   <Input type="number" min="1" placeholder="Qty" value={qtyDraft[id] || ''} onChange={e => setQtyDraft(prev => ({ ...prev, [id]: e.target.value }))} />
@@ -235,7 +239,7 @@ function ChildPartPickerModal({ open, onClose, items, excludeIds, onConfirm }) {
 // Shared Add Material / Add Tool dialog — duplicated from ChildPartMasterTab.jsx's
 // own MaterialRowsDialog (same repeatable-rows staging pattern). Always live
 // here (no stage/create-time duality).
-function MaterialRowsDialog({ open, onClose, mode, inventoryItems, fabricationCategories, onSubmit, submitLabel }) {
+function MaterialRowsDialog({ open, onClose, listName, inventoryItems, fabricationCategories, onSubmit, submitLabel }) {
   const [rows, setRows] = useState([{ ...emptyMaterialRow }]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -303,10 +307,10 @@ function MaterialRowsDialog({ open, onClose, mode, inventoryItems, fabricationCa
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>{mode === 'tool' ? 'Add Consumables' : 'Add Assembly Materials'}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Add {listName || 'Materials'}</DialogTitle></DialogHeader>
         <div className="space-y-3 py-2">
           <div className="flex items-center justify-between">
-            <label className="text-sm font-semibold text-slate-700">{mode === 'tool' ? 'Consumables' : 'Assembly Materials'}</label>
+            <label className="text-sm font-semibold text-slate-700">{listName || 'Materials'}</label>
             <Button type="button" variant="outline" size="sm" onClick={addRow} className="h-7 px-2 text-xs border-blue-300 text-blue-700 hover:bg-blue-50">
               <Plus className="h-3 w-3 mr-1" /> Add Another
             </Button>
@@ -315,7 +319,7 @@ function MaterialRowsDialog({ open, onClose, mode, inventoryItems, fabricationCa
           {rows.map((row, idx) => (
             <div key={idx} className="border border-slate-200 rounded-lg p-3 space-y-3 bg-slate-50/50">
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase pt-2">{mode === 'tool' ? 'Consumable' : 'Assembly Material'} {idx + 1}</span>
+                <span className="text-[11px] font-semibold text-slate-400 uppercase pt-2">{listName || 'Material'} {idx + 1}</span>
                 {rows.length > 1 && (
                   <Button type="button" variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400 hover:text-red-600 hover:bg-red-50 flex-shrink-0" onClick={() => removeRow(idx)}>
                     <Trash2 className="h-3.5 w-3.5" />
@@ -390,7 +394,7 @@ export default function MachineBOMTab() {
 
   const [childPartPickerOpen, setChildPartPickerOpen] = useState(false);
   const [matDialogOpen, setMatDialogOpen] = useState(false);
-  const [matDialogMode, setMatDialogMode] = useState('raw');
+  const [matDialogList, setMatDialogList] = useState(null); // feature 78: the R&D material list being added to
 
   const [editChildPartLine, setEditChildPartLine] = useState(null);
   const [editChildPartQty, setEditChildPartQty] = useState('');
@@ -443,8 +447,8 @@ export default function MachineBOMTab() {
     queryFn: () => apiRequest('GET', '/api/items?productKind=none&limit=1000'),
   });
   const inventoryItems = inventoryResponse?.items || [];
-  const toolInventoryItems = inventoryItems.filter(m => /tool/i.test(m.itemType || ''));
-  const rawInventoryItems = inventoryItems.filter(m => !/tool/i.test(m.itemType || ''));
+  // Feature 78: the material sections are R&D's lists (each offers only its ticked Item Types), not "tool" / not.
+  const matLists = useBOMMaterialLists('machine');
 
   const { data: fabricationCategoriesResponse } = useQuery({
     queryKey: ['fabrication-categories'],
@@ -487,12 +491,14 @@ export default function MachineBOMTab() {
         await apiRequest('POST', `/api/rd/machine-bom/${selectedMachineId}/materials`, {
           code: row.code, item: row.item, itemType: row.itemType, quantity: row.quantity, unit: row.unit,
           dimensionVariantId: row.dimensionVariantId || null, amountValue: row.amountValue || null, amountUnit: row.amountUnit || null,
+          materialList: matDialogList?._id || null, // feature 78
         });
       }
       invalidateDetail();
-      showSuccessToast('Added', `${matDialogMode === 'tool' ? 'Consumable' : 'Assembly Material'}(s) added.`);
+      qc.invalidateQueries({ queryKey: ['bom-material-lists'] }); // its "used by N lines"
+      showSuccessToast('Added', `Added to ${matDialogList?.name || 'the materials'}.`);
     } catch (err) {
-      showSmartToast(err, `Failed to add ${matDialogMode === 'tool' ? 'Consumable' : 'Assembly Material'}`);
+      showSmartToast(err, `Failed to add to ${matDialogList?.name || 'the materials'}`);
     }
   };
 
@@ -634,8 +640,7 @@ export default function MachineBOMTab() {
   };
   const lastUnlock = (selectedBom?.unlockHistory || []).slice(-1)[0];
 
-  const rawMaterialLines = (selectedBom?.materials || []).filter(m => m.materialKind !== 'tool');
-  const toolLines = (selectedBom?.materials || []).filter(m => m.materialKind === 'tool');
+  const materialSections = matLists.sectionsFor(selectedBom?.materials || []); // feature 78
 
   const renderLineTable = (columns, rows, emptyMessage, renderRow) => (
     <div className="overflow-x-auto">
@@ -721,7 +726,9 @@ export default function MachineBOMTab() {
             <CardContent className="p-5 flex items-center justify-between flex-wrap gap-3">
               <div className="flex items-center gap-3">
                 {selectedItem?.image ? (
-                  <img src={resolveMediaUrl(selectedItem.image)} alt="" className="h-10 w-10 rounded object-cover border flex-shrink-0" />
+                  isPdfUrl(selectedItem.image)
+                    ? <div className="h-10 w-10 rounded border bg-red-50 flex items-center justify-center flex-shrink-0"><FileText className="h-5 w-5 text-red-500" /></div>
+                    : <img src={resolveMediaUrl(selectedItem.image)} alt="" className="h-10 w-10 rounded object-cover border flex-shrink-0" />
                 ) : (
                   <div className="h-10 w-10 rounded bg-slate-100 flex items-center justify-center flex-shrink-0"><Factory className="h-5 w-5 text-slate-400" /></div>
                 )}
@@ -907,21 +914,25 @@ export default function MachineBOMTab() {
             </CardContent>
           </Card>
 
-          {/* Materials */}
-          <Card className="border-none shadow-sm">
+          {/* Feature 78 (18 Dec 2026): one section per R&D material list for the Machine BOM (Material Lists, BOM
+              Management's header), in order; a switched-off list still shows when this BOM has lines in it. */}
+          {!matLists.isReady && <p className="text-xs text-slate-400 px-1">Loading the material lists…</p>}
+          {materialSections.map(({ list: mlist, canAdd, lines: mlines }) => (
+          <Card key={mlist._id || 'none'} className="border-none shadow-sm">
             <CardHeader className="border-b border-slate-50 pb-3 flex flex-row items-center justify-between">
               <CardTitle className="text-base font-semibold text-slate-800 flex items-center gap-2">
-                <Package2 className="h-4 w-4 text-blue-600" /> Assembly Materials
+                {mlist.seed === 'consumables' ? <Wrench className="h-4 w-4 text-purple-600" /> : <Package2 className="h-4 w-4 text-blue-600" />} {mlist.name}
+                {!canAdd && <span className="text-[11px] font-normal text-slate-400">(switched off: nothing new can be added)</span>}
               </CardTitle>
-              {!selectedBom.isLocked && (
-                <Button size="sm" onClick={() => { setMatDialogMode('raw'); setMatDialogOpen(true); }}><Plus className="h-3.5 w-3.5 mr-1" /> Add Assembly Material</Button>
+              {!selectedBom.isLocked && canAdd && (
+                <Button size="sm" onClick={() => { setMatDialogList(mlist); setMatDialogOpen(true); }}><Plus className="h-3.5 w-3.5 mr-1" /> Add {mlist.name}</Button>
               )}
             </CardHeader>
             <CardContent className="p-0">
               {renderLineTable(
                 ['Code', 'Name', 'Qty', 'Unit', 'Price', 'Weight', 'Status', 'Actions'],
-                rawMaterialLines,
-                'No assembly materials added yet — click "Add Assembly Material" to add one.',
+                mlines,
+                `Nothing in ${mlist.name} yet${canAdd ? ` — click "Add ${mlist.name}" to add.` : '.'}`,
                 (mat) => (
                   <tr key={mat._id} className={`border-b border-slate-50 ${mat.isDiscontinued ? 'bg-red-50/40 opacity-70' : 'hover:bg-slate-50'}`}>
                     <td className="px-4 py-3"><span className="font-mono text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">{mat.code}</span></td>
@@ -944,44 +955,7 @@ export default function MachineBOMTab() {
               )}
             </CardContent>
           </Card>
-
-          {/* Tools */}
-          <Card className="border-none shadow-sm">
-            <CardHeader className="border-b border-slate-50 pb-3 flex flex-row items-center justify-between">
-              <CardTitle className="text-base font-semibold text-slate-800 flex items-center gap-2">
-                <Wrench className="h-4 w-4 text-purple-600" /> Consumables
-              </CardTitle>
-              {!selectedBom.isLocked && (
-                <Button size="sm" onClick={() => { setMatDialogMode('tool'); setMatDialogOpen(true); }}><Plus className="h-3.5 w-3.5 mr-1" /> Add Consumable</Button>
-              )}
-            </CardHeader>
-            <CardContent className="p-0">
-              {renderLineTable(
-                ['Code', 'Name', 'Qty', 'Unit', 'Price', 'Weight', 'Status', 'Actions'],
-                toolLines,
-                'No consumables added yet — click "Add Consumable" to add one.',
-                (mat) => (
-                  <tr key={mat._id} className={`border-b border-slate-50 ${mat.isDiscontinued ? 'bg-red-50/40 opacity-70' : 'hover:bg-slate-50'}`}>
-                    <td className="px-4 py-3"><span className="font-mono text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">{mat.code}</span></td>
-                    <td className="px-4 py-3 text-slate-800">{mat.item}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-800">{mat.quantity}</td>
-                    <td className="px-4 py-3 text-slate-600">{mat.unit}</td>
-                    <td className="px-4 py-3 text-slate-700">{fmtMoney(mat.totalPrice)} <span className="text-[10px] text-slate-400">({fmtMoney(mat.unitPrice)}/unit)</span>{mat.pricePending && <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700" title="This size has no price per kg yet (Purchase → Inventory, or its first purchase). The price shown is the last one worked out.">Price pending</span>}</td>
-                    <td className="px-4 py-3 text-teal-700 font-semibold">{fmtWeightOrDash(mat.weightKg)}</td>
-                    <td className="px-4 py-3">
-                      {mat.isDiscontinued
-                        ? <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-600 border border-red-200">Discontinued</span>
-                        : <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200">Active</span>}
-                    </td>
-                    {actionCell(mat,
-                      () => { setEditMatLine(mat); setEditMatQty(String(mat.quantity)); },
-                      () => handleDeleteMaterial(mat),
-                      () => handleToggleMatDiscontinue(mat))}
-                  </tr>
-                )
-              )}
-            </CardContent>
-          </Card>
+          ))}
 
         </>
       )}
@@ -997,11 +971,11 @@ export default function MachineBOMTab() {
       <MaterialRowsDialog
         open={matDialogOpen}
         onClose={() => setMatDialogOpen(false)}
-        mode={matDialogMode}
-        inventoryItems={matDialogMode === 'tool' ? toolInventoryItems : rawInventoryItems}
+        listName={matDialogList?.name}
+        inventoryItems={itemsFor(matDialogList, inventoryItems)}
         fabricationCategories={fabricationCategories}
         onSubmit={handleMaterialSubmit}
-        submitLabel={`Add ${matDialogMode === 'tool' ? 'Consumable(s)' : 'Assembly Material(s)'}`}
+        submitLabel={`Add to ${matDialogList?.name || 'the list'}`}
       />
 
       {/* Edit Child Part quantity */}

@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf';
+import { motorNotes } from '../lib/quotationLine'; // feature 73 part 2: the motor note under the unit price
 
 /* ═══════════════════════════════════════════════════════════════════════════
    generateQuotationPDF.js
@@ -453,6 +454,12 @@ function measureProductRow(doc,item){
 
   h += 6; // bottom breathing room
 
+  if(item.motorNote){ // feature 73 part 2: the price column's note (under "Per piece")
+    doc.setFont('helvetica','bold'); doc.setFontSize(7);
+    const nl=doc.splitTextToSize(item.motorNote,C[2]-4);
+    h=Math.max(h, px+6+8+nl.length*3.2+4);
+  }
+
   return Math.max(h, IMG_SZ+12, MIN_ROW_H);
 }
 
@@ -515,6 +522,10 @@ async function drawProductRow(doc,item,sl,y,img,rowH){
   doc.text(priceStr,prCx,topBaselineY,{align:'center'});
   doc.setFont('helvetica','italic'); doc.setFontSize(7.5); rgb(doc,GREY);
   doc.text('Per piece',prCx,topBaselineY+4,{align:'center'});
+  if(item.motorNote){ // feature 73 part 2
+    doc.setFont('helvetica','bold'); doc.setFontSize(7); rgb(doc,BLACK);
+    doc.text(doc.splitTextToSize(item.motorNote,C[2]-4),prCx,topBaselineY+8,{align:'center'});
+  }
 
   /* ── Qty – aligned to top ── */
   const qX=ML+C[0]+C[1]+C[2]+C[3]/2;
@@ -747,11 +758,16 @@ export async function generateQuotationPDF(opts={}){
   const {
     logoDataUrl:logo, stampDataUrl:stamp,
     companyData:cd={}, leadData:ld={}, quotationMeta:qm={},
-    selectedItems:items=[], additionalCharges:charges=[],
+    selectedItems:rawItems=[], additionalCharges:charges=[],
     selectedTerms:terms=[], selectedNotes:notes=[],
     bankDetails:bank={}, loggedInUser:user={},
     fileName='Quotation.pdf', returnBase64=false,
   }=opts;
+
+  /* Feature 73 part 2 (19 Dec 2026): each machine line that needs a motor carries its note ("Without Motor" /
+     "Motor included (0.5 HP motor, line 2)"); line numbers = the rows' Sl. numbers (items in order). */
+  const motorNoteOf=motorNotes(rawItems);
+  const items=rawItems.map(it=>({...it,motorNote:motorNoteOf[it.id]?.text||''}));
 
   const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
 

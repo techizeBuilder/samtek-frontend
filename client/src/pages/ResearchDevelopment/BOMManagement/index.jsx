@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ClipboardList, Layers, Boxes, Settings2 } from 'lucide-react';
+import { ClipboardList, Layers, Boxes, Settings2, ListChecks } from 'lucide-react';
+import BOMMaterialListsModal from './BOMMaterialListsModal'; // feature 78
 import SubChildPartMasterTab from './SubChildPartMasterTab';
 import ChildPartMasterTab from './ChildPartMasterTab';
 import MachineBOMTab from './MachineBOMTab';
@@ -17,6 +18,7 @@ export default function BOMManagement() {
   // Part's own material list). Lives here, not inside any one tab, so it's
   // reachable no matter which tab is active.
   const [bomFormatOpen, setBomFormatOpen] = useState(false);
+  const [materialListsOpen, setMaterialListsOpen] = useState(false); // feature 78
 
   return (
     <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
@@ -28,12 +30,19 @@ export default function BOMManagement() {
           <p className="text-slate-500 text-sm mt-0.5">Define Sub Child Parts, Child Parts and Bills of Materials — locked BOMs cannot be modified by Production</p>
         </div>
         {canEdit && (
-          <Button variant="outline" size="sm" onClick={() => setBomFormatOpen(true)}>
-            <Settings2 className="h-4 w-4 mr-1.5" /> BOM Format & Modification
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {/* Feature 78: the BOMs' material sections, set up by R&D */}
+            <Button variant="outline" size="sm" onClick={() => setMaterialListsOpen(true)}>
+              <ListChecks className="h-4 w-4 mr-1.5" /> Material Lists
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setBomFormatOpen(true)}>
+              <Settings2 className="h-4 w-4 mr-1.5" /> BOM Format & Modification
+            </Button>
+          </div>
         )}
       </div>
       <BOMFieldConfigModal open={bomFormatOpen} onOpenChange={setBomFormatOpen} />
+      <BOMMaterialListsModal open={materialListsOpen} onOpenChange={setMaterialListsOpen} />
 
       {/* Sub Child Part Master, Child Part Master, and Machine BOM are all
           standalone — none is scoped to any product-picker state shared

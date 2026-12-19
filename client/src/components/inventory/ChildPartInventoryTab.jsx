@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
+import { useBOMMaterialLists } from '@/lib/useBOMMaterialLists'; // feature 78
 import { config } from '@/config/environment';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent } from '@/components/ui/card';
@@ -40,6 +41,7 @@ const fmtMoney = (n) => `₹${(n || 0).toLocaleString(undefined, { maximumFracti
 export default function ChildPartInventoryTab({ readOnly = false }) {
   const { toast } = useToast();
   const qc = useQueryClient();
+  const matLists = useBOMMaterialLists('childPart'); // feature 78: the "Composition" counts per R&D material list
   const [search, setSearch] = useState('');
   const [manageItem, setManageItem] = useState(null);
   const [manageForm, setManageForm] = useState({ materialFlow: '', minStock: 0, reorderQty: 0 });
@@ -260,19 +262,21 @@ export default function ChildPartInventoryTab({ readOnly = false }) {
             <p className="text-sm text-slate-400 text-center py-6">Loading...</p>
           ) : (
             <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <div className="bg-slate-50 rounded-lg p-2.5 text-center">
                   <p className="text-[10px] text-slate-500">Sub Child Parts</p>
                   <p className="text-sm font-semibold text-slate-800">{(compositionBom?.subChildParts || []).filter(l => !l.isDiscontinued).length}</p>
                 </div>
-                <div className="bg-slate-50 rounded-lg p-2.5 text-center">
-                  <p className="text-[10px] text-slate-500">Materials</p>
-                  <p className="text-sm font-semibold text-slate-800">{(compositionBom?.materials || []).filter(m => !m.isDiscontinued && m.materialKind !== 'tool').length}</p>
-                </div>
-                <div className="bg-slate-50 rounded-lg p-2.5 text-center">
-                  <p className="text-[10px] text-slate-500">Tools</p>
-                  <p className="text-sm font-semibold text-slate-800">{(compositionBom?.materials || []).filter(m => !m.isDiscontinued && m.materialKind === 'tool').length}</p>
-                </div>
+                {/* Feature 78: one count per R&D material list (or one total when this login can't read the lists) */}
+                {(matLists.isReady
+                  ? matLists.sectionsFor((compositionBom?.materials || []).filter(m => !m.isDiscontinued)).filter(s => s.lines.length || s.canAdd).map(s => ({ key: s.list._id || 'none', name: s.list.name, n: s.lines.length }))
+                  : [{ key: 'all', name: 'Materials', n: (compositionBom?.materials || []).filter(m => !m.isDiscontinued).length }]
+                ).map(s => (
+                  <div key={s.key} className="bg-slate-50 rounded-lg p-2.5 text-center">
+                    <p className="text-[10px] text-slate-500">{s.name}</p>
+                    <p className="text-sm font-semibold text-slate-800">{s.n}</p>
+                  </div>
+                ))}
               </div>
               <div className="bg-blue-50 rounded-lg p-3 flex items-center justify-between">
                 <span className="text-xs text-blue-600 flex items-center gap-1"><IndianRupee className="h-3.5 w-3.5" /> Total Cost</span>

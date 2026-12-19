@@ -6,7 +6,7 @@
 // docs/client-features-2026-12/37-settings-to-company-admin-logic.md
 import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { PhoneCall, Globe, Zap, Megaphone, Facebook, MessageCircle, Save, Plus, Eye, EyeOff, Copy, CheckCircle2, Link2, BarChart3 } from 'lucide-react';
+import { PhoneCall, Globe, Zap, Megaphone, Facebook, MessageCircle, Save, Plus, Eye, EyeOff, Copy, CheckCircle2, Link2, BarChart3, Bot } from 'lucide-react';
 import { adminSettingsApi } from '@/api/adminSettingsApi';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +19,7 @@ const SOURCES = [
   ['ivr', 'Acefone (calls)', PhoneCall],
   ['indiamart', 'IndiaMART', Globe],
   ['website', 'Website form', Zap],
+  ['aiBot', 'AI Bot', Bot], // feature 77: leads pushed in by the company's AI Bot
   ['googleAds', 'Google Ads', Megaphone],
   ['facebook', 'Facebook Ads', Facebook],
   ['whatsapp', 'WhatsApp', MessageCircle],
@@ -99,6 +100,7 @@ export default function IntegrationsSettings() {
       ivr: { enabled: !!i.ivr?.enabled, apiKey: '', callerID: i.ivr?.callerID || '' },
       indiamart: { enabled: !!i.indiamart?.enabled, accounts: (i.indiamart?.accounts || []).map((a) => ({ _id: a._id, apiName: a.apiName, sellerMobile: a.sellerMobile, authKey: '', saved: a.authKeySet, hint: a.authKey, lastSyncedAt: a.lastSyncedAt })) },
       website: { enabled: !!i.website?.enabled, apiKey: '' },
+      aiBot: { enabled: !!i.aiBot?.enabled, apiKey: '' }, // feature 77
       googleAds: { enabled: !!i.googleAds?.enabled, webhookKey: '' },
       facebook: { enabled: !!i.facebook?.enabled, verifyToken: '', pageAccessToken: '', pageId: i.facebook?.pageId || '' },
       whatsapp: { enabled: !!i.whatsapp?.enabled, phoneNumberId: i.whatsapp?.phoneNumberId || '', accessToken: '' },
@@ -177,6 +179,16 @@ export default function IntegrationsSettings() {
             placeholder="Generate a key" onGenerate={() => set('website', { apiKey: randomKey() })} hint="A new key replaces the old one when you save: update the website form with the new URL." />
           <WebhookUrl label="Webhook URL (for your website form)" base="/api/leads/website-webhook" typedKey={f.website.apiKey} saved={s.website?.apiKeySet} revealKey="website" toast={toast} />
           {saveBtn('website')}
+        </>)}
+
+        {/* Feature 77: the AI Bot pushes the leads it reviewed (docs/client-features-2026-12/77-ai-bot-webhook-guide.html) */}
+        {tab === 'aiBot' && (<>
+          <Toggle label="AI Bot switched on" note="Leads your AI Bot has reviewed come straight into Leads, marked “via AI Bot”" checked={f.aiBot.enabled} onChange={(v) => set('aiBot', { enabled: v })} />
+          <SecretInput label="AI Bot key" value={f.aiBot.apiKey} onChange={(v) => set('aiBot', { apiKey: v })} saved={s.aiBot?.apiKeySet} savedHint={s.aiBot?.apiKey}
+            placeholder="Generate a key" onGenerate={() => set('aiBot', { apiKey: randomKey() })}
+            hint="Give this key to the AI Bot's setup. A new key replaces the old one when you save; switch off to stop the bot's leads (it then gets “invalid key”)." />
+          <WebhookUrl label="Webhook URL (for the AI Bot)" base="/api/leads/ai-bot-webhook" typedKey={f.aiBot.apiKey} saved={s.aiBot?.apiKeySet} revealKey="aiBot" toast={toast} />
+          {saveBtn('aiBot')}
         </>)}
 
         {tab === 'googleAds' && (<>

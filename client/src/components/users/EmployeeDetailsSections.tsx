@@ -9,7 +9,10 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { Pencil, X } from "lucide-react";
 import { toast } from "@/pages/Alert/Toast";
-import { MARITAL, BLOOD, WEEKDAYS, WeeklyOffPicker, missingDetails } from "./EmployeeExtras";
+import { MARITAL, BLOOD, WEEKDAYS, WeeklyOffPicker, missingDetails, OtherRowsEditor, filledOthers, otherRowsError, blankOther } from "./EmployeeExtras";
+// Feature 79 (19 Dec 2026): Work Details shows the official email (login) + official mobile (the personal ones are in
+// the page's Contact Information); a new Other Details section (rows, with the Bank & ID readers).
+// docs/client-features-2026-12/79-hr-other-details-profile-contact-logic.md
 
 const API = import.meta.env.VITE_API_URL;
 const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
@@ -36,9 +39,9 @@ const Info = ({ label, value }: any) => (
     <p className="text-sm font-medium text-gray-800 whitespace-pre-line">{value === 0 ? "0" : value || "—"}</p>
   </div>
 );
-const Modal = ({ title, onClose, onSave, saving, children }: any) => (
+const Modal = ({ title, onClose, onSave, saving, children, wide }: any) => (
   <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4" onClick={onClose}>
-    <div className="bg-white w-full max-w-lg rounded-xl flex flex-col max-h-[90vh] shadow-2xl border" onClick={(e) => e.stopPropagation()}>
+    <div className={`bg-white w-full ${wide ? "max-w-2xl" : "max-w-lg"} rounded-xl flex flex-col max-h-[90vh] shadow-2xl border`} onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center justify-between px-6 py-4 border-b bg-gray-50">
         <h2 className="text-lg font-bold text-gray-800">{title}</h2>
         <button onClick={onClose} className="text-gray-400 hover:text-gray-700"><X size={20} /></button>
@@ -77,7 +80,7 @@ export default function EmployeeDetailsSections({ user, userId, hrEdit = false, 
   const [priv, setPriv] = useState<any>(null);
   const [changes, setChanges] = useState<any[]>([]);
   const [companyDays, setCompanyDays] = useState<number[]>([0]);
-  const [editing, setEditing] = useState<null | "family" | "work" | "education" | "bank" | "weekly">(null);
+  const [editing, setEditing] = useState<null | "family" | "work" | "education" | "bank" | "weekly" | "other">(null);
   const [draft, setDraft] = useState<any>({});
   const [saving, setSaving] = useState(false);
 
@@ -93,28 +96,33 @@ export default function EmployeeDetailsSections({ user, userId, hrEdit = false, 
   const set = (k: string, v: any) => setDraft((d: any) => ({ ...d, [k]: v }));
   const open = (what: typeof editing) => {
     const u = user || {};
-    if (what === "family") setDraft({ relativeName: u.relativeName, maritalStatus: u.maritalStatus, bloodGroup: u.bloodGroup, personalEmail: u.personalEmail, permanentAddress: u.permanentAddress, emergencyName: u.emergencyContact?.name, emergencyRelation: u.emergencyContact?.relation, emergencyMobile: u.emergencyContact?.mobile });
+    if (what === "family") setDraft({ relativeName: u.relativeName, maritalStatus: u.maritalStatus, bloodGroup: u.bloodGroup, permanentAddress: u.permanentAddress, emergencyName: u.emergencyContact?.name, emergencyRelation: u.emergencyContact?.relation, emergencyMobile: u.emergencyContact?.mobile });
     if (what === "education") setDraft({ qualification: u.qualification, passingYear: u.passingYear ?? "", previousCompany: u.previousCompany, previousDesignation: u.previousDesignation, experienceYears: u.experienceYears ?? "" });
-    if (what === "work") setDraft({ officialMobile: u.officialMobile }); // the second manager is with the first, under Job Information
+    if (what === "work") setDraft({ email: u.email, officialMobile: u.officialMobile }); // the second manager is with the first, under Job Information
+    if (what === "other") setDraft({ rows: (priv?.otherDetails || []).length ? priv.otherDetails.map((r: any) => ({ ...r })) : [blankOther()] });
     if (what === "bank") setDraft({ ...(priv || {}) });
     if (what === "weekly") { const e = entryNow(u.weeklyOff); setDraft({ days: e?.days || [], from: today() }); }
     setEditing(what);
   };
   const save = async () => {
+    if (editing === "other") { const oe = otherRowsError(draft.rows); if (oe) { toast({ type: "error", title: "Not saved", message: oe }); return; } }
     setSaving(true);
     try {
       let res: any;
       if (editing === "bank") res = await axios.put(`${API}/users/${userId}/private`, draft, { headers });
+      else if (editing === "other") res = await axios.put(`${API}/users/${userId}/private`, { otherDetails: filledOthers(draft.rows) }, { headers });
       else if (editing === "weekly") res = await axios.put(`${API}/users/${userId}/weekly-off`, { days: draft.days, from: draft.from }, { headers });
       else {
         const payload = { ...draft };
         for (const k of Object.keys(payload)) if (payload[k] === undefined || payload[k] === null) payload[k] = "";
+        // The official email is the login: sent only when it changed (someone with no login has none; "" must not be saved).
+        if (editing === "work" && String(payload.email || "").trim().toLowerCase() === String(user?.email || "").toLowerCase()) delete payload.email;
         res = await axios.patch(`${API}/users/${userId}`, payload, { headers });
       }
       toast({ type: "success", title: "Saved", message: res?.data?.message && editing === "weekly" ? res.data.message : "The changes are saved." });
       if (res?.data?.warnings?.length) toast({ type: "warning", title: "Please check", message: res.data.warnings.join(" ") });
       setEditing(null);
-      if (editing === "bank") loadPrivate();
+      if (editing === "bank" || editing === "other") loadPrivate();
       onSaved();
     } catch (err: any) {
       toast({ type: "error", title: "Not saved", message: err?.response?.data?.message || "Could not save the changes." });
@@ -129,6 +137,9 @@ export default function EmployeeDetailsSections({ user, userId, hrEdit = false, 
   const history = [...(u.weeklyOff || [])].sort((a: any, b: any) => (a.from < b.from ? 1 : -1));
   const missing = showMissing && hrEdit ? missingDetails(u, priv) : [];
   const canPersonal = hrEdit || selfEdit;
+  // Feature 79: each card names its own last change (the private record logs both).
+  const bankChange = changes.find((c: any) => (c.fields || []).some((f: string) => f !== "otherDetails"));
+  const otherChange = changes.find((c: any) => (c.fields || []).includes("otherDetails"));
 
   return (
     <>
@@ -143,12 +154,12 @@ export default function EmployeeDetailsSections({ user, userId, hrEdit = false, 
         <Info label="Father / Mother / Spouse" value={u.relativeName} />
         <Info label="Marital Status" value={u.maritalStatus} />
         <Info label="Blood Group" value={u.bloodGroup} />
-        <Info label="Personal Email" value={u.personalEmail} />
         <Info label="Permanent Address" value={u.permanentAddress} />
         <Info label="Emergency Contact" value={u.emergencyContact?.name ? `${u.emergencyContact.name}${u.emergencyContact.relation ? ` (${u.emergencyContact.relation})` : ""}${u.emergencyContact.mobile ? ` · ${u.emergencyContact.mobile}` : ""}` : ""} />
       </Section>
 
       <Section title="Work Details" onEdit={hrEdit ? () => open("work") : undefined}>
+        <Info label="Official Email (login)" value={u.email} />
         <Info label="Official Mobile" value={u.officialMobile} />
         <div className="md:col-span-2">
           <p className="text-xs font-bold text-gray-400 uppercase tracking-tighter">Weekly Off</p>
@@ -175,7 +186,35 @@ export default function EmployeeDetailsSections({ user, userId, hrEdit = false, 
           <Info label="IFSC Code" value={priv.ifsc} />
           <Info label="PAN Number" value={priv.pan} />
           <Info label="Aadhaar Number" value={priv.aadhaar} />
-          {changes[0] && <p className="text-xs text-gray-400 md:col-span-2">Last changed by {changes[0].byName || "—"} on {new Date(changes[0].at).toLocaleDateString()} ({(changes[0].fields || []).join(", ")}).</p>}
+          {bankChange && <p className="text-xs text-gray-400 md:col-span-2">Last changed by {bankChange.byName || "—"} on {new Date(bankChange.at).toLocaleDateString()} ({(bankChange.fields || []).filter((f: string) => f !== "otherDetails").join(", ")}).</p>}
+        </Section>
+      )}
+
+      {priv && (
+        <Section title="Other Details" note="Things given to or recorded about this person, e.g. a company bank account or mobile. Seen only by this person, HR and the Company Admin." onEdit={hrEdit ? () => open("other") : undefined}>
+          {(priv.otherDetails || []).length ? (
+            <div className="md:col-span-2 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs font-bold text-gray-400 uppercase">
+                    <th className="py-1 pr-3">What</th><th className="py-1 pr-3">Details</th><th className="py-1">Given on</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {priv.otherDetails.map((r: any, i: number) => (
+                    <tr key={i} className="border-t">
+                      <td className="py-1.5 pr-3 font-medium text-gray-800">{r.what}</td>
+                      <td className="py-1.5 pr-3 text-gray-700 whitespace-pre-line">{r.details || "—"}</td>
+                      <td className="py-1.5 text-gray-600 whitespace-nowrap">{r.givenOn ? new Date(`${r.givenOn}T00:00:00`).toLocaleDateString() : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-500 md:col-span-2">None recorded.</p>
+          )}
+          {otherChange && <p className="text-xs text-gray-400 md:col-span-2">Last changed by {otherChange.byName || "—"} on {new Date(otherChange.at).toLocaleDateString()}.</p>}
         </Section>
       )}
 
@@ -184,7 +223,6 @@ export default function EmployeeDetailsSections({ user, userId, hrEdit = false, 
           <Text label="Father / Mother / Spouse Name" value={draft.relativeName} onChange={(v: string) => set("relativeName", v)} />
           <Pick label="Marital Status" value={draft.maritalStatus} onChange={(v: string) => set("maritalStatus", v)} options={MARITAL} />
           <Pick label="Blood Group" value={draft.bloodGroup} onChange={(v: string) => set("bloodGroup", v)} options={BLOOD} />
-          <Text label="Personal Email" value={draft.personalEmail} onChange={(v: string) => set("personalEmail", v)} type="email" />
           <Text label="Permanent Address" value={draft.permanentAddress} onChange={(v: string) => set("permanentAddress", v)} area />
           <Text label="Emergency Contact Name" value={draft.emergencyName} onChange={(v: string) => set("emergencyName", v)} />
           <Text label="Relation" value={draft.emergencyRelation} onChange={(v: string) => set("emergencyRelation", v)} />
@@ -202,7 +240,15 @@ export default function EmployeeDetailsSections({ user, userId, hrEdit = false, 
       )}
       {editing === "work" && (
         <Modal title="Work Details" onClose={() => setEditing(null)} onSave={save} saving={saving}>
+          <Text label="Official Email (login)" value={draft.email} onChange={(v: string) => set("email", v)} type="email" />
+          <p className="text-xs text-amber-700 -mt-2">This email is the login. Changing it changes how they sign in.</p>
           <Text label="Official Mobile (Company)" value={draft.officialMobile} onChange={(v: string) => set("officialMobile", v)} inputMode="numeric" />
+        </Modal>
+      )}
+      {editing === "other" && (
+        <Modal title="Other Details" onClose={() => setEditing(null)} onSave={save} saving={saving} wide>
+          <p className="text-xs text-gray-500">E.g. "Company bank account" · "HDFC …1234, net banking", or "Company mobile" · "98xxxxxx21, Jio SIM". Remove a row when the thing is taken back.</p>
+          <OtherRowsEditor rows={draft.rows || []} onChange={(r) => set("rows", r)} />
         </Modal>
       )}
       {editing === "bank" && (

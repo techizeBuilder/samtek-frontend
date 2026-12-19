@@ -20,7 +20,7 @@ const LABELS = {
   modelNumber: 'Model Number', power: 'Power', hsn: 'HSN Code', hp: 'HP', kwh: 'KW', rpm: 'RPM', pole: 'Pole', phase: 'Phase',
   motorType: 'Type', version: 'Version',
 };
-const txt = (v) => (v === null || v === undefined ? '' : String(v).trim().replace(/\s+/g, ' '));
+export const txt = (v) => (v === null || v === undefined ? '' : String(v).trim().replace(/\s+/g, ' '));
 const same = (a, b) => txt(a).toLowerCase() === txt(b).toLowerCase();
 export const isMotor = (p) => p?.productKind === 'Motor'; // Motor Master's items (every item carries both detail blocks)
 
@@ -42,7 +42,7 @@ export const needsMotor = (p) => {
   return (md.powerRequirements || []).some((r) => /motor/i.test(txt(r?.powerSource))) || /motor/i.test(txt(md.powerSource));
 };
 
-const MACHINE_VALUE = {
+export const MACHINE_VALUE = {
   productionRate: (p) => p.machineDetails?.productionRate,
   size: (p) => p.size,
   metrology: (p) => p.metrology,
@@ -52,13 +52,13 @@ const MACHINE_VALUE = {
   power: (p) => powerText(p),
   hsn: (p) => p.hsn,
 };
-const MOTOR_VALUE = {
+export const MOTOR_VALUE = {
   hp: (p) => p.motorDetails?.hp, kwh: (p) => p.motorDetails?.kwh, rpm: (p) => p.motorDetails?.rpm, pole: (p) => p.motorDetails?.pole,
   phase: (p) => p.motorDetails?.phase, motorType: (p) => p.motorDetails?.motorType, version: (p) => p.motorDetails?.version,
   brand: (p) => p.brand, modelNumber: (p) => p.motorDetails?.modelNumber || p.modelNumber, hsn: (p) => p.hsn,
 };
 // An old specification whose name repeats a field of its own (or is empty) isn't shown twice.
-const SPEC_REPEATS = /^(power|power required|capacity|production( rate)?|size|product size|metallurgy|metrology|material|material grade|grade|brand|brand name|model|model no\.?|model number|hp|kw|kwh|rpm|pole|phase|type|motor type|version|hsn|hsn code)$/i;
+export const SPEC_REPEATS = /^(power|power required|capacity|production( rate)?|size|product size|metallurgy|metrology|material|material grade|grade|brand|brand name|model|model no\.?|model number|hp|kw|kwh|rpm|pole|phase|type|motor type|version|hsn|hsn code)$/i;
 
 export function buildPriceList(products = [], format = DEFAULT_FORMAT) {
   const list = (products || []).filter(Boolean);

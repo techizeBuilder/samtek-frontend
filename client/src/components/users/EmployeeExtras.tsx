@@ -13,11 +13,56 @@ export const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 export const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// Feature 79 (19 Dec 2026): Other Details = rows of What / Details / Given on (e.g. a company bank account or mobile given
+// to the person), kept with the bank details (only the person, HR, the Company Admin). Same checks as the server's
+// cleanOtherDetails (services/people/employeeChecks.js). docs/client-features-2026-12/79-hr-other-details-profile-contact-logic.md
+export type OtherRow = { what: string; details: string; givenOn: string };
+export const blankOther = (): OtherRow => ({ what: "", details: "", givenOn: "" });
+/** The rows someone filled in (all-empty rows dropped), trimmed. */
+export const filledOthers = (rows: OtherRow[] = []) => (rows || [])
+  .map((r) => ({ what: String(r?.what || "").trim(), details: String(r?.details || "").trim(), givenOn: r?.givenOn || "" }))
+  .filter((r) => r.what || r.details || r.givenOn);
+/** '' when the rows are fine, else what's wrong. */
+export function otherRowsError(rows: OtherRow[] = []) {
+  const f = filledOthers(rows);
+  if (f.some((r) => !r.what)) return 'Each row needs a "What" (e.g. Company mobile)';
+  if (f.some((r) => r.what.length > 80)) return '"What" is 80 characters at most';
+  if (f.some((r) => r.details.length > 300)) return "Details are 300 characters at most";
+  if (f.length > 20) return "At most 20 rows";
+  return "";
+}
+/** Rows of What / Details / Given on, with add and remove. */
+export function OtherRowsEditor({ rows, onChange }: { rows: OtherRow[]; onChange: (r: OtherRow[]) => void }) {
+  const list = rows && rows.length ? rows : [blankOther()];
+  const put = (i: number, k: keyof OtherRow, v: string) => onChange(list.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const cls = "border rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#49A7F5]/40";
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-12 gap-2 text-[11px] font-bold text-gray-500 uppercase">
+        <span className="col-span-4">What</span><span className="col-span-5">Details</span><span className="col-span-2">Given on</span>
+      </div>
+      {list.map((r, i) => (
+        <div key={i} className="grid grid-cols-12 gap-2 items-center">
+          <input value={r.what} onChange={(e) => put(i, "what", e.target.value)} placeholder="e.g. Company mobile" maxLength={80} className={`col-span-4 ${cls}`} />
+          <input value={r.details} onChange={(e) => put(i, "details", e.target.value)} placeholder="e.g. 98xxxxxx21, Jio SIM" maxLength={300} className={`col-span-5 ${cls}`} />
+          <input type="date" value={r.givenOn} onChange={(e) => put(i, "givenOn", e.target.value)} title="Given on (optional)" className={`col-span-2 ${cls} text-xs px-1`} />
+          <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} title="Remove this row"
+            className="col-span-1 text-gray-400 hover:text-red-600 text-xl leading-none">×</button>
+        </div>
+      ))}
+      {list.length < 20 && (
+        <button type="button" onClick={() => onChange([...list, blankOther()])} className="text-xs font-semibold text-[#49A7F5] hover:underline">+ Add a row</button>
+      )}
+    </div>
+  );
+}
+
 export const EMPTY_EXTRAS = {
   personalEmail: "", permanentAddress: "", sameAsCurrent: false, relativeName: "", maritalStatus: "", bloodGroup: "",
   emergencyName: "", emergencyRelation: "", emergencyMobile: "", reportingManager2: "", officialMobile: "",
   qualification: "", passingYear: "", previousCompany: "", previousDesignation: "", experienceYears: "",
   monthlySalary: "", bankName: "", accountNumber: "", ifsc: "", pan: "", aadhaar: "", weeklyOff: [] as number[],
+  otherDetails: [] as OtherRow[], // feature 79
 };
 export type Extras = typeof EMPTY_EXTRAS;
 
@@ -37,6 +82,7 @@ export function validateExtras(v: Extras) {
   if (v.pan.trim() && !PAN_RE.test(v.pan.replace(/\s/g, "").toUpperCase())) e.pan = "Like ABCDE1234F";
   if (v.aadhaar.trim() && !/^\d{12}$/.test(v.aadhaar.replace(/[\s-]/g, ""))) e.aadhaar_no = "12 digits";
   if (v.weeklyOff.length === 7) e.weeklyOff = "Someone can't be off all seven days";
+  { const oe = otherRowsError(v.otherDetails); if (oe) e.otherDetails = oe; } // feature 79
   return e;
 }
 
@@ -49,6 +95,7 @@ export function appendExtras(fd: FormData, v: Extras, currentAddress: string) {
     "officialMobile", "qualification", "passingYear", "previousCompany", "previousDesignation", "experienceYears", "monthlySalary",
     "bankName", "accountNumber", "ifsc", "pan", "aadhaar"] as const) put(k, (v as any)[k]);
   if (v.weeklyOff.length) fd.append("weeklyOffDays", JSON.stringify(v.weeklyOff));
+  { const others = filledOthers(v.otherDetails); if (others.length) fd.append("otherDetails", JSON.stringify(others)); } // feature 79
 }
 
 /** Day ticks; none ticked = the company's weekly off. */
@@ -147,6 +194,17 @@ export function EmployeeExtrasForm({ value, onChange, errors = {}, managers = []
       </Card>
 
       <Card className="max-w-4xl">
+        <CardHeader>
+          <CardTitle className="text-lg font-medium">Other Details</CardTitle>
+          <p className="text-xs text-gray-500 mt-1">Things given to this person or worth recording, e.g. a company bank account or a company mobile. Only this person, HR and the Company Admin can see these.</p>
+        </CardHeader>
+        <CardContent>
+          <OtherRowsEditor rows={value.otherDetails} onChange={(r) => set("otherDetails", r)} />
+          {errors.otherDetails && <p className="text-sm text-red-500 mt-1">{errors.otherDetails}</p>}
+        </CardContent>
+      </Card>
+
+      <Card className="max-w-4xl">
         <CardHeader><CardTitle className="text-lg font-medium">Education &amp; Experience</CardTitle></CardHeader>
         <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <Field label="Highest Qualification">{inp("qualification", "e.g. ITI Fitter, B.Tech")}</Field>
@@ -164,7 +222,7 @@ export function EmployeeExtrasForm({ value, onChange, errors = {}, managers = []
 export function missingDetails(u: any, priv?: any) {
   const miss: string[] = [];
   const need: [string, any][] = [
-    ["Date of Birth", u?.dob], ["Gender", u?.gender], ["Mobile", u?.mobile], ["Official Email", u?.email], ["Personal Email", u?.personalEmail],
+    ["Date of Birth", u?.dob], ["Gender", u?.gender], ["Personal Mobile", u?.mobile], ["Official Email", u?.email], ["Personal Email", u?.personalEmail],
     ["Current Address", u?.address], ["Permanent Address", u?.permanentAddress], ["Father / Mother / Spouse Name", u?.relativeName],
     ["Marital Status", u?.maritalStatus], ["Blood Group", u?.bloodGroup], ["Emergency Contact", u?.emergencyContact?.name && u?.emergencyContact?.mobile],
     ["Joining Date", u?.joiningDate], ["Department", u?.departmentId], ["Designation", u?.designationId], ["Reporting Manager", u?.reportingManager],

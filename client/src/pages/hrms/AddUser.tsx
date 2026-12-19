@@ -594,7 +594,7 @@ export default function AddUser({ forCompanyAdmin = false }: { forCompanyAdmin?:
             </div>
 
             <div>
-              <Label>Mobile <span className="text-red-500">*</span></Label>
+              <Label>Personal Mobile <span className="text-red-500">*</span></Label>
               <Input
                 value={formData.mobile}
                 onChange={(e) => {
