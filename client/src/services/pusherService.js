@@ -46,11 +46,11 @@ const getRoleSlug = (role) => {
 
 /**
  * Returns company-scoped role channel name.
- * Global roles (Superadmin, MIS Admin) use a single global channel.
+ * The global role (Superadmin) uses a single global channel (MIS Admin is a company role: security row 18, 22 Dec 2026).
  */
 const getRoleChannel = (role, companyId) => {
   const slug = getRoleSlug(role);
-  const globalRoles = ['superadmin', 'mis-admin'];
+  const globalRoles = ['superadmin'];
   if (globalRoles.includes(slug) || !companyId) {
     return `notifications-${slug}`;
   }
@@ -126,9 +126,9 @@ class PusherService {
       }
     }
 
-    // 4. Superadmin/MIS Admin also subscribe to global channels
+    // 4. Superadmin also subscribes to the global channel (MIS Admin is a company role: security row 18)
     const slug = getRoleSlug(userRole);
-    const globalRoles = ['superadmin', 'mis-admin'];
+    const globalRoles = ['superadmin'];
     if (globalRoles.includes(slug)) {
       const globalChannel = this.pusher.subscribe('notifications-all');
       this.channels.set('notifications-all', globalChannel);

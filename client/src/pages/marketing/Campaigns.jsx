@@ -144,7 +144,7 @@ function CampaignForm({ open, onClose, campaign, meta, decides, owners = [], can
   };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogTitle>{campaign ? "Edit campaign" : "New campaign"}</DialogTitle>
         <p className="text-xs text-gray-500">The name is built from platform, product, region, objective and start month (e.g. META_MASALA-SPICE_UP_LEADS_NOV-2026).</p>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
