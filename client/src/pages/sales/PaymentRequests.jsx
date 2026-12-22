@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { realMobile, NO_NUMBER } from '@/lib/leadMobile'; // F2: a lead with no number
 import { useQuery } from '@tanstack/react-query';
 import { leadApi } from '@/api/leadService';
 import { apiRequest } from '@/api/index';
@@ -102,7 +103,7 @@ const PaymentRequests = () => {
                           <User className="h-3.5 w-3.5 flex-shrink-0" />
                           <span>{lead.contactPerson}</span>
                           <span className="text-slate-300">·</span>
-                          <span>{lead.mobile}</span>
+                          <span>{realMobile(lead.mobile) || NO_NUMBER}</span>
                         </div>
                         <div className="flex items-center gap-2 text-sm text-slate-400">
                           <Hash className="h-3.5 w-3.5 flex-shrink-0" />

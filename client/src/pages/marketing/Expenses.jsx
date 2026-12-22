@@ -1,3 +1,6 @@
+// Feature 67 slice 2 (19 Dec 2026): an entry from an ads platform (Google Ads / Meta) changes with it.
+const ADS_LABEL = { google: 'Google Ads', meta: 'Meta' };
+const adsHere = (p) => (p === 'meta' ? 'From Meta: it changes with Meta. Unlink the Meta campaign on Campaigns to remove it.' : 'From Google Ads: it changes with Google. Unlink the Google campaign on Campaigns to remove it.');
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -246,12 +249,12 @@ export default function MarketingExpenses() {
                     <TableCell className="font-bold text-slate-900">₹{exp.amount.toLocaleString()}</TableCell>
                     <TableCell className="max-w-[220px] truncate text-sm text-slate-600" title={exp.notes}>
                       {exp.agency?.name && <span className="mr-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-800" title="An agency bill: changed on the Agencies page">{exp.agency.name}{exp.bill?.status && exp.bill.status !== 'Approved' ? ` · ${exp.bill.status} (not counted)` : ''}</span>}
-                      {exp.ads?.extId && <span className="mr-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700" title="From Google Ads: it changes with Google. Unlink the Google campaign on Campaigns to remove it.">From Google Ads, before GST</span>}
+                      {exp.ads?.extId && <span className="mr-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700" title={adsHere(exp.ads.platform)}>From {ADS_LABEL[exp.ads.platform] || 'Google Ads'}, before GST</span>}
                       {exp.campaignId?.name && <span className="mr-1.5 rounded bg-purple-50 px-1.5 py-0.5 text-[11px] text-purple-700" title="Campaign">{exp.campaignId.name}</span>}
                       {exp.notes || <span className="text-slate-300">—</span>}
                     </TableCell>
                     <TableCell className="text-sm font-medium text-slate-700">
-                      {exp.ads?.extId ? 'Google Ads' : exp.addedBy?.fullName || exp.addedBy?.username || '—'}
+                      {exp.ads?.extId ? ADS_LABEL[exp.ads.platform] || 'Google Ads' : exp.addedBy?.fullName || exp.addedBy?.username || '—'}
                     </TableCell>
                     <TableCell className="text-xs text-slate-500 whitespace-nowrap">
                       {new Date(exp.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}

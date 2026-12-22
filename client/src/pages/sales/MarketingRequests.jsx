@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { realMobile, NO_NUMBER } from '@/lib/leadMobile'; // F2: a lead with no number
 import { useQuery } from '@tanstack/react-query';
 import { marketingRequestApi } from '@/api/marketingRequestService';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -127,7 +128,7 @@ export default function MarketingRequests() {
                     </div>
                     <div className="flex flex-col">
                       <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1"><Phone className="h-3 w-3" />Mobile</span>
-                      <span className="text-xs text-slate-700">{req.lead?.mobile || 'N/A'}</span>
+                      <span className="text-xs text-slate-700">{realMobile(req.lead?.mobile) || NO_NUMBER}</span>
                     </div>
                   </div>
 

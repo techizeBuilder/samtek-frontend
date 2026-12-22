@@ -21,6 +21,8 @@ import AdsTab from "@/components/marketing/AdsTab";
 import GoogleLinkDialog from "@/components/marketing/GoogleLinkDialog";
 import CampaignAdsDialog from "@/components/marketing/CampaignAdsDialog";
 const GOOGLE_LINKABLE = ["Google Ads", "YouTube"];
+const META_LINKABLE = ["Meta"]; // feature 67 slice 2
+const PLATFORM_LABEL = { google: "Google Ads", meta: "Meta" };
 
 const inr = (n) => (n == null ? "–" : `₹${Math.round(n).toLocaleString("en-IN")}`);
 const roasText = (v) => (v == null ? "–" : `${v}×`);
@@ -39,7 +41,7 @@ const T = {
   roas: ["Pakka bills (Bill + GST) of its leads' orders ÷ spend. Cash is never included, so a deal with a cash part shows a lower return than the real one.", "Uski leads ke orders ke Pakka bill (Bill + GST) ÷ spend. Cash kabhi nahi juda, isliye cash wale deal mein return asal se kam dikhta hai."],
   budget: ["Spend ÷ (monthly budget × the months the period touches).", "Spend ÷ (monthly budget × period ke mahine)."],
   general: ["Marketing expenses with no campaign (e.g. a video shoot). Shown here; not in any campaign's figures.", "Bina campaign wali marketing expenses (jaise video shoot). Yahan dikhti hain; kisi campaign ke figure mein nahi."],
-  google: ["Google Ads figures of the Google campaigns linked to this one, in the period, before GST. CTR = clicks ÷ impressions; CPC = Google's cost ÷ clicks; Google conv. = Google's own conversion count (not the ERP's leads). Google's cost is also in Spend, as locked \"Ads Cost\" entries.", "Is campaign se linked Google campaigns ke Google Ads figure, period ke, GST se pehle. CTR = clicks ÷ impressions; CPC = Google cost ÷ clicks; Google conv. = Google ka apna conversion count (ERP ki leads nahi). Google ka cost Spend mein bhi hai, locked \"Ads Cost\" entries ke roop mein."], // feature 66 slice 2
+  google: ["The ads platforms' figures (Google Ads, Meta) of the platform campaigns linked to this one, in the period, before GST. CTR = clicks ÷ impressions; CPC = the platform's cost ÷ clicks; Conv. = Google's own conversion count + Meta's lead count (not the ERP's leads). The platforms' cost is also in Spend, as locked \"Ads Cost\" entries.", "Is campaign se linked platform campaigns (Google Ads, Meta) ke figure, period ke, GST se pehle. CTR = clicks ÷ impressions; CPC = platform ka cost ÷ clicks; Conv. = Google ka apna conversion count + Meta ki lead count (ERP ki leads nahi). Platform ka cost Spend mein bhi hai, locked \"Ads Cost\" entries ke roop mein."], // feature 66 slice 2; 67 slice 2: Meta too
   link: ["Automatic: a lead whose source is the campaign's (and, if set, carries one of its ad ids), created within its dates. Two campaigns fitting equally → none (pick by hand on the lead). A campaign picked by hand is never changed. A lead's order and money count for the source and campaign the lead came with.", "Automatic: jis lead ka source campaign wala hai (aur ad id set ho to wahi id), aur jo campaign ki dates mein bani. Do campaign barabar fit hon → koi nahi (lead par haath se chunein). Haath se chuna campaign kabhi nahi badalta. Lead ka order aur paisa usi source aur campaign mein gina jaata hai jisse lead aayi thi."],
 };
 
@@ -54,6 +56,61 @@ const exportCSV = (rows, filename, footer) => {
 const sel = "h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-sm";
 const Field = ({ label, children }) => <label className="space-y-1 text-xs text-gray-600"><span>{label}</span>{children}</label>;
 
+// 21 Dec 2026: a campaign takes one or more lead sources, picked from the sources leads really came with (last 12
+// months, with counts) or typed new. docs/client-features-2026-12/campaign-sources-logic-2026-12-21.md
+const keyOfSource = (s) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+const campaignSources = (c) => { const m = c?.match || {}; return (m.sources?.length ? m.sources : [m.source]).filter((x) => String(x || "").trim()); };
+// Decision G: known sources per platform, for "is this the right source?". Unknown sources (website forms, landing pages,
+// the company's own list) never warn; TradeIndia / Event / Other accept anything. Saving is always allowed.
+const SOURCE_PLATFORM = [[/indiamart/, "IndiaMART"], [/^(facebook ads|facebook|instagram)$/, "Meta"], [/^(google ads|youtube)$/, "Google Ads"]];
+const OPEN_PLATFORMS = ["TradeIndia", "Event", "Other"];
+const GOOGLE_FAMILY = ["Google Ads", "YouTube"];
+function wrongPlatform(platform, source) {
+  if (OPEN_PLATFORMS.includes(platform)) return null;
+  const hit = SOURCE_PLATFORM.find(([re]) => re.test(keyOfSource(source)));
+  if (!hit) return null;
+  const p = hit[1];
+  return p === platform || (GOOGLE_FAMILY.includes(p) && GOOGLE_FAMILY.includes(platform)) ? null : p;
+}
+
+function SourcePicker({ value, onChange, counts, platform }) {
+  const [extra, setExtra] = useState("");
+  const picked = new Set(value.map(keyOfSource));
+  const countOf = new Map(counts.map((c) => [keyOfSource(c.name), c.leads]));
+  // The ticked ones first, then the rest (most leads first).
+  const rows = [...value.map((v) => ({ name: v, leads: countOf.get(keyOfSource(v)) || 0 })), ...counts.filter((c) => !picked.has(keyOfSource(c.name)))];
+  const toggle = (name) => onChange(picked.has(keyOfSource(name)) ? value.filter((v) => keyOfSource(v) !== keyOfSource(name)) : [...value, name]);
+  const add = () => {
+    const t = extra.trim().replace(/\s+/g, " ");
+    if (!t) return;
+    const known = counts.find((c) => keyOfSource(c.name) === keyOfSource(t));
+    if (!picked.has(keyOfSource(t))) onChange([...value, known ? known.name : t]);
+    setExtra("");
+  };
+  const fresh = value.filter((v) => !countOf.get(keyOfSource(v)));
+  const wrong = value.map((v) => [v, wrongPlatform(platform, v)]).filter(([, p]) => p);
+  return (
+    <div className="space-y-1.5">
+      <div className="max-h-40 overflow-y-auto rounded-md border border-gray-200 p-1.5">
+        {!rows.length ? <p className="p-1 text-xs text-gray-400">No source yet: add one below.</p> : rows.map((r) => (
+          <label key={keyOfSource(r.name)} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-sm text-gray-700 hover:bg-gray-50">
+            <input type="checkbox" checked={picked.has(keyOfSource(r.name))} onChange={() => toggle(r.name)} />
+            <span className="flex-1 truncate">{r.name}</span>
+            <span className="text-xs tabular-nums text-gray-400">{r.leads ? `${r.leads.toLocaleString("en-IN")} leads` : "no leads in 12 months"}</span>
+          </label>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Input className="h-8 text-sm" value={extra} onChange={(e) => setExtra(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} placeholder="Add a source not in the list (e.g. Landing Page 2)" />
+        <Button type="button" size="sm" variant="outline" onClick={add} disabled={!extra.trim()}>Add</Button>
+      </div>
+      <p className="text-[11px] text-gray-500">Several sources = one effort on this platform. For another platform, make its own campaign.</p>
+      {fresh.map((v) => <p key={`n-${v}`} className="text-[11px] text-amber-700">No lead has come with "{v}" in the last 12 months: check it's exactly what the website / platform sends.</p>)}
+      {wrong.map(([v, p]) => <p key={`w-${v}`} className="text-[11px] text-amber-700">"{v}" usually comes from {p} campaigns: is this the right source?</p>)}
+    </div>
+  );
+}
+
 function CampaignForm({ open, onClose, campaign, meta, decides, owners = [], canOwner = false, me = "" }) {
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -61,24 +118,27 @@ function CampaignForm({ open, onClose, campaign, meta, decides, owners = [], can
   const init = () => campaign ? {
     platform: campaign.platform, product: campaign.product, region: campaign.region, objective: campaign.objective,
     startDate: dayOf(campaign.startDate), endDate: dayOf(campaign.endDate), monthlyBudget: campaign.monthlyBudget || "",
-    source: campaign.match?.source || "", adIds: (campaign.match?.adIds || []).join(", "), notes: campaign.notes || "", paused: !!campaign.paused,
+    sources: campaignSources(campaign), adIds: (campaign.match?.adIds || []).join(", "), notes: campaign.notes || "", paused: !!campaign.paused,
     owner: campaign.ownerId || "", agency: campaign.agency || "",
-  } : { platform: "IndiaMART", product: "All products", region: "All India", objective: "Leads", startDate: dayOf(new Date()), endDate: "", monthlyBudget: "", source: "", adIds: "", notes: "", paused: false, owner: me, agency: "" };
+  } : { platform: "IndiaMART", product: "All products", region: "All India", objective: "Leads", startDate: dayOf(new Date()), endDate: "", monthlyBudget: "", sources: [], adIds: "", notes: "", paused: false, owner: me, agency: "" };
   const [f, setF] = useState(init);
   const [busy, setBusy] = useState(false);
   // Feature 62: the agency running it (active agencies; a campaign keeps an exited one until changed).
   const agencies = useQuery({ queryKey: ["agency-options"], queryFn: () => apiRequest("GET", "/api/marketing/agencies/options"), enabled: open, staleTime: 60 * 1000, retry: false }).data?.agencies || [];
   React.useEffect(() => { if (open) setF(init()); }, [open, campaign?._id]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
-  const sources = meta?.sources || [];
+  const sourceCounts = meta?.sourceCounts || (meta?.sources || []).map((name) => ({ name, leads: 0 }));
   const save = async () => {
     setBusy(true);
     try {
-      const body = { ...f, match: { source: f.source, adIds: f.adIds } };
+      const { sources: picked, ...rest } = f;
+      const body = { ...rest, match: { sources: picked, adIds: f.adIds } };
       if (!canOwner) delete body.owner; // feature 53: only the Company Admin / Marketing Head pick the owner
-      await apiRequest(campaign ? "PUT" : "POST", campaign ? `/api/campaigns/${campaign._id}` : "/api/campaigns", body);
+      const r = await apiRequest(campaign ? "PUT" : "POST", campaign ? `/api/campaigns/${campaign._id}` : "/api/campaigns", body);
       qc.invalidateQueries({ queryKey: ["campaigns"] });
       toast({ title: "Saved", description: "Campaign saved" });
+      // Decision E: saved, but another campaign takes the same leads (they'd go to No campaign).
+      if (r?.warnings?.length) toast({ title: "Saved, but:", description: r.warnings.join(" "), duration: 15000, className: "border-amber-300 bg-amber-50 text-amber-900" });
       onClose();
     } catch (e) { toast({ title: "Not saved", description: e.message, variant: "destructive" }); } finally { setBusy(false); }
   };
@@ -95,10 +155,11 @@ function CampaignForm({ open, onClose, campaign, meta, decides, owners = [], can
           <Field label="Starts on"><Input type="date" value={f.startDate} onChange={set("startDate")} /></Field>
           <Field label="Ends on (empty = still running)"><Input type="date" value={f.endDate} min={f.startDate} onChange={set("endDate")} /></Field>
           <Field label={decides ? "Monthly budget (₹, optional)" : "Monthly budget (₹, optional): a new or changed budget waits for the Company Admin"}><Input type="number" min={0} value={f.monthlyBudget} onChange={set("monthlyBudget")} /></Field>
-          <Field label="Its leads come with source">
-            <Input list="campaign-sources" value={f.source} onChange={set("source")} placeholder="e.g. IndiaMART, Facebook Ads, Landing Page 1" />
-            <datalist id="campaign-sources">{sources.map((s) => <option key={s} value={s} />)}</datalist>
-          </Field>
+          <div className="md:col-span-2">
+            <Field label="Its leads come with source(s): tick one or more">
+              <SourcePicker value={f.sources} onChange={(v) => setF({ ...f, sources: v })} counts={sourceCounts} platform={f.platform} />
+            </Field>
+          </div>
           <div className="md:col-span-2">
             <Field label="Ad ids (optional, comma separated): Google Ads campaign id or name, Facebook form id or ad id. Set them when several campaigns share a source.">
               <Input value={f.adIds} onChange={set("adIds")} placeholder="e.g. 1234567890" />
@@ -194,9 +255,9 @@ function SpendList({ campaign, onClose }) {
         <DialogTitle>Spend: {campaign?.name}</DialogTitle>
         {q.isLoading ? <p className="text-sm text-gray-400">Loading…</p> : (
           <div className="max-h-[60vh] overflow-auto">
-            <p className="mb-2 text-sm text-gray-600">{q.data?.total || 0} entries, {inr(q.data?.amount)} in all. Change or delete them on Marketing Expenses (entries from Google Ads change with Google).</p>
+            <p className="mb-2 text-sm text-gray-600">{q.data?.total || 0} entries, {inr(q.data?.amount)} in all. Change or delete them on Marketing Expenses (entries from Google Ads / Meta change with the platform).</p>
             <table className="w-full text-sm"><tbody>
-              {(q.data?.expenses || []).map((e) => <tr key={e._id} className="border-t border-gray-100"><td className="py-1">{dayOf(e.date)}</td><td>{e.category}{e.ads?.extId && <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700" title={e.notes}>Google Ads, before GST</span>}</td><td className="text-right tabular-nums">{inr(e.amount)}</td><td className="pl-3 text-xs text-gray-500">{e.ads?.extId ? "Google Ads" : e.addedBy?.fullName || e.addedBy?.username || ""}</td></tr>)}
+              {(q.data?.expenses || []).map((e) => <tr key={e._id} className="border-t border-gray-100"><td className="py-1">{dayOf(e.date)}</td><td>{e.category}{e.ads?.extId && <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700" title={e.notes}>{PLATFORM_LABEL[e.ads.platform] || "Google Ads"}, before GST</span>}</td><td className="text-right tabular-nums">{inr(e.amount)}</td><td className="pl-3 text-xs text-gray-500">{e.ads?.extId ? PLATFORM_LABEL[e.ads.platform] || "Google Ads" : e.addedBy?.fullName || e.addedBy?.username || ""}</td></tr>)}
             </tbody></table>
           </div>
         )}
@@ -223,6 +284,7 @@ export default function Campaigns() {
   const [listFor, setListFor] = useState(null);
   const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get("tab") === "ads" ? "ads" : "campaigns")); // feature 66 slice 2: campaigns | ads (slice 3: ?tab=ads from the dashboard)
   const [googleFor, setGoogleFor] = useState(null);
+  const [linkPlatform, setLinkPlatform] = useState("google"); // feature 67 slice 2: which platform's link dialog
   const [dailyFor, setDailyFor] = useState(null);
   const pq = period === "custom" ? `period=custom&from=${from}&to=${to}` : `period=${period}`;
   const reg = useQuery({ queryKey: ["campaigns", "list"], queryFn: () => apiRequest("GET", "/api/campaigns") });
@@ -239,7 +301,8 @@ export default function Campaigns() {
   // Feature 66 slice 2: the Google columns show when reporting is on or any campaign is linked.
   const adsBy = res.data?.ads?.byCampaign || {};
   const adsOn = !!res.data?.ads?.on || Object.keys(adsBy).length > 0;
-  const gCols = adsOn ? ["Impr.", "Clicks", "CTR", "CPC", "Google conv."] : [];
+  const onBy = res.data?.ads?.onBy || { google: !!res.data?.ads?.on, meta: false }; // feature 67 slice 2
+  const gCols = adsOn ? ["Impr.", "Clicks", "CTR", "CPC", "Conv."] : [];
   const allCampaigns = reg.data?.campaigns || [];
   const campaigns = !ownerFilter ? allCampaigns : allCampaigns.filter((c) => c.ownerId === (ownerFilter === "mine" ? myId : ownerFilter));
 
@@ -269,10 +332,10 @@ export default function Campaigns() {
     catch (e) { toast({ title: "Not deleted", description: e.message, variant: "destructive" }); }
   };
   const csv = () => exportCSV(campaigns.map((c) => { const r = byId.get(String(c._id)) || {}; return {
-    Campaign: c.name, Owner: c.ownerName || "", Agency: c.agencyName || "", Platform: c.platform, Status: c.status, Starts: dayOf(c.startDate), Ends: dayOf(c.endDate), "Monthly budget": c.monthlyBudget || "",
+    Campaign: c.name, Sources: campaignSources(c).join(", "), Owner: c.ownerName || "", Agency: c.agencyName || "", Platform: c.platform, Status: c.status, Starts: dayOf(c.startDate), Ends: dayOf(c.endDate), "Monthly budget": c.monthlyBudget || "",
     Spend: r.spend ?? 0, "Budget used %": r.budgetUsed ?? "", Leads: r.leads || 0, Qualified: r.qualified || 0, "Hot %": r.hotPct ?? "", "Hot leads": r.quality?.first?.Hot ?? "", "Labelled leads": r.quality?.labelled ?? "", Won: r.won || 0, "Billed (Pakka)": Math.round(r.billed || 0),
     CPL: r.cpl ?? "", "Qualified CPL": r.qualifiedCpl ?? "", "Cost per order": r.costPerOrder ?? "", ROAS: r.roas ?? "",
-    ...(adsOn ? (() => { const a = adsBy[String(c._id)]; return { "Google cost (before GST)": a?.cost ?? "", Impressions: a?.impressions ?? "", Clicks: a?.clicks ?? "", "CTR %": a?.ctr ?? "", CPC: a?.cpc ?? "", "Google conversions": a?.conversions ?? "" }; })() : {}) };
+    ...(adsOn ? (() => { const a = adsBy[String(c._id)]; return { "Ads platforms' cost (before GST)": a?.cost ?? "", Impressions: a?.impressions ?? "", Clicks: a?.clicks ?? "", "CTR %": a?.ctr ?? "", CPC: a?.cpc ?? "", "Platform conversions (Google conv. + Meta leads)": a?.conversions ?? "" }; })() : {}) };
   }), "campaigns", res.data ? reportFooterText(footer) : "");
 
   return (
@@ -329,8 +392,9 @@ export default function Campaigns() {
                         <p className="font-medium text-gray-900">{c.name}</p>
                         {c.ownerName && <p className="text-[11px] text-gray-500">Owner: {c.ownerName}</p>}
                         {c.agencyName && <p className="text-[11px] text-gray-500">Agency: {c.agencyName}</p>}
-                        {g?.linked > 0 && <p className="text-[11px] text-blue-700">Google: {g.linked} linked</p>}
-                        <p className="text-xs text-gray-500"><span className={`mr-1.5 rounded px-1.5 py-0.5 ${STATUS_TONE[c.status] || ""}`}>{c.status}</span>{c.platform} · source "{c.match?.source}"{c.match?.adIds?.length ? ` · ad ids ${c.match.adIds.join(", ")}` : ""} · {dayOf(c.startDate)} → {c.endDate ? dayOf(c.endDate) : "running"}</p>
+                        {(g?.linkedBy ? g.linkedBy.google > 0 : g?.linked > 0) && <p className="text-[11px] text-blue-700">Google: {g.linkedBy ? g.linkedBy.google : g.linked} linked</p>}
+                        {g?.linkedBy?.meta > 0 && <p className="text-[11px] text-orange-700">Meta: {g.linkedBy.meta} linked</p>}
+                        <p className="text-xs text-gray-500"><span className={`mr-1.5 rounded px-1.5 py-0.5 ${STATUS_TONE[c.status] || ""}`}>{c.status}</span>{c.platform} · source {campaignSources(c).map((x) => `"${x}"`).join(", ")}{c.match?.adIds?.length ? ` · ad ids ${c.match.adIds.join(", ")}` : ""} · {dayOf(c.startDate)} → {c.endDate ? dayOf(c.endDate) : "running"}</p>
                       </td>
                       <td className="px-2 text-right tabular-nums">
                         {c.monthlyBudget ? inr(c.monthlyBudget) : "–"}
@@ -357,8 +421,9 @@ export default function Campaigns() {
                         {canEdit && <Button size="sm" variant="ghost" title="Add spend" onClick={() => setSpendFor(c)}><Wallet className="h-4 w-4" /></Button>}
                         <Button size="sm" variant="ghost" title="Spend list" onClick={() => setListFor(c)}><Receipt className="h-4 w-4" /></Button>
                         {canEdit && <Button size="sm" variant="ghost" title="Link past leads" onClick={() => link(c)}><Link2 className="h-4 w-4" /></Button>}
-                        {GOOGLE_LINKABLE.includes(c.platform) && (adsOn || g) && <Button size="sm" variant="ghost" title="Google campaigns (link Google Ads)" onClick={() => setGoogleFor(c)}><Globe className="h-4 w-4" /></Button>}
-                        {g?.linked > 0 && <Button size="sm" variant="ghost" title="Google Ads day by day" onClick={() => setDailyFor(c)}><CalendarDays className="h-4 w-4" /></Button>}
+                        {GOOGLE_LINKABLE.includes(c.platform) && (onBy.google || g?.linkedBy?.google > 0 || (!g?.linkedBy && g)) && <Button size="sm" variant="ghost" title="Google campaigns (link Google Ads)" onClick={() => { setLinkPlatform("google"); setGoogleFor(c); }}><Globe className="h-4 w-4" /></Button>}
+                        {META_LINKABLE.includes(c.platform) && (onBy.meta || g?.linkedBy?.meta > 0) && <Button size="sm" variant="ghost" title="Meta campaigns (link Meta ads)" onClick={() => { setLinkPlatform("meta"); setGoogleFor(c); }}><Globe className="h-4 w-4 text-orange-600" /></Button>}
+                        {g?.linked > 0 && <Button size="sm" variant="ghost" title="Ads day by day" onClick={() => setDailyFor(c)}><CalendarDays className="h-4 w-4" /></Button>}
                         {canEdit && <Button size="sm" variant="ghost" title="Edit" onClick={() => setForm({ campaign: c })}><Pencil className="h-4 w-4" /></Button>}
                         {canDelete && <Button size="sm" variant="ghost" title="Delete (only with no spend)" className="text-red-600" onClick={() => remove(c)}><Trash2 className="h-4 w-4" /></Button>}
                       </td>
@@ -383,7 +448,7 @@ export default function Campaigns() {
       </div>
       {res.data && <ReportFooter {...footer} />}
       </>)}
-      <GoogleLinkDialog campaign={googleFor} canEdit={canEdit} onClose={() => setGoogleFor(null)} />
+      <GoogleLinkDialog campaign={googleFor} platform={linkPlatform} canEdit={canEdit} onClose={() => setGoogleFor(null)} />
       <CampaignAdsDialog campaign={dailyFor} onClose={() => setDailyFor(null)} />
       <CampaignForm open={!!form} campaign={form?.campaign || null} meta={meta} decides={isCA || ["Super Admin", "Superadmin"].includes(user?.role)} owners={owners} canOwner={canOwner} me={myId} onClose={() => setForm(null)} />
       <SpendForm campaign={spendFor} meta={meta} onClose={() => setSpendFor(null)} />

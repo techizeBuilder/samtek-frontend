@@ -295,6 +295,18 @@ export function TeamFollowups() {
   );
 }
 
+// 19 Dec 2026 (browser test): the lost reasons' default groups, so "Reset the groups to the defaults" shows them at once
+// (it only marked the reset until Save + reload). Kept in step with DEFAULT_LOST_GROUPS in the server's
+// services/leads/leadDiscipline.js; a reason not in it shows as Other, as on the server.
+const DEFAULT_LOST_GROUPS = {
+  'Junk Enquiry': 'Not qualified', 'Irrelevant Product Enquiry': 'Not qualified', 'Low/ Retail Quantity': 'Not qualified',
+  'Invalid Contact Number': 'Not qualified', 'Not Potential': 'Not qualified', 'Duplicate Leads': 'Not qualified',
+  'Client Is Not Responding': 'No response', 'Quoted But Delaying Decision': 'No response',
+  'Quoted Price Is High': 'Lost to price / terms', 'Freight Charged Are High': 'Lost to price / terms', 'Payment Term Is Out Of Scope': 'Lost to price / terms',
+  'Purchased From Local Vendor': 'Lost to price / terms', 'Payment Not Received': 'Lost to price / terms',
+  'Legal Issue': 'Other', 'Delivery Location Is Out Of Scope': 'Other', 'Client Dropped His Purchase Requirement': 'Other',
+};
+
 /** The Company Admin's card: first-contact limit, idle days, office hours, the qualified stage, industries. */
 export function LeadDisciplineSettings() {
   const { toast } = useToast();
@@ -395,7 +407,7 @@ export function LeadDisciplineSettings() {
             </label>
           ))}
         </div>
-        <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => setF({ ...s, lostReset: true, lostTouched: false })}>Reset the groups to the defaults</button>
+        <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => setF({ ...s, lostMap: { ...DEFAULT_LOST_GROUPS }, lostReset: true, lostTouched: false })}>Reset the groups to the defaults</button>
       </div>
       {/* Feature 50: the lead connections' bells (IndiaMART, website form, Google Ads, Facebook). */}
       <p className="font-semibold text-gray-800 pt-2">Lead connections</p>

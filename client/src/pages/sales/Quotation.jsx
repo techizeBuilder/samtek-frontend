@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { realMobile } from '@/lib/leadMobile'; // F2: a lead with no number
 import { provisionalNote } from '@/utils/priceProvisional';
 import ProductName from '@/components/products/ProductName'; // feature 68: name, variant under it
 import { resolveLeadProducts, productLabel, plantLabel, variantOf } from '@/lib/productLabel'; // feature 68
@@ -1989,7 +1990,9 @@ const Quotation = () => {
                   <span className="font-bold">Address:</span> {leadData?.address}, {leadData?.city}, {leadData?.state} - {leadData?.pincode || '241204'}
                 </div>
                 <div className="text-[10px]"><span className="font-bold">Email:</span> {leadData?.email}</div>
-                <div className="text-[10px]"><span className="font-bold">Mobile:</span> {leadData?.mobile}</div>
+                {realMobile(leadData?.mobile) && ( // F2: the line is left out when the lead has no number
+                  <div className="text-[10px]"><span className="font-bold">Mobile:</span> {realMobile(leadData?.mobile)}</div>
+                )}
                 {leadData?.gstNumber && (
                   <div className="text-[10px]"><span className="font-bold">GST No:</span> {leadData.gstNumber}</div>
                 )}

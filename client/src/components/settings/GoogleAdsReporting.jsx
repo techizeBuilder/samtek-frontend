@@ -24,7 +24,7 @@ function Result({ r }) {
       <div className="flex items-start gap-1.5">{good ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />}<span>{r.message || r.error}</span></div>
       {r.account && <div className="mt-1 pl-6 text-emerald-700">Currency {r.account.currency} · time zone {r.account.timeZone}</div>}
       {r.warning && <div className="mt-1 pl-6 text-amber-700">{r.warning}</div>}
-      {r.counts && <div className="mt-1 pl-6">{day(r.from)} – {day(r.to)}: {r.counts.campaigns} campaigns, {r.counts.adGroups} ad groups, {r.counts.ads} ads ({r.counts.rows} daily rows)</div>}
+      {r.ok && r.counts && <div className="mt-1 pl-6">{/* 19 Dec: only for a pull that worked */}{day(r.from)} – {day(r.to)}: {r.counts.campaigns} campaigns, {r.counts.adGroups} ad groups, {r.counts.ads} ads ({r.counts.rows} daily rows)</div>}
     </div>
   );
 }
@@ -91,7 +91,7 @@ export default function GoogleAdsReporting() {
         <div><span className="text-slate-400">Account: </span>{s.accountName ? `${s.accountName}${s.testAccount ? ' (test account)' : ''}` : '–'}{s.currency && ` · ${s.currency}`}</div>
         <div><span className="text-slate-400">Last test: </span>{s.lastTestAt ? `${when(s.lastTestAt)} · ${s.lastTestOk ? 'connected' : s.lastTestMessage}` : '–'}</div>
         <div><span className="text-slate-400">Last pull: </span>{s.lastPullAt ? `${when(s.lastPullAt)} (${day(s.lastPullFrom)} – ${day(s.lastPullTo)})` : 'not yet'}</div>
-        <div><span className="text-slate-400">Seen: </span>{s.lastPullCounts ? `${s.lastPullCounts.campaigns} campaigns · ${s.lastPullCounts.adGroups} ad groups · ${s.lastPullCounts.ads} ads` : '–'}</div>
+        <div><span className="text-slate-400">Seen: </span>{Number.isFinite(s.lastPullCounts?.campaigns) ? `${s.lastPullCounts.campaigns} campaigns · ${s.lastPullCounts.adGroups} ad groups · ${s.lastPullCounts.ads} ads` : '–'}</div>
         <div><span className="text-slate-400">Yesterday: </span>{d.yesterday ? `${money(d.yesterday.cost, s.currency)} spent (before GST) · ${d.yesterday.clicks} clicks` : '–'}</div>
       </div>
     </div>

@@ -7,6 +7,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { sendWhatsApp } from '@/lib/whatsapp';
+import { realMobile, NO_NUMBER } from '@/lib/leadMobile'; // F2
 import { usePermissions } from '@/hooks/usePermissions';
 import { leadApi } from '@/api/leadService';
 import { provisionalNote } from '@/utils/priceProvisional';
@@ -166,6 +167,54 @@ function SearchableSelect({ value, onSelect, options, placeholder, searchPlaceho
     </Popover>
   );
 }
+
+// F3 (19 Dec 2026, marketing walkthrough): Country → State → City from the same lists as Add Lead, for Edit Buyer and
+// Add contact (they were free text: "Bhopal" / " Bhopal" / "bhopal" split the Sales Funnel's Region rows). Names are
+// kept (the Lead stores names). A value already saved that isn't in the lists stays, at the top of its list; a state
+// with no cities in the list takes a typed city. onChange gets only the fields that changed.
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+const keepSaved = (names, v) => { const t = String(v || '').trim(); return t && !names.some((x) => sameName(x, t)) ? [t, ...names] : names; };
+function LocationPicker({ country, state, city, onChange, labelClass = 'text-xs font-semibold text-gray-600 uppercase', wrapClass = 'space-y-1.5' }) {
+  const countries = Country.getAllCountries();
+  const c = countries.find((x) => sameName(x.name, country)) || null;
+  const states = c ? State.getStatesOfCountry(c.isoCode) : [];
+  const s = states.find((x) => sameName(x.name, state)) || null;
+  const cities = c && s ? City.getCitiesOfState(c.isoCode, s.isoCode) : [];
+  const typed = (field, placeholder) => (
+    <Input value={field === 'state' ? state || '' : city || ''} placeholder={placeholder} className="h-9"
+      onChange={(e) => onChange({ [field]: e.target.value })} onBlur={(e) => onChange({ [field]: e.target.value.trim() })} />
+  );
+  return (
+    <>
+      <div className={wrapClass}>
+        <Label className={labelClass}>Country</Label>
+        <SearchableSelect value={String(country || '').trim()} placeholder="Select country..." searchPlaceholder="Search country..."
+          options={keepSaved(countries.map((x) => x.name), country)} onSelect={(v) => onChange({ country: v, state: '', city: '' })} />
+      </div>
+      <div className={wrapClass}>
+        <Label className={labelClass}>State</Label>
+        {states.length ? (
+          <SearchableSelect value={String(state || '').trim()} placeholder="Select state..." searchPlaceholder="Search state..."
+            options={keepSaved(states.map((x) => x.name), state)}
+            onSelect={(v) => {
+              // Keep the city when the new state has it (e.g. a city saved before its state was).
+              const ns = states.find((x) => x.name === v);
+              const keep = ns && c && City.getCitiesOfState(c.isoCode, ns.isoCode).find((x) => sameName(x.name, city));
+              onChange({ state: v, city: keep ? keep.name : '' });
+            }} />
+        ) : typed('state', 'State')}
+      </div>
+      <div className={wrapClass}>
+        <Label className={labelClass}>City</Label>
+        {cities.length ? (
+          <SearchableSelect value={String(city || '').trim()} placeholder="Select city..." searchPlaceholder="Search city..."
+            options={keepSaved(cities.map((x) => x.name), city)} onSelect={(v) => onChange({ city: v })} />
+        ) : typed('city', s ? 'City (not in the list)' : states.length ? 'Pick the state first, or type' : 'City')}
+      </div>
+    </>
+  );
+}
+const trimLocation = (o) => ({ ...o, ...Object.fromEntries(['country', 'state', 'city'].filter((k) => typeof o[k] === 'string').map((k) => [k, o[k].trim()])) });
 
 // Restricted-to-real-data, multi-select product/plant picker for
 // "Product / Service Required" — replaces free typing entirely (confirmed
@@ -1535,7 +1584,7 @@ const assignableUsers = (usersData?.users || []).filter(
     setFormData({
       ...formData,
       email: lead.email || '',
-      mobile: lead.mobile || '',
+      mobile: realMobile(lead.mobile), // F2: a made-up number shows as empty (saving empties it)
       contactPerson: lead.contactPerson || '',
       companyName: lead.companyName || '',
       country: lead.country || 'India',
@@ -2305,7 +2354,7 @@ const assignableUsers = (usersData?.users || []).filter(
                       <div className="flex items-start justify-between">
                         <div>
                           <p className="text-sm font-bold text-gray-800">From: {lead.contactPerson}</p>
-                          <p className="text-xs text-gray-500 mt-1">Mobile: {lead.mobile}</p>
+                          <p className="text-xs text-gray-500 mt-1">Mobile: {realMobile(lead.mobile) || <span className="italic text-gray-400">{NO_NUMBER}</span>}</p>
                           <p className="text-xs text-gray-500">Email: {lead.email}</p>
                           <p className="text-xs text-gray-500">Location: {[lead.city, lead.state, lead.country].map(v => String(v || '').trim()).filter(Boolean).join(', ') || 'N/A'}</p>
                           <p className="text-xs text-gray-500">Buyer Type: {lead.customerType || 'N/A'}</p>
@@ -2682,6 +2731,8 @@ const assignableUsers = (usersData?.users || []).filter(
                     <div className="flex items-center">
                       <span className="text-xs text-gray-700 font-medium whitespace-nowrap">{lead.observer?.fullName || 'N/A'}</span>
                       <div className="flex items-center bg-white border border-gray-200 rounded shadow-sm overflow-hidden ml-auto">
+                        {/* F2: no Call / WhatsApp for a lead with no number */}
+                        {realMobile(lead.mobile) && (<>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -2710,6 +2761,7 @@ const assignableUsers = (usersData?.users || []).filter(
                         >
                           <MessageSquare className="h-3.5 w-3.5" />
                         </Button>
+                        </>)}
                         <Button
                           variant="ghost"
                           size="icon"
@@ -3411,15 +3463,8 @@ const assignableUsers = (usersData?.users || []).filter(
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-gray-600 uppercase">City</Label>
-                  <Input name="city" value={formData.city} onChange={handleInputChange} className="h-9" />
-                </div>
-                
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-gray-600 uppercase">State</Label>
-                  <Input name="state" value={formData.state} onChange={handleInputChange} className="h-9" />
-                </div>
+                {/* F3 (19 Dec 2026): Country → State → City from lists, as Add Lead */}
+                <LocationPicker country={formData.country} state={formData.state} city={formData.city} onChange={(p) => setFormData((f) => ({ ...f, ...p }))} />
 
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-gray-600 uppercase">Pincode</Label>
@@ -3434,7 +3479,7 @@ const assignableUsers = (usersData?.users || []).filter(
               </Button>
               <Button 
                 onClick={() => updateLeadMutation.mutate({ id: editingLeadId, data: {
-                  ...Object.fromEntries(['email', 'mobile', 'contactPerson', 'companyName', 'country', 'state', 'city', 'designation', 'alternateMobile', 'address', 'pincode', 'website', 'gstNumber', 'pan', 'customerType', 'productRequired'].map((k) => [k, formData[k]])),
+                  ...trimLocation(Object.fromEntries(['email', 'mobile', 'contactPerson', 'companyName', 'country', 'state', 'city', 'designation', 'alternateMobile', 'address', 'pincode', 'website', 'gstNumber', 'pan', 'customerType', 'productRequired'].map((k) => [k, formData[k]]))), // F3: country / state / city trimmed
                   // The owner only when a head / Cruncher changed it, with the reason when it had one.
                   ...(editMovesLead ? { assignedTo: formData.assignedTo, ...(editNeedsReason ? { assignReason: formData.assignReason.trim() } : {}) } : {}),
                   // Feature 52: the source / lead date are sent only by the heads (the server refuses others' changes).
@@ -3711,7 +3756,7 @@ const assignableUsers = (usersData?.users || []).filter(
               </div>
               <div className="flex flex-col gap-1 border-b pb-2">
                 <span className="text-xs text-gray-400 font-bold uppercase">Mobile</span>
-                <span className="text-sm font-semibold">{selectedLead.mobile}</span>
+                <span className="text-sm font-semibold">{realMobile(selectedLead.mobile) || <span className="italic font-normal text-gray-400">{NO_NUMBER}</span>}</span>
               </div>
               <div className="flex flex-col gap-1 border-b pb-2 md:col-span-2">
                 <span className="text-xs text-gray-400 font-bold uppercase">Source</span>
@@ -3906,34 +3951,9 @@ const assignableUsers = (usersData?.users || []).filter(
                 onChange={(e) => setContactFormData(p => ({ ...p, address: e.target.value }))}
               />
             </div>
-            <div className="space-y-2">
-              <Label className="font-bold">Country</Label>
-              <Select value={contactFormData.country} onValueChange={(val) => setContactFormData(p => ({ ...p, country: val }))}>
-                <SelectTrigger>
-                  <SelectValue placeholder="-- Select Country --" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="India">India</SelectItem>
-                  <SelectItem value="USA">USA</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label className="font-bold">State</Label>
-              <Input 
-                placeholder="State" 
-                value={contactFormData.state}
-                onChange={(e) => setContactFormData(p => ({ ...p, state: e.target.value }))}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="font-bold">City</Label>
-              <Input 
-                placeholder="City" 
-                value={contactFormData.city}
-                onChange={(e) => setContactFormData(p => ({ ...p, city: e.target.value }))}
-              />
-            </div>
+            {/* F3 (19 Dec 2026): Country → State → City from lists, as Add Lead (the country was India / USA only) */}
+            <LocationPicker country={contactFormData.country} state={contactFormData.state} city={contactFormData.city}
+              labelClass="font-bold" wrapClass="space-y-2" onChange={(p) => setContactFormData((f) => ({ ...f, ...p }))} />
             <div className="space-y-2">
               <Label className="font-bold">PIN / ZIP Code</Label>
               <Input 
@@ -3978,7 +3998,7 @@ const assignableUsers = (usersData?.users || []).filter(
                 }
                 updateLeadMutation.mutate({
                   id: selectedLead._id,
-                  data: { contacts: [...(selectedLead.contacts || []), contactFormData] }
+                  data: { contacts: [...(selectedLead.contacts || []), trimLocation(contactFormData)] } // F3: trimmed
                 });
                 setIsAddContactModalOpen(false);
                 setContactFormData({
@@ -4044,7 +4064,9 @@ const assignableUsers = (usersData?.users || []).filter(
               )}
             </DialogTitle>
             <DialogDescription>
-              View Acefone IVR calls linked with this lead's mobile number ({selectedLead?.mobile}).
+              {realMobile(selectedLead?.mobile)
+                ? <>View Acefone IVR calls linked with this lead's mobile number ({realMobile(selectedLead?.mobile)}).</>
+                : <>This lead has no number, so no IVR calls are linked to it.</>}
             </DialogDescription>
           </DialogHeader>
 

@@ -32,6 +32,7 @@ const T = {
   tasks: ["My open tasks that are overdue, due today, or due in the next 7 days. Daily duties are in My Task.", "Mere khule task jo overdue hain, aaj ke hain, ya agle 7 din mein. Roz ki duties My Task mein."],
   campaigns: ["The campaigns I own (or made, when no owner was set), with this month's leads and spend.", "Mere campaigns (ya jo maine banaye, jab owner set nahi), is mahine ki leads aur spend ke saath."],
   // Feature 66 slice 3 (19 Dec 2026)
+  meta: ["The last day this morning's Meta pull brought: Meta's cost (before GST), clicks and impressions of the ad account, Meta's own lead count, and the ERP leads that day on the campaigns linked to Meta.", "Aaj subah ke Meta pull ka aakhri din: ad account ka Meta cost (GST se pehle), clicks aur impressions, Meta ki apni lead count, aur us din Meta se jude campaigns ki ERP leads."], // feature 67 slice 2
   google: ["The last day this morning's Google Ads pull brought: Google's cost (before GST), clicks and impressions of the account, and the ERP leads that day on the campaigns linked to Google.", "Aaj subah ke Google Ads pull ka aakhri din: account ka Google cost (GST se pehle), clicks aur impressions, aur us din Google se jude campaigns ki ERP leads."],
 };
 
@@ -144,6 +145,19 @@ export default function MarketingDashboard() {
                 <span className="font-semibold">Yesterday ({day(`${g.day}T12:00:00+05:30`)}) on Google Ads:</span>
                 <span className="tabular-nums">{money} · {num(g.clicks)} clicks · {num(g.impressions)} impressions · {num(g.leads)} lead{g.leads === 1 ? '' : 's'}</span>
                 <InfoTip text={T.google} />
+                <Link href={`${LINKS.campaigns}?tab=ads`} className="ml-auto text-xs text-blue-600 hover:underline">Open Ads</Link>
+              </div>
+            );
+          })()}
+          {/* Feature 67 slice 2: yesterday on Meta (the same rule as Google's line). */}
+          {d.metaYesterday && (() => {
+            const g = d.metaYesterday;
+            const money = g.currency && g.currency !== 'INR' ? `${g.currency} ${(g.cost || 0).toLocaleString('en-IN')}` : inr(g.cost);
+            return (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-orange-100 bg-orange-50/60 px-4 py-2.5 text-sm text-gray-800">
+                <span className="font-semibold">Yesterday ({day(`${g.day}T12:00:00+05:30`)}) on Meta:</span>
+                <span className="tabular-nums">{money} · {num(g.clicks)} clicks · {num(g.impressions)} impressions · {num(g.platformLeads)} Meta leads · {num(g.leads)} ERP lead{g.leads === 1 ? '' : 's'}</span>
+                <InfoTip text={T.meta} />
                 <Link href={`${LINKS.campaigns}?tab=ads`} className="ml-auto text-xs text-blue-600 hover:underline">Open Ads</Link>
               </div>
             );

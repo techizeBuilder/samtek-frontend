@@ -448,9 +448,13 @@ export default function SubChildPartMasterTab() {
                             ) : (
                               <div className="h-10 w-10 rounded bg-slate-100 flex items-center justify-center flex-shrink-0"><Package2 className="h-5 w-5 text-slate-400" /></div>
                             )}
-                            <p className="font-semibold text-slate-900">
-                              {it.name} <span className="font-mono text-xs text-blue-600 font-normal">{it.code}</span>
-                            </p>
+                            <div>
+                              <p className="font-semibold text-slate-900">
+                                {it.name} <span className="font-mono text-xs text-blue-600 font-normal">{it.code}</span>
+                              </p>
+                              {/* 21 Dec 2026: the specification on the part itself (it was only in View, the form and the pickers) */}
+                              {it.specification && <p className="text-xs text-slate-600 mt-0.5">Specification: {it.specification}</p>}
+                            </div>
                           </div>
                           <div className="flex gap-2">
                             <Button size="sm" variant="outline" onClick={() => setViewItem(it)}>View</Button>

@@ -508,6 +508,48 @@ export default function ChildPartMasterTab() {
     }
   };
 
+  // Rename fix (21 Dec 2026): a Child Part's own details after it is made: name, specification, design file (the
+  // server's PUT /child-part-master/:id already took them; a name another Child Part has is refused there). The code
+  // stays as it is. The Machine BOM lines' copy of the name follows on the server.
+  const [detailsForm, setDetailsForm] = useState(null); // { name, specification, image } while the window is open
+  const [detailsUploading, setDetailsUploading] = useState(false);
+  const [savingDetails, setSavingDetails] = useState(false);
+  const openEditDetails = () => setDetailsForm({ name: selectedItem?.name || '', specification: selectedItem?.specification || '', image: selectedItem?.image || '' });
+  const handleDetailsImage = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { showSmartToast(new Error('Please select a file under 10MB'), 'File too large'); return; }
+    setDetailsUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await apiRequest('POST', '/api/rd/child-parts/upload-file', fd);
+      if (res.success && res.url) setDetailsForm(f => ({ ...f, image: res.url }));
+    } catch (err) {
+      showSmartToast(err, 'File upload failed');
+    } finally {
+      setDetailsUploading(false);
+      e.target.value = '';
+    }
+  };
+  const handleSaveDetails = async () => {
+    if (!detailsForm.name.trim()) { showSmartToast(new Error('Name is required.'), 'Not saved'); return; }
+    if (!detailsForm.image) { showSmartToast(new Error('A Design File (image or PDF) is required.'), 'Not saved'); return; }
+    setSavingDetails(true);
+    try {
+      await apiRequest('PUT', `/api/rd/child-part-master/${selectedChildPartId}`, { name: detailsForm.name.trim(), specification: detailsForm.specification.trim(), image: detailsForm.image });
+      showSuccessToast('Saved', 'Child Part details updated.');
+      setDetailsForm(null);
+      invalidateDetail();
+      qc.invalidateQueries({ queryKey: ['child-part-masters'] });
+      qc.invalidateQueries({ queryKey: ['machine-bom'] }); // the machines' lines show the new name
+    } catch (err) {
+      showSmartToast(err, 'Not saved');
+    } finally {
+      setSavingDetails(false);
+    }
+  };
+
   const openCreate = async () => {
     setForm(emptyCreateForm);
     setStagedSubChildParts([]); setStagedMaterials([]); setStagedProcessDefinition([]);
@@ -763,12 +805,19 @@ export default function ChildPartMasterTab() {
               ) : (
                 <div className="h-10 w-10 rounded bg-slate-100 flex items-center justify-center flex-shrink-0"><Package2 className="h-5 w-5 text-slate-400" /></div>
               )}
-              <p className="font-semibold text-slate-900">
-                {selectedItem?.name} <span className="font-mono text-xs text-blue-600 font-normal">{selectedItem?.code}</span>
-              </p>
-              {selectedItem?.childPartDetails?.bomApproved && (
-                <p className="text-xs text-amber-700 mt-1">This BOM is approved. Changing it pulls back its BOM approval and Release, and it needs approving and releasing again.</p>
-              )}
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold text-slate-900">
+                  {selectedItem?.name} <span className="font-mono text-xs text-blue-600 font-normal">{selectedItem?.code}</span>
+                </p>
+                {/* 21 Dec 2026: the specification on the part's own page (it was only in the form and the pickers) */}
+                {selectedItem?.specification && <p className="text-xs text-slate-600 mt-0.5">Specification: {selectedItem.specification}</p>}
+                {selectedItem?.childPartDetails?.bomApproved && (
+                  <p className="text-xs text-amber-700 mt-1">This BOM is approved. Changing it pulls back its BOM approval and Release, and it needs approving and releasing again.</p>
+                )}
+              </div>
+              <Button size="sm" variant="outline" onClick={openEditDetails} title="Change the name, specification or design file">
+                <Edit2 className="h-3.5 w-3.5 mr-1" /> Edit details
+              </Button>
             </CardContent>
           </Card>
 
@@ -1103,6 +1152,52 @@ export default function ChildPartMasterTab() {
         onSubmit={handleMaterialSubmit}
         submitLabel={`Add to ${matDialogList?.name || 'the list'}`}
       />
+
+      {/* Rename fix (21 Dec 2026): the Child Part's own details */}
+      <Dialog open={!!detailsForm} onOpenChange={(o) => { if (!o) setDetailsForm(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>Edit details — {selectedItem?.code}</DialogTitle></DialogHeader>
+          {detailsForm && (
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs text-slate-500">Name</label>
+                <Input className="mt-1" value={detailsForm.name} onChange={e => setDetailsForm(f => ({ ...f, name: e.target.value }))} />
+                <p className="text-[11px] text-slate-400 mt-1">A new name also shows on the Machine BOMs that use this part. Past orders keep the name they had.</p>
+              </div>
+              <div>
+                <label className="text-xs text-slate-500">Code</label>
+                <Input className="mt-1 font-mono bg-slate-50 text-slate-500" value={selectedItem?.code || ''} disabled />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500">Specification</label>
+                <Input className="mt-1" value={detailsForm.specification} onChange={e => setDetailsForm(f => ({ ...f, specification: e.target.value }))} placeholder="optional" />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500">Design File <span className="text-red-500">*</span></label>
+                <div className="flex items-center gap-2 mt-1">
+                  {detailsForm.image ? (
+                    isPdfUrl(detailsForm.image)
+                      ? <a href={resolveMediaUrl(detailsForm.image)} target="_blank" rel="noreferrer" className="h-9 w-9 rounded border bg-red-50 flex items-center justify-center flex-shrink-0" title="Open"><FileText className="h-4 w-4 text-red-500" /></a>
+                      : <a href={resolveMediaUrl(detailsForm.image)} target="_blank" rel="noreferrer" title="Open"><img src={resolveMediaUrl(detailsForm.image)} alt="" className="h-9 w-9 rounded object-cover border flex-shrink-0" /></a>
+                  ) : (
+                    <div className="h-9 w-9 rounded border bg-slate-50 flex items-center justify-center flex-shrink-0"><FileText className="h-4 w-4 text-slate-300" /></div>
+                  )}
+                  <label className="cursor-pointer">
+                    <span className="text-xs text-blue-600 hover:underline">{detailsUploading ? 'Uploading...' : detailsForm.image ? 'Replace' : 'Upload'}</span>
+                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={handleDetailsImage} disabled={detailsUploading} />
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDetailsForm(null)}>Cancel</Button>
+            <Button onClick={handleSaveDetails} disabled={savingDetails || detailsUploading || !detailsForm?.name?.trim()} className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">
+              <Save className="h-4 w-4 mr-1.5" /> {savingDetails ? 'Saving...' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Edit Sub Child Part quantity */}
       <Dialog open={!!editScpLine} onOpenChange={(o) => !o && setEditScpLine(null)}>
