@@ -4,3 +4,12 @@ dist
 server/public
 vite.config.ts.*
 *.tar.gz
+
+# Settings files and saved logins hold secrets: never in git (22 Dec 2026 GitHub clean-up).
+# The deploy server keeps its own copies.
+.env
+.env.*
+token.txt
+cookies.txt
+# The client's documents stay out of the public repo
+*.docx

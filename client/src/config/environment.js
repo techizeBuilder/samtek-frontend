@@ -5,10 +5,7 @@ const getEnvironmentConfig = () => {
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
   
   // Determine environment
-  const isProduction = nodeEnv === 'production' || 
-                      import.meta.env.PROD ||
-                      window.location.hostname === 'sunrize.shrawantravels.com' ||
-                      window.location.hostname.includes('shrawantravels.com');
+  const isProduction = nodeEnv === 'production' || import.meta.env.PROD;
   
   const isDevelopment = !isProduction;
   
@@ -19,7 +16,8 @@ const getEnvironmentConfig = () => {
     baseURL = apiBaseUrl;
     console.log('🔧 Using VITE_API_BASE_URL from .env:', baseURL);
   } else if (isProduction) {
-    baseURL = 'https://sunrize.shrawantravels.com';
+    // The live site serves the API on its own address (https://app.samtek.cloud). 22 Dec 2026: was another project's dead address.
+    baseURL = window.location.origin;
     console.log('🌐 Production environment, using:', baseURL);
   } else {
     baseURL = 'http://localhost:5000';
