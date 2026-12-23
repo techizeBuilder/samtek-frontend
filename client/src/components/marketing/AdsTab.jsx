@@ -14,6 +14,8 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Toolti
 import { Wallet, Eye, MousePointerClick, Percent, IndianRupee, Users, Target, CheckCircle2, TrendingUp } from 'lucide-react';
 
 // F15 (23 Dec 2026): whole rupees stay whole; an amount with paise always shows 2 decimals (₹34.50, not ₹34.5)
+// F19 (23 Dec 2026): the chart scale in thousands keeps up to 2 decimals (₹1.4k, ₹1.05k), so two lines never read the same ₹1k.
+const axisInr = (v) => (v >= 1000 ? `₹${Number((v / 1000).toFixed(2))}k` : `₹${v}`);
 const inr = (n) => (n == null ? '–' : `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(Math.round(Number(n) * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })}`);
 const inr0 = (n) => (n == null ? '–' : `₹${Math.round(n).toLocaleString('en-IN')}`);
 const num = (n) => Number(n || 0).toLocaleString('en-IN');
@@ -172,7 +174,7 @@ export default function AdsTab({ pq, campaigns = [], canEdit }) {
             <BarChart data={d.daily} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="#eef0f3" />
               <XAxis dataKey="date" tickFormatter={shortDay} tick={AXIS} axisLine={false} tickLine={false} minTickGap={12} />
-              <YAxis tick={AXIS} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => `₹${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`} />
+              <YAxis tick={AXIS} axisLine={false} tickLine={false} width={52} tickFormatter={axisInr} />
               <Tooltip cursor={{ fill: '#f3f4f6' }} formatter={(v, n) => [inr(v), n === 'spend' ? 'Spend' : NAME[n] || n]} labelFormatter={(l) => l} />
               {stacked ? (
                 <>

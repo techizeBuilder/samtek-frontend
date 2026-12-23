@@ -49,6 +49,8 @@ export const TEXT = {
   // Feature 55
   quality: ["Each lead is in one column, so a row adds up to 100%. Not qualified = lost for a reason in the \"Not qualified\" group, whatever its label was. First label = the first Hot / Warm / Cold Sales gave (Star Lead = Hot; a change on the same day replaces it): the lead as Marketing brought it. Current label = the latest one. Not labelled = Sales never marked it, so many of these mean the Hot % can't be trusted.", "Har lead ek hi column mein, isliye row ka jod 100%. Not qualified = \"Not qualified\" group wale reason se lost, label kuch bhi raha ho. First label = Sales ka diya pehla Hot / Warm / Cold (Star Lead = Hot; usi din badla to naya wala): lead jaisi Marketing laayi. Current label = sabse naya. Not labelled = Sales ne kabhi mark nahi kiya; ye zyada hon to Hot % par bharosa nahi."],
   // Feature 52
+  // Feature 80: the Product Master product picked on the lead.
+  productPicked: ["The product a salesperson picked from the Product Master on Add Lead / Edit Lead (the product picker), one row per product and variant. A lead with several products counts under each of them, so the rows add up to more than the Total, which counts each lead once. Plants are not counted here: a lead with only a plant (or nothing) picked is in \"No product picked\". Leads that arrive by themselves bring text only, so they stay in \"No product picked\" until someone picks the product. The Product tab (keyword groups) is unchanged.", "Salesperson ne Add Lead / Edit Lead par Product Master se jo product pick kiya (product picker), har product aur variant ki apni row. Jis lead mein kai products hain woh har product mein gini jaati hai, isliye rows ka jod Total se zyada ho sakta hai; Total mein har lead ek hi baar. Plants yahan nahi gine jaate: sirf plant (ya kuch nahi) pick kiya ho to lead \"No product picked\" mein. Jo leads apne aap aati hain unmein sirf text hota hai, isliye woh \"No product picked\" mein rehti hain jab tak koi product pick na kare. Product tab (keyword groups) waisa hi hai."],
   indiamartType: ["IndiaMART's own kind of enquiry: Direct enquiry (came to you), Buy-lead (bought with credits), Call (PNS), Catalog view, WhatsApp enquiry. Leads from other sources are in 'Not IndiaMART / no type'.", "IndiaMART ki apni enquiry ki kism: Direct enquiry (seedha aapke paas aayi), Buy-lead (credits se khareedi), Call (PNS), Catalog view, WhatsApp enquiry. Doosre source ki leads 'Not IndiaMART / no type' mein."],
   // Feature 51
   buyers: ["Buyers = different buyers among these leads: leads with the same mobile (its last 10 digits) count once. A lead with no mobile counts as its own buyer.", "Buyers = in leads mein alag-alag kharidaar: same mobile (aakhri 10 ank) wali leads ek baar giniti hain. Bina mobile wali lead apna alag kharidaar."],
@@ -61,7 +63,7 @@ export const TEXT = {
 };
 
 const PERIODS = { month: "This month", lastMonth: "Last month", "3m": "Last 3 months", fy: "This financial year", custom: "From – to" };
-const DIMS = [["source", "Source"], ["product", "Product"], ["capacity", "Capacity (kg/hr)"], ["region", "Region"], ["industry", "Industry"], ["salesperson", "Salesperson"], ["campaign", "Campaign"], ["platform", "Platform"], ["indiamartType", "IndiaMART type"]];
+const DIMS = [["source", "Source"], ["product", "Product"], ["productPicked", "Product picked"], ["capacity", "Capacity (kg/hr)"], ["region", "Region"], ["industry", "Industry"], ["salesperson", "Salesperson"], ["campaign", "Campaign"], ["platform", "Platform"], ["indiamartType", "IndiaMART type"]];
 const MONEY_DIMS = ["campaign", "platform"];
 const QUALITY_LABELS = ["Hot", "Warm", "Cold"]; // feature 55
 const LOST_GROUP_NAMES = ["Not qualified", "No response", "Lost to price / terms", "Other"]; // feature 54 // slice 3: these rows carry spend, CPL, cost per order, ROAS
@@ -138,7 +140,7 @@ function Breakdown({ rep, query, footer }) {
     ...Object.fromEntries([["first", "first label"], ["current", "current label"]].flatMap(([v, t]) => [...QUALITY_LABELS.map((l) => [`${l} (${t})`, r.quality?.[v]?.[l] ?? ""]), [`Not labelled (${t})`, r.quality?.[v]?.none ?? ""]])),
   })), `sales-funnel-by-${dim}`, reportFooterText(footer));
   return (
-    <Section title="Breakdown" tip={dim === "capacity" ? TEXT.capacity : dim === "indiamartType" ? TEXT.indiamartType : MONEY_DIMS.includes(dim) ? TEXT.campaign : TEXT.breakdown} right={<Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={csv}><Download className="h-3.5 w-3.5" />Download CSV</Button>}>
+    <Section title="Breakdown" tip={dim === "capacity" ? TEXT.capacity : dim === "indiamartType" ? TEXT.indiamartType : dim === "productPicked" ? TEXT.productPicked : MONEY_DIMS.includes(dim) ? TEXT.campaign : TEXT.breakdown} right={<Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={csv}><Download className="h-3.5 w-3.5" />Download CSV</Button>}>
       <div className="mb-3 flex flex-wrap gap-1">
         {DIMS.map(([k, l]) => <button key={k} type="button" onClick={() => { setDim(k); setOpenState(null); }} className={`rounded-md px-3 py-1 text-sm ${dim === k ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>{l}</button>)}
       </div>
@@ -188,6 +190,7 @@ function Breakdown({ rep, query, footer }) {
           </tbody>
         </table>
       </div>
+      {dim === "productPicked" && <p className="mt-1 flex items-center gap-1 text-xs text-gray-500">A lead with several products counts under each product; the Total counts each lead once. Plants are not counted here. <InfoTip text={TEXT.productPicked} /></p>}
       {/* Feature 55: each row's leads by their first (or current) Hot / Warm / Cold label. */}
       {f.leads > 0 && rep.quality && (
         <div className="mt-4 overflow-x-auto">

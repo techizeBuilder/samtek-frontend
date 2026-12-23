@@ -42,6 +42,9 @@ export default function MarketingExpenses() {
   const [page, setPage] = useState(1);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [month, setMonth] = useState(''); // 'YYYY-MM', empty = all time
+  // F20 (23 Dec 2026): filter by campaign (all / none / one) and by where an entry came from
+  const [campaignFilter, setCampaignFilter] = useState('all');
+  const [originFilter, setOriginFilter] = useState('all');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null); // expense being edited, or null for "new"
   const [form, setForm] = useState(emptyForm());
@@ -60,9 +63,11 @@ export default function MarketingExpenses() {
   const listParams = new URLSearchParams({ page: String(page), limit: '15' });
   if (categoryFilter !== 'all') listParams.set('category', categoryFilter);
   if (month) listParams.set('month', month);
+  if (campaignFilter !== 'all') listParams.set('campaign', campaignFilter);
+  if (originFilter !== 'all') listParams.set('origin', originFilter);
 
   const { data: listRes, isLoading } = useQuery({
-    queryKey: ['mkt-expenses', page, categoryFilter, month],
+    queryKey: ['mkt-expenses', page, categoryFilter, month, campaignFilter, originFilter],
     queryFn: () => apiRequest('GET', `${BASE}?${listParams.toString()}`),
   });
   const expenses = listRes?.data || [];
@@ -167,7 +172,7 @@ export default function MarketingExpenses() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">₹{(summary.grandTotal || 0).toLocaleString()}</div>
-            <p className="text-xs opacity-70">{expenses.length > 0 ? `${pagination.totalRecords} entries` : 'No entries yet'}</p>
+            <p className="text-xs opacity-70">{(() => { const n = (summary.byCategory || []).reduce((t, c) => t + (c.count || 0), 0); return n > 0 ? `${n} entries` : 'No entries yet'; })() /* F21 (23 Dec 2026): counted from the summary, like the amount (it took the filtered list's count) */}</p>
           </CardContent>
         </Card>
         {(summary.byCategory || []).slice(0, 3).map((c) => (
@@ -192,6 +197,24 @@ export default function MarketingExpenses() {
             <SelectContent>
               <SelectItem value="all">All Categories</SelectItem>
               {categories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={campaignFilter} onValueChange={(v) => { setCampaignFilter(v); setPage(1); }}>
+            <SelectTrigger className="w-full md:w-64"><SelectValue placeholder="Campaign" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All campaigns</SelectItem>
+              <SelectItem value="none">No campaign</SelectItem>
+              {campaignOptions.map((c) => <SelectItem key={c.id || c._id} value={String(c.id || c._id)}>{c.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={originFilter} onValueChange={(v) => { setOriginFilter(v); setPage(1); }}>
+            <SelectTrigger className="w-full md:w-48"><SelectValue placeholder="Came from" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Came from: all</SelectItem>
+              <SelectItem value="google">Google Ads</SelectItem>
+              <SelectItem value="meta">Meta</SelectItem>
+              <SelectItem value="agency">Agency bills</SelectItem>
+              <SelectItem value="hand">Entered by hand</SelectItem>
             </SelectContent>
           </Select>
           <Input

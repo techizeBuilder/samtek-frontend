@@ -6,6 +6,7 @@ import { productLabel, plantLabel, variantOf, picksFromLead, picksText, picksPay
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
+import { ToastAction } from '@/components/ui/toast'; // feature 80
 import { sendWhatsApp } from '@/lib/whatsapp';
 import { realMobile, NO_NUMBER } from '@/lib/leadMobile'; // F2
 import { usePermissions } from '@/hooks/usePermissions';
@@ -817,6 +818,15 @@ const Leads = () => {
       && !stageLead.firstLabel && !['Hot', 'Warm', 'Cold', 'Star Lead'].includes(stageLead.status);
   };
 
+  // Feature 80: reaching the Qualified stage (or later) from before it with no Product Master product picked → a reminder
+  // (not compulsory), so the Sales Funnel's "Product picked" tab can count the lead.
+  const stageNeedsPickReminder = () => {
+    const stages = discipline?.stages || [];
+    const q = stages.indexOf(discipline?.settings?.qualifiedStage || 'Product Qualified');
+    if (!stageLead || q < 0 || stages.indexOf(selectedStage) < q || stages.indexOf(stageLead.stage) >= q) return false;
+    return !(stageLead.productPicks || []).some((p) => p?.kind === 'Product');
+  };
+
   const handleStageSubmit = () => {
     if (!stageLead || !selectedStage) return;
     const asksLabel = stageAsksLabel();
@@ -835,6 +845,7 @@ const Leads = () => {
     // Stage stores Hot/Warm/Cold/Pending/Star Lead/Followup in lead.stage field
     // Never overwrite system status (Won, New, etc.)
     // Optimistic — card updates instantly via mutation's onMutate; close modal right away
+    const pickReminder = stageNeedsPickReminder(), lead = stageLead; // feature 80
     updateLeadMutation.mutate(
       {
         id: stageLead._id,
@@ -842,7 +853,14 @@ const Leads = () => {
       },
       {
         onSuccess: () => {
-          toast({ title: "Success", description: "Stage updated successfully" });
+          // Feature 80: one toast at a time on this page, so the reminder is the success toast itself.
+          if (!pickReminder) toast({ title: "Success", description: "Stage updated successfully" });
+          else toast({
+            title: "Stage updated · no product picked",
+            description: "Pick the product from the Product Master, so the Sales Funnel shows it.",
+            duration: 10000,
+            action: <ToastAction altText="Pick product" onClick={() => handleEditReqClick(lead)}>Pick product</ToastAction>,
+          });
         }
       }
     );
