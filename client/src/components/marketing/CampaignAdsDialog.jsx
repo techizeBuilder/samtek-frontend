@@ -6,7 +6,8 @@ import { apiRequest } from '@/lib/queryClient';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { InfoTip } from '@/components/dashboard/DashboardKit';
 
-const inr = (n) => (n == null ? '–' : `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`);
+// F15 (23 Dec 2026): whole rupees stay whole; an amount with paise always shows 2 decimals (₹34.50, not ₹34.5)
+const inr = (n) => (n == null ? '–' : `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(Math.round(Number(n) * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })}`);
 const num = (n) => Number(n || 0).toLocaleString('en-IN');
 const pctT = (n) => (n == null ? '–' : `${n}%`);
 const APPROVAL = { APPROVED: ['Approved', 'bg-emerald-50 text-emerald-700'], APPROVED_LIMITED: ['Limited', 'bg-amber-50 text-amber-700'], DISAPPROVED: ['Disapproved', 'bg-red-50 text-red-700'], AREA_OF_INTEREST_ONLY: ['Limited (area)', 'bg-amber-50 text-amber-700'], WITH_ISSUES: ['With issues', 'bg-amber-50 text-amber-700'] }; // WITH_ISSUES: Meta (feature 67)

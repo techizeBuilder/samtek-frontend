@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { InfoTip } from '@/components/dashboard/DashboardKit';
 
-const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+// F15 (23 Dec 2026): whole rupees stay whole; an amount with paise always shows 2 decimals (₹13,162.50, not ₹13,162.5)
+const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(Math.round(Number(n || 0) * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })}`;
 const TONE = { ENABLED: 'bg-emerald-50 text-emerald-700', ACTIVE: 'bg-emerald-50 text-emerald-700', PAUSED: 'bg-amber-50 text-amber-700', REMOVED: 'bg-gray-100 text-gray-500', DELETED: 'bg-gray-100 text-gray-500', ARCHIVED: 'bg-gray-100 text-gray-500' };
 // The words per platform. Google's are feature 66's, word for word.
 const W = {

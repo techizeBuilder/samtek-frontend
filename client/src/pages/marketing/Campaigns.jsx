@@ -249,7 +249,11 @@ function SpendForm({ campaign, onClose, meta }) {
 }
 
 function SpendList({ campaign, onClose }) {
-  const q = useQuery({ queryKey: ["campaigns", "spend", campaign?._id], queryFn: () => apiRequest("GET", `/api/campaigns/${campaign._id}/spend`), enabled: !!campaign });
+  // F14 (23 Dec 2026): the server sends 50 a page; the window now pages through them (it showed only the newest 50).
+  const [page, setPage] = useState(1);
+  React.useEffect(() => { setPage(1); }, [campaign?._id]);
+  const q = useQuery({ queryKey: ["campaigns", "spend", campaign?._id, page], queryFn: () => apiRequest("GET", `/api/campaigns/${campaign._id}/spend?page=${page}`), enabled: !!campaign, placeholderData: (prev) => prev });
+  const pages = q.data?.pages || 1;
   return (
     <Dialog open={!!campaign} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-2xl">
@@ -260,6 +264,15 @@ function SpendList({ campaign, onClose }) {
             <table className="w-full text-sm"><tbody>
               {(q.data?.expenses || []).map((e) => <tr key={e._id} className="border-t border-gray-100"><td className="py-1">{dayOf(e.date)}</td><td>{e.category}{e.ads?.extId && <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700" title={e.notes}>{PLATFORM_LABEL[e.ads.platform] || "Google Ads"}, before GST</span>}</td><td className="text-right tabular-nums">{inr(e.amount)}</td><td className="pl-3 text-xs text-gray-500">{e.ads?.extId ? PLATFORM_LABEL[e.ads.platform] || "Google Ads" : e.addedBy?.fullName || e.addedBy?.username || ""}</td></tr>)}
             </tbody></table>
+            {pages > 1 && (
+              <div className="mt-2 flex items-center justify-between border-t border-gray-100 pt-2 text-sm text-gray-600">
+                <span>Page {page} of {pages}</span>
+                <span className="flex gap-2">
+                  <Button size="sm" variant="outline" disabled={page <= 1 || q.isFetching} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</Button>
+                  <Button size="sm" variant="outline" disabled={page >= pages || q.isFetching} onClick={() => setPage((p) => Math.min(pages, p + 1))}>Next</Button>
+                </span>
+              </div>
+            )}
           </div>
         )}
       </DialogContent>
@@ -320,12 +333,17 @@ export default function Campaigns() {
       toast({ title: what === "approve" ? "Budget approved" : what === "reject" ? "Budget not approved" : "Budget change withdrawn" });
     } catch (e) { toast({ title: "Not done", description: e.message, variant: "destructive" }); }
   };
+  // F12 (23 Dec 2026): a second Link on the same campaign while one runs is ignored (the server also allows one at a time).
+  const [linking, setLinking] = useState(null);
   const link = async (c) => {
+    if (linking === String(c._id)) return;
+    setLinking(String(c._id));
     try {
       const r = await apiRequest("POST", `/api/campaigns/${c._id}/link`);
       qc.invalidateQueries({ queryKey: ["campaigns"] });
       toast({ title: "Past leads linked", description: `${r.linked} linked${r.ambiguous ? `; ${r.ambiguous} fit another campaign too (pick those by hand)` : ""}.` });
     } catch (e) { toast({ title: "Not linked", description: e.message, variant: "destructive" }); }
+    finally { setLinking(null); }
   };
   const remove = async (c) => {
     if (!window.confirm(`Delete ${c.name}? Its leads lose the link.`)) return;
@@ -381,7 +399,7 @@ export default function Campaigns() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="bg-gray-50 text-[11px] uppercase text-gray-500">
-                {["Campaign", "Budget / month", "Spend", "Budget used", "Leads", "Qualified", "Hot %", "Won", "Billed", "CPL", "Qualified CPL", "Cost per order", "ROAS", ...gCols, ""].map((h, i) => <th key={i} className={`px-2 py-1.5 ${i ? "text-right" : "text-left"}`}>{h}{h === "ROAS" && <InfoTip text={T.roas} />}{h === "Hot %" && <InfoTip text={T.hot} />}{h === "Impr." && <InfoTip text={T.google} />}</th>)}
+                {["Campaign", "Budget / month", "Spend", "Budget used", "Leads", "Qualified", "Hot %", "Won", "Billed", "CPL", "Qualified CPL", "Cost per order", "ROAS", ...gCols, ""].map((h, i, all) => <th key={i} className={`px-2 py-1.5 ${i ? "text-right" : "text-left"}${i === all.length - 1 ? " sticky right-0 z-10 bg-gray-50" : ""}`}>{h}{h === "ROAS" && <InfoTip text={T.roas} />}{h === "Hot %" && <InfoTip text={T.hot} />}{h === "Impr." && <InfoTip text={T.google} />}</th>)}
               </tr></thead>
               <tbody>
                 {campaigns.map((c) => {
@@ -421,7 +439,9 @@ export default function Campaigns() {
                       {/* F11 (22 Dec 2026): one "⋯" button opens the campaign's actions, named, so the table fits the page at 100%
                           (a line of 5–7 icon buttons pushed Delete off the right edge). Same actions, same conditions as before.
                           modal={false}: a dialog opened from the menu leaves the page clickable. */}
-                      <td className="px-1 py-1.5 text-right">
+                      {/* F13 (23 Dec 2026): the actions column stays pinned to the right edge, so "⋯" is always in view
+                          even when the Google / Meta columns make the table scroll sideways. */}
+                      <td className="sticky right-0 z-10 bg-white px-1 py-1.5 text-right shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">
                         <DropdownMenu modal={false}>
                           <DropdownMenuTrigger asChild>
                             <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Actions" aria-label={`Actions for ${c.name}`}><MoreHorizontal className="h-4 w-4" /></Button>
@@ -429,7 +449,7 @@ export default function Campaigns() {
                           <DropdownMenuContent align="end" className="w-56">
                             {canEdit && <DropdownMenuItem onSelect={() => setSpendFor(c)}><Wallet className="mr-2 h-4 w-4" />Add spend</DropdownMenuItem>}
                             <DropdownMenuItem onSelect={() => setListFor(c)}><Receipt className="mr-2 h-4 w-4" />Spend list</DropdownMenuItem>
-                            {canEdit && <DropdownMenuItem onSelect={() => link(c)}><Link2 className="mr-2 h-4 w-4" />Link past leads</DropdownMenuItem>}
+                            {canEdit && <DropdownMenuItem disabled={linking === String(c._id)} onSelect={() => link(c)}><Link2 className="mr-2 h-4 w-4" />{linking === String(c._id) ? "Linking…" : "Link past leads"}</DropdownMenuItem>}
                             {GOOGLE_LINKABLE.includes(c.platform) && (onBy.google || g?.linkedBy?.google > 0 || (!g?.linkedBy && g)) && <DropdownMenuItem onSelect={() => { setLinkPlatform("google"); setGoogleFor(c); }}><Globe className="mr-2 h-4 w-4" />Google campaigns (link Google Ads)</DropdownMenuItem>}
                             {META_LINKABLE.includes(c.platform) && (onBy.meta || g?.linkedBy?.meta > 0) && <DropdownMenuItem onSelect={() => { setLinkPlatform("meta"); setGoogleFor(c); }}><Globe className="mr-2 h-4 w-4 text-orange-600" />Meta campaigns (link Meta ads)</DropdownMenuItem>}
                             {g?.linked > 0 && <DropdownMenuItem onSelect={() => setDailyFor(c)}><CalendarDays className="mr-2 h-4 w-4" />Ads day by day</DropdownMenuItem>}

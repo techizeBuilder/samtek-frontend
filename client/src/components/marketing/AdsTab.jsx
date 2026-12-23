@@ -13,7 +13,8 @@ import { InfoTip, Tile } from '@/components/dashboard/DashboardKit';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList } from 'recharts';
 import { Wallet, Eye, MousePointerClick, Percent, IndianRupee, Users, Target, CheckCircle2, TrendingUp } from 'lucide-react';
 
-const inr = (n) => (n == null ? '–' : `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`);
+// F15 (23 Dec 2026): whole rupees stay whole; an amount with paise always shows 2 decimals (₹34.50, not ₹34.5)
+const inr = (n) => (n == null ? '–' : `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(Math.round(Number(n) * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })}`);
 const inr0 = (n) => (n == null ? '–' : `₹${Math.round(n).toLocaleString('en-IN')}`);
 const num = (n) => Number(n || 0).toLocaleString('en-IN');
 const PLATFORM_COLOR = { google: '#257de0', meta: '#f47230' }; // dataviz slots 1 and 2, validated (light)
@@ -110,15 +111,19 @@ export default function AdsTab({ pq, campaigns = [], canEdit }) {
   const T = tips(w);
   const linkableFor = (p) => campaigns.filter((c) => (LINKABLE[p] || []).includes(c.platform));
   const filterCampaigns = campaigns.filter((c) => (platform === 'all' ? [...LINKABLE.google, ...LINKABLE.meta] : LINKABLE[platform] || []).includes(c.platform));
+  // F16 (23 Dec 2026): while a link runs, its button reads "Linking…" and the list's Link buttons wait (no repeat clicks).
+  const [linkingKey, setLinkingKey] = useState('');
   const linkIt = async (g) => {
     const key = `${g.platform}-${g.extId}`;
     const to = pick[key];
-    if (!to) return;
+    if (!to || linkingKey) return;
+    setLinkingKey(key);
     try {
       const r = await apiRequest('POST', `/api/campaigns/${to}/ad-links`, { platform: g.platform, extIds: [g.extId] });
       qc.invalidateQueries({ queryKey: ['campaigns'] });
       toast({ title: 'Linked', description: `${g.name}: ${r.entries} day${r.entries === 1 ? '' : 's'} of ${g.platform === 'meta' ? 'Meta' : 'Google'} cost now count as spend.` });
     } catch (e) { toast({ title: 'Not linked', description: e.message, variant: 'destructive' }); }
+    finally { setLinkingKey(''); }
   };
 
   if (q.isLoading) return <div className="h-60 animate-pulse rounded-xl bg-gray-100" />;
@@ -239,7 +244,7 @@ export default function AdsTab({ pq, campaigns = [], canEdit }) {
                     <select value={pick[key] || ''} onChange={(e) => setPick({ ...pick, [key]: e.target.value })} className="h-8 max-w-[14rem] rounded-md border border-gray-300 bg-white px-2 text-sm" aria-label="Link to">
                       <option value="">Link to…</option>{targets.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
                     </select>
-                    <Button size="sm" className="ml-1" disabled={!pick[key]} onClick={() => linkIt(g)}>Link</Button>
+                    <Button size="sm" className="ml-1" disabled={!pick[key] || !!linkingKey} onClick={() => linkIt(g)}>{linkingKey === key ? 'Linking…' : 'Link'}</Button>
                   </>
                 ) : <span className="text-xs text-gray-400">No {g.platform === 'meta' ? 'Meta' : 'Google Ads / YouTube'} campaign of ours to link to</span>)}</td>
               </tr>

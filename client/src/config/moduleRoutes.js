@@ -596,6 +596,9 @@ const marketingEmployeeMenuItems = [
   { label: 'Event Flyer', path: '/marketing/events', icon: Image, module: 'marketing', feature: 'eventFlyer' },
   { label: 'Marketing Expenses', path: '/marketing/expenses', icon: Receipt, module: 'marketing', feature: 'expenses' },
   { label: 'Agencies', path: '/marketing/agencies', icon: Handshake, module: 'marketing', feature: 'agencies' }, // feature 62 (View)
+  // 23 Dec 2026 (the user's decision, walkthrough 3.27): Campaigns follows the tick: shown to a Marketing Employee the Company
+  // Admin gave the Campaigns tick (off by default: only the Marketing Head is granted it).
+  { label: 'Campaigns', path: '/marketing/campaigns', icon: Megaphone, module: 'marketing', feature: 'campaigns' },
 ];
 
 const storeMenuItems = [
