@@ -49,7 +49,14 @@ interface Employee {
   confirmationDate?: string;
   terminationDate?: string;
   employmentType?: string;
+  employeeType?: string;
   employmentStatus?: string;
+  isResigned?: boolean;
+  isTerminated?: boolean;
+  // HR filters (22 Dec 2026): names the list sends beside the ids
+  designationName?: string;
+  departmentName?: string;
+  reportingManagerName?: string;
   documents?: { status: string }[];
   canLogin?: boolean;
   // Feature 31: a Head role from HR waiting for the Company Admin.
@@ -109,8 +116,11 @@ export default function Employee() {
     gender: "",
     status: "",
     login: "",
+    role: "",
   });
   const [debouncedFilters, setDebouncedFilters] = useState(filters);
+  // HR filters (22 Dec 2026): the dropdowns' values, from the company's own records (GET /api/users/filter-options).
+  const [opts, setOpts] = useState<{ designations: { id: string; name: string }[]; departments: { id: string; name: string }[]; managers: { id: string; name: string }[]; units: string[]; employmentTypes: string[]; roles: string[] }>({ designations: [], departments: [], managers: [], units: [], employmentTypes: [], roles: [] });
 
   // Status toggle & Delete modal states
   const [statusModal, setStatusModal] = useState<{ open: boolean; emp: Employee | null }>({
@@ -144,6 +154,18 @@ export default function Employee() {
 
 
 
+  // HR filters: load the dropdowns' values for the company in view (the Super Admin's pick, else the user's own)
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    const cid = companyFilter || filters.company;
+    axios.get(`${API_BASE}/users/filter-options${cid ? `?companyId=${cid}` : ""}`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => setOpts({ designations: r.data.designations || [], departments: r.data.departments || [], managers: r.data.managers || [], units: r.data.units || [], employmentTypes: r.data.employmentTypes || [], roles: r.data.roles || [] }))
+      .catch(() => {});
+  }, [companyFilter, filters.company]);
+  const nameIn = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name || id;
+  const monthText = (v: string) => { const [y, m] = v.split("-"); return y && m ? new Date(Number(y), Number(m) - 1, 1).toLocaleString("en-IN", { month: "short", year: "numeric" }) : v; };
+  const statusOf = (emp: Employee) => (emp.isTerminated ? "TERMINATED" : emp.isResigned ? "RESIGNED" : emp.employmentStatus || "PROBATION");
+
   const fetchEmployees = async () => {
     try {
       const token = localStorage.getItem("token");
@@ -153,15 +175,14 @@ export default function Employee() {
       const params = new URLSearchParams({
         page: page.toString(),
         limit: "15",
-        companyId: companyFilter,
+        companyId: companyFilter || debouncedFilters.company,
         search: debouncedFilters.name,
-        designation: debouncedFilters.designation,
-        company: debouncedFilters.company,
-        branch: unitFilter || debouncedFilters.branch,
+        // HR filters (22 Dec 2026): the dropdowns send ids (exact), not text matched by part
+        designationId: debouncedFilters.designation,
         unit: unitFilter || debouncedFilters.branch,
-        department: debouncedFilters.department,
-        costCenter: debouncedFilters.costCenter,
-        manager: debouncedFilters.manager,
+        departmentId: debouncedFilters.department,
+        reportingManagerId: debouncedFilters.manager,
+        role: debouncedFilters.role, // 23 Dec 2026: the Role filter (built-in or the company's own role)
         joiningDate: debouncedFilters.doj,
         probationEndDate: debouncedFilters.probation,
         confirmationDate: debouncedFilters.confirmation,
@@ -302,6 +323,7 @@ export default function Employee() {
       gender: "",
       status: "",
       login: "",
+      role: "",
     });
   };
 
@@ -441,95 +463,102 @@ export default function Employee() {
             </div>
             <div>
               <p className="text-xs font-semibold text-gray-700 mb-1">Designation</p>
-              <input
-                type="text"
+              <select
                 value={filters.designation}
                 onChange={(e) => setFilters(prev => ({ ...prev, designation: e.target.value }))}
-                placeholder="Designation"
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-              />
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+              >
+                <option value="">All designations</option>
+                {opts.designations.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
             </div>
-            <div>
-              <p className="text-xs font-semibold text-gray-700 mb-1">Company</p>
-              <input
-                type="text"
-                value={filters.company}
-                onChange={(e) => setFilters(prev => ({ ...prev, company: e.target.value }))}
-                placeholder="Company"
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-              />
-            </div>
+            {companies.length > 1 && (
+              <div>
+                <p className="text-xs font-semibold text-gray-700 mb-1">Company</p>
+                <select
+                  value={filters.company}
+                  onChange={(e) => setFilters(prev => ({ ...prev, company: e.target.value }))}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+                >
+                  <option value="">All companies</option>
+                  {companies.map((c) => <option key={c._id} value={c._id}>{c.name}{c.unitName ? ` (${c.unitName})` : ""}</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <p className="text-xs font-semibold text-gray-700 mb-1">Unit</p>
-              <input
-                type="text"
+              <select
                 value={filters.branch}
                 onChange={(e) => setFilters(prev => ({ ...prev, branch: e.target.value }))}
-                placeholder="Unit"
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-              />
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+              >
+                <option value="">All units</option>
+                {opts.units.map((u) => <option key={u} value={u}>{u}</option>)}
+              </select>
             </div>
             <div>
               <p className="text-xs font-semibold text-gray-700 mb-1">Department</p>
-              <input
-                type="text"
+              <select
                 value={filters.department}
                 onChange={(e) => setFilters(prev => ({ ...prev, department: e.target.value }))}
-                placeholder="Department"
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-              />
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+              >
+                <option value="">All departments</option>
+                {opts.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
             </div>
           </div>
 
           {/* Row 2 */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-4 mb-4">
             <div>
-              <p className="text-xs font-semibold text-gray-700 mb-1">Cost Center</p>
-              <input
-                type="text"
-                value={filters.costCenter}
-                onChange={(e) => setFilters(prev => ({ ...prev, costCenter: e.target.value }))}
-                placeholder="Cost Center"
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-              />
+              <p className="text-xs font-semibold text-gray-700 mb-1">Role</p>
+              <select
+                value={filters.role}
+                onChange={(e) => setFilters(prev => ({ ...prev, role: e.target.value }))}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+              >
+                <option value="">All roles</option>
+                {opts.roles.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
             </div>
+            {/* 23 Dec 2026: the Cost Center filter and column are hidden: cost centres were never built on the server
+                (nowhere to save one, no person has one). They come back if cost centres are built. */}
             <div>
               <p className="text-xs font-semibold text-gray-700 mb-1">Reporting Manager</p>
-              <input
-                type="text"
+              <select
                 value={filters.manager}
                 onChange={(e) => setFilters(prev => ({ ...prev, manager: e.target.value }))}
-                placeholder="Manager"
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-              />
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+              >
+                <option value="">All managers</option>
+                {opts.managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
             </div>
             <div>
-              <p className="text-xs font-semibold text-gray-700 mb-1">DOJ</p>
+              <p className="text-xs font-semibold text-gray-700 mb-1">DOJ (month)</p>
               <input
-                type="text"
+                type="month"
                 value={filters.doj}
                 onChange={(e) => setFilters(prev => ({ ...prev, doj: e.target.value }))}
-                placeholder="e.g. 01/2024"
                 className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
               />
             </div>
             <div>
-              <p className="text-xs font-semibold text-gray-700 mb-1">Probation Ends</p>
+              <p className="text-xs font-semibold text-gray-700 mb-1">Probation Ends (month)</p>
               <input
-                type="text"
+                type="month"
                 value={filters.probation}
                 onChange={(e) => setFilters(prev => ({ ...prev, probation: e.target.value }))}
-                placeholder="e.g. 06/2024"
                 className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
               />
             </div>
             <div>
-              <p className="text-xs font-semibold text-gray-700 mb-1">Confirmation Date</p>
+              <p className="text-xs font-semibold text-gray-700 mb-1">Confirmation (month)</p>
               <input
-                type="text"
+                type="month"
                 value={filters.confirmation}
                 onChange={(e) => setFilters(prev => ({ ...prev, confirmation: e.target.value }))}
-                placeholder="e.g. 09/2024"
                 className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
               />
             </div>
@@ -538,24 +567,24 @@ export default function Employee() {
           {/* Row 3 */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-4 mb-4">
             <div>
-              <p className="text-xs font-semibold text-gray-700 mb-1">Termination / Resigned Date</p>
+              <p className="text-xs font-semibold text-gray-700 mb-1">Termination / Resigned (month)</p>
               <input
-                type="text"
+                type="month"
                 value={filters.termination}
                 onChange={(e) => setFilters(prev => ({ ...prev, termination: e.target.value }))}
-                placeholder="e.g. 12/2024"
                 className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
               />
             </div>
             <div>
               <p className="text-xs font-semibold text-gray-700 mb-1">Employment Type</p>
-              <input
-                type="text"
+              <select
                 value={filters.empType}
                 onChange={(e) => setFilters(prev => ({ ...prev, empType: e.target.value }))}
-                placeholder="e.g. Full Time"
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-              />
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
+              >
+                <option value="">All types</option>
+                {opts.employmentTypes.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
             </div>
             <div>
               <p className="text-xs font-semibold text-gray-700 mb-1">Contact (Email / Phone)</p>
@@ -590,6 +619,7 @@ export default function Employee() {
                 <option value="">All Status</option>
                 <option value="CONFIRMED">Confirmed</option>
                 <option value="PROBATION">Probation</option>
+                <option value="RESIGNED">Resigned</option>
                 <option value="TERMINATED">Terminated</option>
               </select>
             </div>
@@ -709,19 +739,20 @@ export default function Employee() {
           {hasActiveFilters && (
             <div className="flex flex-wrap gap-2 px-4 py-3 bg-blue-50 border-b">
               {filters.name && <FilterTag label="Name/ID" value={filters.name} onClear={() => setFilters(prev => ({ ...prev, name: "" }))} />}
-              {filters.designation && <FilterTag label="Designation" value={filters.designation} onClear={() => setFilters(prev => ({ ...prev, designation: "" }))} />}
-              {filters.company && <FilterTag label="Company" value={filters.company} onClear={() => setFilters(prev => ({ ...prev, company: "" }))} />}
+              {filters.designation && <FilterTag label="Designation" value={nameIn(opts.designations, filters.designation)} onClear={() => setFilters(prev => ({ ...prev, designation: "" }))} />}
+              {filters.company && <FilterTag label="Company" value={companies.find((c) => c._id === filters.company)?.name || filters.company} onClear={() => setFilters(prev => ({ ...prev, company: "" }))} />}
               {filters.branch && <FilterTag label="Unit" value={filters.branch} onClear={() => setFilters(prev => ({ ...prev, branch: "" }))} />}
-              {filters.department && <FilterTag label="Department" value={filters.department} onClear={() => setFilters(prev => ({ ...prev, department: "" }))} />}
-              {filters.costCenter && <FilterTag label="Cost Center" value={filters.costCenter} onClear={() => setFilters(prev => ({ ...prev, costCenter: "" }))} />}
-              {filters.manager && <FilterTag label="Manager" value={filters.manager} onClear={() => setFilters(prev => ({ ...prev, manager: "" }))} />}
-              {filters.doj && <FilterTag label="DOJ" value={filters.doj} onClear={() => setFilters(prev => ({ ...prev, doj: "" }))} />}
-              {filters.probation && <FilterTag label="Probation" value={filters.probation} onClear={() => setFilters(prev => ({ ...prev, probation: "" }))} />}
-              {filters.confirmation && <FilterTag label="Confirmation" value={filters.confirmation} onClear={() => setFilters(prev => ({ ...prev, confirmation: "" }))} />}
-              {filters.termination && <FilterTag label="Termination" value={filters.termination} onClear={() => setFilters(prev => ({ ...prev, termination: "" }))} />}
+              {filters.department && <FilterTag label="Department" value={nameIn(opts.departments, filters.department)} onClear={() => setFilters(prev => ({ ...prev, department: "" }))} />}
+              {false && filters.costCenter && <FilterTag label="Cost Center" value={filters.costCenter} onClear={() => setFilters(prev => ({ ...prev, costCenter: "" }))} />}
+              {filters.manager && <FilterTag label="Manager" value={nameIn(opts.managers, filters.manager)} onClear={() => setFilters(prev => ({ ...prev, manager: "" }))} />}
+              {filters.doj && <FilterTag label="DOJ" value={monthText(filters.doj)} onClear={() => setFilters(prev => ({ ...prev, doj: "" }))} />}
+              {filters.probation && <FilterTag label="Probation" value={monthText(filters.probation)} onClear={() => setFilters(prev => ({ ...prev, probation: "" }))} />}
+              {filters.confirmation && <FilterTag label="Confirmation" value={monthText(filters.confirmation)} onClear={() => setFilters(prev => ({ ...prev, confirmation: "" }))} />}
+              {filters.termination && <FilterTag label="Termination" value={monthText(filters.termination)} onClear={() => setFilters(prev => ({ ...prev, termination: "" }))} />}
               {filters.empType && <FilterTag label="Emp. Type" value={filters.empType} onClear={() => setFilters(prev => ({ ...prev, empType: "" }))} />}
               {filters.contact && <FilterTag label="Contact" value={filters.contact} onClear={() => setFilters(prev => ({ ...prev, contact: "" }))} />}
               {filters.gender && <FilterTag label="Gender" value={filters.gender} onClear={() => setFilters(prev => ({ ...prev, gender: "" }))} />}
+              {filters.role && <FilterTag label="Role" value={filters.role} onClear={() => setFilters(prev => ({ ...prev, role: "" }))} />}
               {filters.status && <FilterTag label="Status" value={filters.status} onClear={() => setFilters(prev => ({ ...prev, status: "" }))} />}
               <button
                 onClick={clearAllFilters}
@@ -741,7 +772,6 @@ export default function Employee() {
                   <th className="p-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Company</th>
                   <th className="p-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Unit</th>
                   <th className="p-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Department</th>
-                  <th className="p-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Cost Center</th>
                   <th className="p-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Reporting Manager</th>
                   <th className="p-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">DOJ</th>
                   <th className="p-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Probation Ends</th>
@@ -788,7 +818,7 @@ export default function Employee() {
                           </div>
                         </div>
                       </td>
-                      <td className="p-4 text-sm text-gray-600">{emp.designationId?.name || "—"}</td>
+                      <td className="p-4 text-sm text-gray-600">{emp.designationName || emp.designationId?.name || "—"}</td>
                       <td className="p-4 text-sm text-gray-600">{emp.companyId?.name || "—"}</td>
                       <td className="p-4 text-sm text-gray-500">
                         <div className="flex items-center gap-1.5">
@@ -796,19 +826,11 @@ export default function Employee() {
                           {emp.unit || emp.branchId?.name || emp.companyId?.unitName || "—"}
                         </div>
                       </td>
-                      <td className="p-4 text-sm text-gray-500">{emp.departmentId?.name || "—"}</td>
-                      <td className="p-4 text-sm text-gray-500">
-                        {emp.costCenterId ? (
-                          <div className="text-xs">
-                            <div className="font-medium">{emp.costCenterId.name}</div>
-                            <div className="text-[10px] text-gray-400">{emp.costCenterId.code}</div>
-                          </div>
-                        ) : "—"}
-                      </td>
+                      <td className="p-4 text-sm text-gray-500">{emp.departmentName || emp.departmentId?.name || "—"}</td>
                       <td className="p-4 text-sm text-gray-600">
                         <div className="flex items-center gap-1.5">
                           <Users size={14} className="text-gray-300" />
-                          {emp.managerId?.name || "—"}
+                          {emp.reportingManagerName || emp.managerId?.name || "—"}
                         </div>
                       </td>
                       <td className="p-4 text-sm text-gray-500">{emp.joiningDate ? new Date(emp.joiningDate).toLocaleDateString() : "—"}</td>
@@ -821,7 +843,7 @@ export default function Employee() {
                           <span className="text-gray-400">—</span>
                         )}
                       </td>
-                      <td className="p-4 text-sm text-gray-500">{emp.employmentType || "—"}</td>
+                      <td className="p-4 text-sm text-gray-500">{emp.employeeType || emp.employmentType || "—"}</td>
                       <td className="p-4">
                         <div className="space-y-1">
                           <div className="flex items-center gap-1.5 text-xs text-gray-600">
@@ -834,11 +856,11 @@ export default function Employee() {
                       </td>
                       <td className="p-4 text-sm text-gray-500">{emp.gender || "—"}</td>
                       <td className="p-4">
-                        <span className={`px-2 py-1 rounded-full text-[10px] font-bold border uppercase tracking-wide ${emp.employmentStatus === "CONFIRMED" ? "bg-green-50 text-green-600 border-green-100" :
-                          emp.employmentStatus === "TERMINATED" ? "bg-red-50 text-red-600 border-red-100" :
+                        <span className={`px-2 py-1 rounded-full text-[10px] font-bold border uppercase tracking-wide ${statusOf(emp) === "CONFIRMED" ? "bg-green-50 text-green-600 border-green-100" :
+                          statusOf(emp) === "TERMINATED" || statusOf(emp) === "RESIGNED" ? "bg-red-50 text-red-600 border-red-100" :
                             "bg-blue-50 text-blue-600 border-blue-100"
                           }`}>
-                          {emp.employmentStatus || "PROBATION"}
+                          {statusOf(emp)}
                         </span>
                       </td>
                       <td className="p-4">

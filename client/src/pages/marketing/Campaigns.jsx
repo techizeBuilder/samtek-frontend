@@ -15,7 +15,8 @@ import { InfoTip, Tile } from "@/components/dashboard/DashboardKit";
 import ReportFooter, { reportFooterText } from "@/components/dashboard/ReportFooter"; // feature 56
 import { useLeadDiscipline } from "@/components/leads/leadDiscipline";
 import { GST_STATES } from "@/lib/gstStates";
-import { Megaphone, Plus, Download, Wallet, Target, Trophy, TrendingUp, Link2, Receipt, Pencil, Trash2, RefreshCw, Globe, CalendarDays } from "lucide-react";
+import { Megaphone, Plus, Download, Wallet, Target, Trophy, TrendingUp, Link2, Receipt, Pencil, Trash2, RefreshCw, Globe, CalendarDays, MoreHorizontal } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"; // F11
 // Feature 66 slice 2 (16 Dec 2026): Google Ads linked to campaigns — the Ads tab, the link dialog, the daily view.
 import AdsTab from "@/components/marketing/AdsTab";
 import GoogleLinkDialog from "@/components/marketing/GoogleLinkDialog";
@@ -307,7 +308,7 @@ export default function Campaigns() {
   const campaigns = !ownerFilter ? allCampaigns : allCampaigns.filter((c) => c.ownerId === (ownerFilter === "mine" ? myId : ownerFilter));
 
   // Feature 56: the line under the page and at the end of the CSV.
-  const footer = { at: res.dataUpdatedAt, period: res.data?.period, filters: [["Owner", ownerFilter && (ownerFilter === "mine" ? user?.fullName || user?.username || "mine" : owners.find((o) => o.id === ownerFilter)?.name || "one person")]] };
+  const footer = { at: res.dataUpdatedAt, period: res.data?.period, filters: [["Owner", ownerFilter && (ownerFilter === "mine" ? user?.fullName || user?.username || "mine" : ((o) => (o ? `${o.name}${o.role ? ` (${o.role})` : ""}` : "one person"))(owners.find((o) => o.id === ownerFilter)))]] };
 
   // Feature 47 slice 4: a waiting budget — the Company Admin approves / rejects; the asker (or an editor) withdraws.
   const decide = async (c, what) => {
@@ -371,7 +372,7 @@ export default function Campaigns() {
         <div className="mb-2 flex flex-wrap items-center gap-2"><p className="font-semibold text-gray-800">Campaigns</p><InfoTip text={T.link} />
           <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)} className="ml-auto h-8 rounded-md border border-gray-300 bg-white px-2 text-sm" aria-label="Owner">
             <option value="">All owners</option><option value="mine">Mine</option>
-            {owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            {owners.map((o) => <option key={o.id} value={o.id}>{o.name}{o.role ? ` (${o.role})` : ""}</option>)}
           </select>
         </div>
         {reg.isLoading || res.isLoading ? <div className="h-40 animate-pulse rounded bg-gray-100" /> : !campaigns.length ? (
@@ -417,15 +418,25 @@ export default function Campaigns() {
                       <td className="px-2 text-right tabular-nums">{inr(r.costPerOrder)}</td>
                       <td className="px-2 text-right font-semibold tabular-nums">{roasText(r.roas)}</td>
                       {adsOn && (g ? <>{[g.impressions, g.clicks].map((v, i) => <td key={i} className="px-2 text-right tabular-nums">{(v || 0).toLocaleString("en-IN")}</td>)}<td className="px-2 text-right tabular-nums">{g.ctr == null ? "–" : `${g.ctr}%`}</td><td className="px-2 text-right tabular-nums">{g.cpc == null ? "–" : `₹${g.cpc.toLocaleString("en-IN")}`}</td><td className="px-2 text-right tabular-nums">{(g.conversions || 0).toLocaleString("en-IN")}</td></> : gCols.map((h) => <td key={h} className="px-2 text-right text-gray-400">–</td>))}
-                      <td className="whitespace-nowrap px-2 text-right">
-                        {canEdit && <Button size="sm" variant="ghost" title="Add spend" onClick={() => setSpendFor(c)}><Wallet className="h-4 w-4" /></Button>}
-                        <Button size="sm" variant="ghost" title="Spend list" onClick={() => setListFor(c)}><Receipt className="h-4 w-4" /></Button>
-                        {canEdit && <Button size="sm" variant="ghost" title="Link past leads" onClick={() => link(c)}><Link2 className="h-4 w-4" /></Button>}
-                        {GOOGLE_LINKABLE.includes(c.platform) && (onBy.google || g?.linkedBy?.google > 0 || (!g?.linkedBy && g)) && <Button size="sm" variant="ghost" title="Google campaigns (link Google Ads)" onClick={() => { setLinkPlatform("google"); setGoogleFor(c); }}><Globe className="h-4 w-4" /></Button>}
-                        {META_LINKABLE.includes(c.platform) && (onBy.meta || g?.linkedBy?.meta > 0) && <Button size="sm" variant="ghost" title="Meta campaigns (link Meta ads)" onClick={() => { setLinkPlatform("meta"); setGoogleFor(c); }}><Globe className="h-4 w-4 text-orange-600" /></Button>}
-                        {g?.linked > 0 && <Button size="sm" variant="ghost" title="Ads day by day" onClick={() => setDailyFor(c)}><CalendarDays className="h-4 w-4" /></Button>}
-                        {canEdit && <Button size="sm" variant="ghost" title="Edit" onClick={() => setForm({ campaign: c })}><Pencil className="h-4 w-4" /></Button>}
-                        {canDelete && <Button size="sm" variant="ghost" title="Delete (only with no spend)" className="text-red-600" onClick={() => remove(c)}><Trash2 className="h-4 w-4" /></Button>}
+                      {/* F11 (22 Dec 2026): one "⋯" button opens the campaign's actions, named, so the table fits the page at 100%
+                          (a line of 5–7 icon buttons pushed Delete off the right edge). Same actions, same conditions as before.
+                          modal={false}: a dialog opened from the menu leaves the page clickable. */}
+                      <td className="px-1 py-1.5 text-right">
+                        <DropdownMenu modal={false}>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Actions" aria-label={`Actions for ${c.name}`}><MoreHorizontal className="h-4 w-4" /></Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-56">
+                            {canEdit && <DropdownMenuItem onSelect={() => setSpendFor(c)}><Wallet className="mr-2 h-4 w-4" />Add spend</DropdownMenuItem>}
+                            <DropdownMenuItem onSelect={() => setListFor(c)}><Receipt className="mr-2 h-4 w-4" />Spend list</DropdownMenuItem>
+                            {canEdit && <DropdownMenuItem onSelect={() => link(c)}><Link2 className="mr-2 h-4 w-4" />Link past leads</DropdownMenuItem>}
+                            {GOOGLE_LINKABLE.includes(c.platform) && (onBy.google || g?.linkedBy?.google > 0 || (!g?.linkedBy && g)) && <DropdownMenuItem onSelect={() => { setLinkPlatform("google"); setGoogleFor(c); }}><Globe className="mr-2 h-4 w-4" />Google campaigns (link Google Ads)</DropdownMenuItem>}
+                            {META_LINKABLE.includes(c.platform) && (onBy.meta || g?.linkedBy?.meta > 0) && <DropdownMenuItem onSelect={() => { setLinkPlatform("meta"); setGoogleFor(c); }}><Globe className="mr-2 h-4 w-4 text-orange-600" />Meta campaigns (link Meta ads)</DropdownMenuItem>}
+                            {g?.linked > 0 && <DropdownMenuItem onSelect={() => setDailyFor(c)}><CalendarDays className="mr-2 h-4 w-4" />Ads day by day</DropdownMenuItem>}
+                            {canEdit && <DropdownMenuItem onSelect={() => setForm({ campaign: c })}><Pencil className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>}
+                            {canDelete && <><DropdownMenuSeparator /><DropdownMenuItem className="text-red-600 focus:text-red-700" onSelect={() => remove(c)}><Trash2 className="mr-2 h-4 w-4" />Delete (only with no spend)</DropdownMenuItem></>}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </td>
                     </tr>
                   );

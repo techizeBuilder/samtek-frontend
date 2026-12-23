@@ -247,11 +247,23 @@ export default function MarketingExpenses() {
                       <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">{exp.category}</Badge>
                     </TableCell>
                     <TableCell className="font-bold text-slate-900">₹{exp.amount.toLocaleString()}</TableCell>
-                    <TableCell className="max-w-[220px] truncate text-sm text-slate-600" title={exp.notes}>
-                      {exp.agency?.name && <span className="mr-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-800" title="An agency bill: changed on the Agencies page">{exp.agency.name}{exp.bill?.status && exp.bill.status !== 'Approved' ? ` · ${exp.bill.status} (not counted)` : ''}</span>}
-                      {exp.ads?.extId && <span className="mr-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700" title={adsHere(exp.ads.platform)}>From {ADS_LABEL[exp.ads.platform] || 'Google Ads'}, before GST</span>}
-                      {exp.campaignId?.name && <span className="mr-1.5 rounded bg-purple-50 px-1.5 py-0.5 text-[11px] text-purple-700" title="Campaign">{exp.campaignId.name}</span>}
-                      {exp.notes || <span className="text-slate-300">—</span>}
+                    {/* F9 (22 Dec 2026): the tags on their own line (each cut to fit, whole on hover), the note under them; a note that
+                        only repeats the campaign's name (what Add spend saved before) isn't shown again. */}
+                    <TableCell className="max-w-[240px] text-sm text-slate-600">
+                      {(exp.agency?.name || exp.ads?.extId || exp.campaignId?.name) && (
+                        <div className="mb-0.5 flex flex-wrap gap-1">
+                          {exp.agency?.name && <span className="max-w-full truncate rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-800" title="An agency bill: changed on the Agencies page">{exp.agency.name}{exp.bill?.status && exp.bill.status !== 'Approved' ? ` · ${exp.bill.status} (not counted)` : ''}</span>}
+                          {exp.ads?.extId && <span className="max-w-full truncate rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700" title={adsHere(exp.ads.platform)}>From {ADS_LABEL[exp.ads.platform] || 'Google Ads'}, before GST</span>}
+                          {exp.campaignId?.name && <span className="max-w-full truncate rounded bg-purple-50 px-1.5 py-0.5 text-[11px] text-purple-700" title={`Campaign: ${exp.campaignId.name}`}>{exp.campaignId.name}</span>}
+                        </div>
+                      )}
+                      {(() => {
+                        const cn = exp.campaignId?.name || '';
+                        let note = String(exp.notes || '').trim();
+                        if (cn && note === cn) note = '';
+                        else if (cn && note.startsWith(`${cn}: `)) note = note.slice(cn.length + 2);
+                        return note ? <div className="truncate" title={note}>{note}</div> : <span className="text-slate-300">—</span>;
+                      })()}
                     </TableCell>
                     <TableCell className="text-sm font-medium text-slate-700">
                       {exp.ads?.extId ? ADS_LABEL[exp.ads.platform] || 'Google Ads' : exp.addedBy?.fullName || exp.addedBy?.username || '—'}

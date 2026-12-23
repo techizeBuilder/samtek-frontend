@@ -5,6 +5,7 @@ import { useToast } from '@/hooks/use-toast';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Wrench, Package, Cog, Search, Save, IndianRupee, Boxes, Layers, Puzzle, Timer, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import ProductName from '@/components/products/ProductName';
 
 // Purchase > Inventory — three read views over the same Item collection R&D
 // uses (Inventory / Product Master / Motor Master), bucketed by productKind,
@@ -340,8 +341,10 @@ function InventoryCostPanel({ tab }) {
                   <tr className="border-t border-slate-50 hover:bg-slate-50/70 transition-colors">
                     <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700">{item.code}</td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{item.name}</div>
-                      {item.subCategory && <div className="text-[11px] text-slate-400">{item.subCategory}</div>}
+                      {/* 22 Dec 2026 (client): same-named machines told apart: the variant under the name (feature 68's two rows), then
+                          sub category · production rate (a part: its specification) */}
+                      <ProductName item={item} nameClassName="font-medium text-slate-900" subClassName="text-xs font-medium text-slate-600" />
+                      {(() => { const bits = [item.subCategory, item.machineDetails?.productionRate, item.specification].map((x) => String(x || '').trim()).filter(Boolean); return bits.length ? <div className="text-[11px] text-slate-400" title={bits.join(' · ')}>{bits.join(' · ')}</div> : null; })()}
                       {item.pricePending ? (
                         <div className="text-[11px] font-semibold text-amber-700">Price pending — enter an estimated vendor price</div>
                       ) : item.purchaseCostKind && (

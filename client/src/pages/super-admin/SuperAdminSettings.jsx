@@ -321,7 +321,7 @@ export default function SuperAdminSettings() {
                       <div className="flex items-center space-x-4">
                         <div className="text-sm text-muted-foreground">Current Logo:</div>
                         <img 
-                          src={settings.company.logo.startsWith('/') ? `http://localhost:5000${settings.company.logo}` : settings.company.logo}
+                          src={settings.company.logo.startsWith('/') ? `${(import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/api\/?$/, '')}${settings.company.logo}` : settings.company.logo /* 23 Dec 2026: the app's API address (was localhost: broken on the live site) */}
                           alt="Company Logo" 
                           className="h-20 w-20 object-contain border rounded-lg shadow-sm"
                         />
