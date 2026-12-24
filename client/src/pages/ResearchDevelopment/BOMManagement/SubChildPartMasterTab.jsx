@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { DESIGN_FILE_REQUIRED } from '@/config/bomRules'; // 24 Dec 2026
 import LabourExplain, { LabourMissingNote } from '@/components/production/LabourExplain';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -357,7 +358,7 @@ export default function SubChildPartMasterTab() {
   const missingReasons = [];
   if (!form.name.trim()) missingReasons.push('Name');
   if (!form.code.trim()) missingReasons.push('Code');
-  if (!form.image) missingReasons.push('Design File');
+  if (DESIGN_FILE_REQUIRED && !form.image) missingReasons.push('Design File'); // 24 Dec 2026: config/bomRules.js
   if (!form.sourceItemId) { if (!buying) missingReasons.push('Source Raw Material'); }
   else if (needsVariantPick) missingReasons.push('Dimension Size');
   else if (!(Number(resolvedSourceQty) > 0)) missingReasons.push(amountFieldLabel());
@@ -625,7 +626,7 @@ export default function SubChildPartMasterTab() {
                 <Input className="mt-1" value={form.specification} onChange={e => setForm(f => ({ ...f, specification: e.target.value }))} placeholder="e.g. size 6x12" />
               </div>
               <div>
-                <label className="text-xs text-slate-500">Design File <span className="text-red-500">*</span></label>
+                <label className="text-xs text-slate-500">Design File {DESIGN_FILE_REQUIRED ? <span className="text-red-500">*</span> : <span className="text-slate-400">(optional for now)</span>}</label>
                 <div className="flex items-center gap-2 mt-1">
                   {form.image ? (
                     isPdfUrl(form.image) ? (

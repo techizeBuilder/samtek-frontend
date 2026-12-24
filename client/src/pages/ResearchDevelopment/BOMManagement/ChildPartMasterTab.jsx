@@ -1,4 +1,5 @@
 import PartDetailsBlock from './PartDetailsBlock'; // 19 Dec 2026: specification + materials on the picker
+import { DESIGN_FILE_REQUIRED } from '@/config/bomRules'; // 24 Dec 2026
 import { subChildPartDetails } from '@/lib/bomPartDetails';
 import React, { useState, useRef, useEffect } from 'react';
 import LabourExplain, { LabourMissingNote, PartsProvisionalNote } from '@/components/production/LabourExplain';
@@ -534,7 +535,7 @@ export default function ChildPartMasterTab() {
   };
   const handleSaveDetails = async () => {
     if (!detailsForm.name.trim()) { showSmartToast(new Error('Name is required.'), 'Not saved'); return; }
-    if (!detailsForm.image) { showSmartToast(new Error('A Design File (image or PDF) is required.'), 'Not saved'); return; }
+    if (DESIGN_FILE_REQUIRED && !detailsForm.image) { showSmartToast(new Error('A Design File (image or PDF) is required.'), 'Not saved'); return; }
     setSavingDetails(true);
     try {
       await apiRequest('PUT', `/api/rd/child-part-master/${selectedChildPartId}`, { name: detailsForm.name.trim(), specification: detailsForm.specification.trim(), image: detailsForm.image });
@@ -564,7 +565,7 @@ export default function ChildPartMasterTab() {
   const missingCreateReasons = [];
   if (!form.name.trim()) missingCreateReasons.push('Name');
   if (!form.code.trim()) missingCreateReasons.push('Code');
-  if (!form.image) missingCreateReasons.push('Design File');
+  if (DESIGN_FILE_REQUIRED && !form.image) missingCreateReasons.push('Design File'); // 24 Dec 2026: config/bomRules.js
   const canCreate = missingCreateReasons.length === 0;
 
   const handleCreate = async () => {
@@ -1051,7 +1052,7 @@ export default function ChildPartMasterTab() {
                 <Input className="mt-1" value={form.specification} onChange={e => setForm(f => ({ ...f, specification: e.target.value }))} placeholder="optional" />
               </div>
               <div>
-                <label className="text-xs text-slate-500">Design File <span className="text-red-500">*</span></label>
+                <label className="text-xs text-slate-500">Design File {DESIGN_FILE_REQUIRED ? <span className="text-red-500">*</span> : <span className="text-slate-400">(optional for now)</span>}</label>
                 <div className="flex items-center gap-2 mt-1">
                   {form.image ? (
                     isPdfUrl(form.image)
@@ -1173,7 +1174,7 @@ export default function ChildPartMasterTab() {
                 <Input className="mt-1" value={detailsForm.specification} onChange={e => setDetailsForm(f => ({ ...f, specification: e.target.value }))} placeholder="optional" />
               </div>
               <div>
-                <label className="text-xs text-slate-500">Design File <span className="text-red-500">*</span></label>
+                <label className="text-xs text-slate-500">Design File {DESIGN_FILE_REQUIRED ? <span className="text-red-500">*</span> : <span className="text-slate-400">(optional for now)</span>}</label>
                 <div className="flex items-center gap-2 mt-1">
                   {detailsForm.image ? (
                     isPdfUrl(detailsForm.image)
