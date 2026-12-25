@@ -92,14 +92,15 @@ export function Banner({ total, loading, waitingText, clearText }) {
 
 const TONES = { blue: "bg-blue-50 text-blue-600", green: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", purple: "bg-purple-50 text-purple-600", red: "bg-red-50 text-red-600", slate: "bg-slate-100 text-slate-600" };
 
-export function Tile({ text, icon: Icon, title, value, sub, tone = "blue", change = undefined, points = false, onDoubleClick = undefined, href = undefined }) {
+// F23 (24 Dec 2026): good = "up" (default: a rise is green), "down" (a cost: a rise is red) or "none" (grey either way).
+export function Tile({ text, icon: Icon, title, value, sub, tone = "blue", change = undefined, points = false, good = "up", onDoubleClick = undefined, href = undefined }) {
   const body = (
     <div className="flex h-full items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm" onDoubleClick={onDoubleClick}>
       <div className={`rounded-lg p-2 ${TONES[tone]}`}><Icon className="h-5 w-5" /></div>
       <div className="min-w-0 select-none">
         <div className="flex items-center gap-1.5"><p className="text-sm text-gray-500">{title}</p><InfoTip text={text} /></div>
         <p className="text-2xl font-bold text-gray-900">{value}</p>
-        {change !== undefined && <Change value={change} points={points} />}
+        {change !== undefined && <Change value={change} points={points} good={good} />}
         {sub && <p className="text-xs text-gray-500">{sub}</p>}
       </div>
     </div>
@@ -108,11 +109,12 @@ export function Tile({ text, icon: Icon, title, value, sub, tone = "blue", chang
 }
 
 /** ▲ / ▼ against the same stretch of the period before; "—" when there's nothing to compare with. */
-export function Change({ value, points = false }) {
+export function Change({ value, points = false, good = "up" }) {
   if (value == null) return <p className="text-xs text-gray-400">— vs before</p>;
   const up = value > 0, flat = value === 0;
+  const better = good === "down" ? !up : up; // F23: for a cost, going down is the good news
   return (
-    <p className={`text-xs font-medium ${flat ? "text-gray-500" : up ? "text-emerald-600" : "text-red-600"}`}>
+    <p className={`text-xs font-medium ${flat || good === "none" ? "text-gray-500" : better ? "text-emerald-600" : "text-red-600"}`}>
       {flat ? "=" : up ? "▲" : "▼"} {Math.abs(value)}{points ? " pts" : "%"} <span className="font-normal text-gray-400">vs before</span>
     </p>
   );

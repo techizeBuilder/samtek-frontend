@@ -110,7 +110,7 @@ function BilledChart({ rows, valueKey, title, onDoubleClick }) {
 }
 
 // Feature 59: the Marketing card, for the period picked above. It loads by itself, so the page doesn't wait for it.
-const MKT_TEXT = ["For the leads created in the period: spend = the campaigns' marketing expenses; budget = the live campaigns' approved monthly budgets × the months in the period; orders, Billed (Pakka bills) and Collected (verified payments) of these leads; ROAS = Billed ÷ spend. Cash is never included. Billed here is only these leads' orders, so it differs from the Billed tile.", "Period mein bani leads ke liye: spend = campaigns ki marketing expenses; budget = live campaigns ke approved monthly budget × period ke mahine; in leads ke orders, Billed (Pakka bill) aur Collected (verified payment); ROAS = Billed ÷ spend. Cash kabhi nahi juda. Yahan Billed sirf in leads ke orders ka hai, isliye Billed tile se alag hai."];
+const MKT_TEXT = ["For the leads created in the period: spend = the campaigns' marketing expenses; budget = each campaign's approved monthly budget for the months it ran in the period, set against the spend of those campaigns (one with no budget is left out of that line); orders, Billed (Pakka bills) and Collected (verified payments) of these leads; ROAS = Billed ÷ spend. Cash is never included. Billed here is only these leads' orders, so it differs from the Billed tile.", "Period mein bani leads ke liye: spend = campaigns ki marketing expenses; budget = har campaign ka approved monthly budget, period mein jitne mahine woh chala, unhi campaigns ke spend ke saamne (bina budget wala us line mein nahi); in leads ke orders, Billed (Pakka bill) aur Collected (verified payment); ROAS = Billed ÷ spend. Cash kabhi nahi juda. Yahan Billed sirf in leads ke orders ka hai, isliye Billed tile se alag hai."];
 function MarketingCard({ period }) {
   const { data: m, isError } = useQuery({ queryKey: ["company-dashboard", "marketing", period], queryFn: () => apiRequest("GET", `/api/company-dashboard/marketing?period=${period}`), refetchOnMount: "always" });
   const cell = (label, value, sub = "") => (
@@ -123,7 +123,7 @@ function MarketingCard({ period }) {
       </div>
       {isError ? <p className="text-sm text-gray-400">Could not be loaded.</p> : !m ? <div className="h-12 animate-pulse rounded bg-gray-100" /> : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-          {cell("Spend", inr(m.spend), m.budget ? `${m.used}% of ${inr(m.budget)} budget` : "no budget set")}
+          {cell("Spend", inr(m.spend), m.budget ? `${inr(m.budgetedSpend)} of ${inr(m.budget)} budget (${m.used}%)` : "no budget set")}
           {cell("Qualified leads", m.qualified.toLocaleString("en-IN"), `of ${m.leads.toLocaleString("en-IN")} leads`)}
           {cell("Orders", m.orders)}
           {cell("Billed", inr(m.billed))}

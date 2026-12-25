@@ -131,7 +131,7 @@ const salesMenuItems = [
   { label: 'Returns', path: '/sales/returns', icon: RotateCcw, module: 'sales', feature: 'returns' },
   { label: 'Damages', path: '/sales/damages', icon: AlertTriangle, module: 'sales', feature: 'damages' },
   { label: 'Customers', path: '/customers', icon: Users, module: 'customers' },
-  { label: 'Marketing Content', path: '/sales/marketing-content', icon: Megaphone, module: 'marketing' },
+  { label: 'Marketing Content', path: '/sales/marketing-content', icon: Megaphone, module: 'sales', feature: 'marketingContent' }, // F27: its own Sales tick
   { label: 'Task Management', path: '/sales/task-management', icon: CheckSquare, module: 'sales', feature: 'taskManagement' },
   { label: 'My Task', path: '/sales/my-task', icon: CheckSquare, module: 'sales' },
   {

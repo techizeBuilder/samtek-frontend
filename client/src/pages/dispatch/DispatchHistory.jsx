@@ -330,7 +330,7 @@ export default function DispatchHistory() {
 
   const formatCurrency = (amount) => {
     if (!amount) return '₹0.00';
-    return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+    return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
 
   // Download grouped invoice — one single PDF for all items in the DC group

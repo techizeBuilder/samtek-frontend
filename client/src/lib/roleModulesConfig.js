@@ -45,6 +45,8 @@ export const MODULES = [
       { key: 'orderTracking', label: 'Order Tracking' },
       // Feature 47 slice 2 (2026-12-09): the Sales Funnel page (report + dashboard). Heads by default, view only.
       { key: 'salesFunnel', label: 'Sales Funnel (report + dashboard)' },
+      // F27 (2026-12-24): Marketing Content (the library's approved files, sent to a buyer). Every Sales role by default.
+      { key: 'marketingContent', label: 'Marketing Content (send approved files)' },
       { key: 'lms', label: 'LMS' },
       // Feature 33 (2026-11-25): the switch for the Task Management page (feature 25).
       { key: 'taskManagement', label: 'Task Management (give and review KRA tasks)' },
@@ -535,6 +537,7 @@ const roleDefaultModules = (role) => {
             { key: 'refundReturn', view: true, add: true, edit: true, delete: true, alter: true },
             { key: 'orderTracking', view: true, add: false, edit: false, delete: false, alter: false },
             { key: 'salesFunnel', view: true, add: false, edit: false, delete: false, alter: false }, // feature 47 slice 2
+            { key: 'marketingContent', view: true, add: false, edit: false, delete: false, alter: false }, // F27
             { key: 'lms', label: 'LMS', view: true, add: false, edit: false, delete: false, alter: false }
           ]
         }

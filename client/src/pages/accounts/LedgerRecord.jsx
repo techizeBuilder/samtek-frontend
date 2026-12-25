@@ -361,7 +361,7 @@ const LedgerRecord = () => {
                                 <div>
                                     <p className="text-xs font-medium text-emerald-600 uppercase">Total Debit</p>
                                     <p className="text-lg font-bold text-slate-900">
-                                        ₹{totalDebit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        ₹{totalDebit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </p>
                                 </div>
                             </CardContent>
@@ -374,7 +374,7 @@ const LedgerRecord = () => {
                                 <div>
                                     <p className="text-xs font-medium text-rose-600 uppercase">Total Credit</p>
                                     <p className="text-lg font-bold text-slate-900">
-                                        ₹{totalCredit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        ₹{totalCredit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </p>
                                 </div>
                             </CardContent>
@@ -490,10 +490,10 @@ const LedgerRecord = () => {
                                                                 </TableCell>
 
                                                                 <TableCell className="text-right text-slate-900 font-medium">
-                                                                    {record.debit > 0 ? record.debit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '-'}
+                                                                    {record.debit > 0 ? record.debit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}
                                                                 </TableCell>
                                                                 <TableCell className="text-right text-slate-900 font-medium">
-                                                                    {record.credit > 0 ? record.credit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '-'}
+                                                                    {record.credit > 0 ? record.credit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}
                                                                 </TableCell>
                                                                 <TableCell className="text-right font-bold text-slate-900">
                                                                     {formatCurrency(record.balance)}
@@ -655,19 +655,19 @@ const ReceiptTemplate = React.forwardRef(({ record, accountInfo, companyData }, 
                     <tr className="border-b border-slate-100">
                         <td className="py-6 px-6 font-bold text-slate-600 uppercase text-sm">Debit</td>
                         <td className="py-6 px-6 text-right text-xl font-mono text-slate-900">
-                            ₹ {record.debit > 0 ? record.debit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
+                            ₹ {record.debit > 0 ? record.debit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
                         </td>
                     </tr>
                     <tr className="border-b border-slate-100">
                         <td className="py-6 px-6 font-bold text-slate-600 uppercase text-sm">Credit</td>
                         <td className="py-6 px-6 text-right text-xl font-mono text-slate-900">
-                            ₹ {record.credit > 0 ? record.credit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
+                            ₹ {record.credit > 0 ? record.credit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
                         </td>
                     </tr>
                     <tr className="bg-slate-50">
                         <td className="py-6 px-6 font-black text-slate-900 uppercase">Closing Balance</td>
                         <td className="py-6 px-6 text-right text-2xl font-black text-slate-900">
-                            ₹ {Math.abs(record.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            ₹ {Math.abs(record.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             <span className="text-xs ml-1">{sideOf(record.balance, accountInfo?.type)}</span>
                         </td>
                     </tr>

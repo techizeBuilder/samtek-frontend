@@ -42,7 +42,7 @@ function TargetsDialog({ open, onClose, team }) {
       <DialogContent className="max-w-2xl">
         <DialogTitle>Targets for {month}</DialogTitle>
         {!d ? <p className="text-sm text-gray-400">Loading…</p> : (
-          <div className="max-h-[70vh] space-y-4 overflow-auto">
+          <div className="-mx-1 max-h-[70vh] space-y-4 overflow-auto px-1 py-1">{/* F22: room for the fields' focus outline inside the scroll box */}
             <div>
               <p className="mb-2 text-sm font-semibold text-gray-700">Company {d.canSetCompany ? "" : "(set by the Company Admin)"}</p>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
@@ -61,7 +61,7 @@ function TargetsDialog({ open, onClose, team }) {
                     {rows.map((r) => {
                       const v = people[r.person] || { ordersWon: "", billed: "" };
                       const setV = (k) => (e) => setPeople({ ...people, [r.person]: { ...v, [k]: e.target.value } });
-                      return <tr key={r.person}><td className="py-1">{r.name}</td><td className="pl-2"><Input type="number" min={0} value={v.ordersWon} onChange={setV("ordersWon")} /></td><td className="pl-2"><Input type="number" min={0} value={v.billed} onChange={setV("billed")} /></td></tr>;
+                      return <tr key={r.person}><td className="py-1">{r.name}</td><td className="py-1 pl-2"><Input type="number" min={0} value={v.ordersWon} onChange={setV("ordersWon")} /></td><td className="py-1 pl-2"><Input type="number" min={0} value={v.billed} onChange={setV("billed")} /></td></tr>;
                     })}
                   </tbody>
                 </table>

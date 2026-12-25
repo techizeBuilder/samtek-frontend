@@ -1564,7 +1564,7 @@ const Quotation = () => {
                       />
                     </td>
                     <td className="px-4 py-3 text-right font-bold">
-                      ₹{(item.price * item.quantity * (1 + item.gst / 100)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      ₹{(item.price * item.quantity * (1 + item.gst / 100)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td className="px-4 py-3 text-center">
                       <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleRemoveItem(item.id)}>
@@ -1598,7 +1598,7 @@ const Quotation = () => {
                         className="h-8 text-center" />
                     </td>
                     <td className="px-4 py-3 text-right font-bold">
-                      ₹{(charge.price * (1 + (charge.gst ?? 18) / 100)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      ₹{(charge.price * (1 + (charge.gst ?? 18) / 100)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td></td>
                   </tr>
@@ -1611,7 +1611,7 @@ const Quotation = () => {
                     ₹{(
                       selectedItems.reduce((acc, item) => acc + (item.price * item.quantity * (1 + item.gst / 100)), 0) +
                       additionalCharges.reduce((acc, c) => acc + c.price * (1 + (c.gst ?? 18) / 100), 0)
-                    ).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    ).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
                   <td></td>
                 </tr>
@@ -1683,7 +1683,7 @@ const Quotation = () => {
                   <input type="checkbox" checked={!!chargePickerChecked[c.id]} onChange={() => {}}
                     className="h-4 w-4 rounded border-gray-300 text-orange-500 flex-shrink-0" />
                   <span className="flex-1 text-sm text-gray-800">{c.name}</span>
-                  <span className="text-sm font-bold text-gray-600">₹{c.price.toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                  <span className="text-sm font-bold text-gray-600">₹{c.price.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
               ))}
             </div>
@@ -2095,7 +2095,7 @@ const Quotation = () => {
                           </div>
                         </td>
                         <td className="p-2 border-r border-gray-400 align-top">
-                          <div className="border border-gray-300 p-1 rounded font-bold">₹{item.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
+                          <div className="border border-gray-300 p-1 rounded font-bold">₹{item.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                           <div className="text-[8px] text-gray-400 mt-1 italic">Per Piece</div>
                           {lineMotorNotes[item.id] && <div className="text-[8px] text-gray-700 font-semibold mt-0.5">{lineMotorNotes[item.id].text}</div>}
                         </td>
@@ -2104,7 +2104,7 @@ const Quotation = () => {
                           <div className="text-[8px] text-gray-400 mt-1 italic">Piece</div>
                         </td>
                         <td className="p-2 border-r border-gray-400 align-top font-bold">{item.gst}%</td>
-                        <td className="p-2 align-top text-right font-black">₹{(item.price * item.quantity * (1 + item.gst / 100)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                        <td className="p-2 align-top text-right font-black">₹{(item.price * item.quantity * (1 + item.gst / 100)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       </tr>
                     ))}
                     {additionalCharges.map((charge, idx) => (
@@ -2114,11 +2114,11 @@ const Quotation = () => {
                           <div className="text-sm font-bold text-blue-900">{charge.name}</div>
                         </td>
                         <td className="p-2 border-r border-gray-400 align-top">
-                          <div className="border border-gray-300 p-1 rounded font-bold">₹{charge.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
+                          <div className="border border-gray-300 p-1 rounded font-bold">₹{charge.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                         </td>
                         <td className="p-2 border-r border-gray-400 align-top text-center font-bold text-gray-400">-</td>
                         <td className="p-2 border-r border-gray-400 align-top font-bold">{charge.gst ?? 18}%</td>
-                        <td className="p-2 align-top text-right font-black">₹{(charge.price * (1 + (charge.gst ?? 18) / 100)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                        <td className="p-2 align-top text-right font-black">₹{(charge.price * (1 + (charge.gst ?? 18) / 100)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -2131,19 +2131,19 @@ const Quotation = () => {
                   <table className="w-full text-[10px] font-bold">
                     <tr>
                       <td className="p-2 text-right text-gray-500">Total Gross Amount</td>
-                      <td className="p-2 text-right w-32 border-l border-gray-200">₹{subTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="p-2 text-right w-32 border-l border-gray-200">₹{subTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                     <tr className="border-y border-gray-200">
                       <td className="p-2 text-right text-gray-500">GST</td>
-                      <td className="p-2 text-right border-l border-gray-200">₹{totalGst.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="p-2 text-right border-l border-gray-200">₹{totalGst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                     <tr className="bg-gray-50">
                       <td className="p-2 text-right text-blue-900 text-sm font-black">Net Amount (Round Off)</td>
-                      <td className="p-2 text-right text-blue-900 text-sm font-black border-l border-gray-200">₹{totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="p-2 text-right text-blue-900 text-sm font-black border-l border-gray-200">₹{Math.round(totalAmount).toLocaleString('en-IN')}</td>{/* F26: really rounded, as the row says */}
                     </tr>
                   </table>
                   <div className="bg-green-700 text-white p-2 text-right text-[11px] font-black italic uppercase tracking-wider rounded-b">
-                    {numberToWords(totalAmount)}
+                    {numberToWords(Math.round(totalAmount))}
                   </div>
                 </div>
               </div>
@@ -2386,7 +2386,7 @@ const Quotation = () => {
                           {cells[col.key] || '—'}
                         </td>
                       ))}
-                      <td className="px-4 py-2 text-right font-black">{priceOf(p).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="px-4 py-2 text-right font-black">{priceOf(p).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                   ))}
                 </tbody>

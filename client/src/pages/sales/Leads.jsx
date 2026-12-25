@@ -114,6 +114,7 @@ import SendEmailModal from '@/components/email/SendEmailModal';
 import LeadSettingsRequestPanel from '@/components/sales/LeadSettingsRequestPanel';
 import QuotationHistoryModal from '@/components/sales/QuotationHistoryModal';
 import SalesItemRequestModal from '@/components/sales/SalesItemRequestModal';
+import { LEAD_TITLE_FREE_TEXT } from '@/config/leadRules'; // 25 Dec 2026: typed lead titles, while R&D's data isn't ready
 
 // Feature 77 (18 Dec 2026): the AI Bot's own Hot / Warm / Cold for a lead it delivered (the status stays New).
 const AI_CHIP = { Hot: 'bg-red-50 text-red-700 border-red-200', Warm: 'bg-amber-50 text-amber-700 border-amber-200', Cold: 'bg-sky-50 text-sky-700 border-sky-200' };
@@ -299,6 +300,15 @@ function ProductPlantPicker({ selected, onChange }) {
     setSearch('');
   };
   const removePick = (idx) => onChange(selected.filter((_, i) => i !== idx));
+  // 25 Dec 2026 (config/leadRules.js): a typed title part, saved as text only. A comma would split it in two (the title
+  // is the chips joined with ", "), so commas become spaces; the same text twice is added once.
+  const typed = search.replace(/,/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const canType = LEAD_TITLE_FREE_TEXT && typed.length > 0;
+  const addText = () => {
+    if (!canType) return;
+    if (!selected.some((p) => String(p.label || '').toLowerCase() === typed.toLowerCase())) onChange([...selected, { kind: 'Text', label: typed }]);
+    setSearch('');
+  };
 
   return (
     <div>
@@ -310,6 +320,7 @@ function ProductPlantPicker({ selected, onChange }) {
             return (
             <span key={`${p.kind}-${p.id || p.label}-${i}`} className="inline-flex max-w-full items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg pl-2.5 pr-1 py-0.5 text-xs font-medium">
               {doc ? <ProductName item={p.kind === 'Product' ? doc : undefined} plant={p.kind === 'Plant' ? doc : undefined} nameClassName="font-medium text-blue-800" subClassName="text-[11px] text-blue-600" /> : <span className="truncate" title={p.label}>{p.label}</span>}
+              {p.kind === 'Text' && <span title="Typed, not a Product Master product" className="text-[10px] font-normal rounded-full border px-1.5 bg-white text-gray-500 border-gray-300">typed</span>}
               {p.kind === 'Product' && <PriceProvisionalTag item={doc} />}
               <button type="button" onClick={() => removePick(i)} className="rounded-full hover:bg-blue-200 p-0.5">
                 <X className="h-3 w-3" />
@@ -358,6 +369,7 @@ function ProductPlantPicker({ selected, onChange }) {
           onChange={(e) => { setSearch(e.target.value); setShowDropdown(true); }}
           onFocus={() => setShowDropdown(true)}
           onBlur={() => setTimeout(() => setShowDropdown(false), 200)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && canType) { e.preventDefault(); addText(); } }}
           className="border-gray-300"
           autoComplete="off"
         />
@@ -367,6 +379,11 @@ function ProductPlantPicker({ selected, onChange }) {
       {showDropdown && (
         <div className="relative z-50">
           <div className="absolute w-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg max-h-60 overflow-y-auto">
+            {canType && (
+              <div className="px-4 py-2 hover:bg-amber-50 cursor-pointer border-b border-gray-100 text-sm text-gray-700" onMouseDown={(e) => { e.preventDefault(); addText(); }}>
+                Use "<span className="font-semibold">{typed}</span>" as typed text <span className="text-[11px] text-gray-400">(Enter)</span>
+              </div>
+            )}
             {itemsLoading || plantsLoading ? (
               <div className="px-4 py-3 text-sm text-gray-500 text-center flex items-center justify-center gap-2">
                 <div className="h-4 w-4 border-2 border-blue-600 border-t-transparent animate-spin rounded-full" />

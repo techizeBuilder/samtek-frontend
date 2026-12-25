@@ -362,7 +362,7 @@ const BankAndCash = () => {
                   {isEditing ? (
                     <div className="grid gap-1">
                       <Label>Current Balance</Label>
-                      <p className="text-lg font-bold text-slate-900">₹{Number(selectedAccount?.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                      <p className="text-lg font-bold text-slate-900">₹{Number(selectedAccount?.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                       <p className="text-xs text-slate-500">Changes only through entries. To match the real bank, use <strong>Adjust balance</strong> (⚖) in the list.</p>
                     </div>
                   ) : (
@@ -431,7 +431,7 @@ const BankAndCash = () => {
                   const diff = adjust.actual === '' || !Number.isFinite(Number(adjust.actual)) ? null : Math.round((Number(adjust.actual) - current) * 100) / 100;
                   return (
                     <div className="grid gap-4 py-2">
-                      <p className="text-sm text-slate-600">In the books: <strong>₹{current.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></p>
+                      <p className="text-sm text-slate-600">In the books: <strong>₹{current.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></p>
                       <div className="grid gap-2">
                         <Label htmlFor="adjActual">Balance the bank shows now <span className="text-red-500">*</span></Label>
                         <Input id="adjActual" type="number" placeholder="0.00" value={adjust.actual} onChange={(e) => setAdjust(a => ({ ...a, actual: e.target.value }))} />
@@ -755,7 +755,7 @@ const BankAndCash = () => {
                               <Badge className={getTypeColor(account.type)}>{account.type}</Badge>
                             </td>
                             <td className="px-6 py-4 text-right font-bold text-gray-900">
-                              ₹{account.balance?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              ₹{account.balance?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
                             <td className="px-6 py-4">
                               {account.bankDetails ? (
