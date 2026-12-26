@@ -100,7 +100,7 @@ import { cn } from '@/lib/utils';
 import OrderFormModal from '@/components/sales/OrderFormModal';
 import DeliveryEstimatorModal from '@/components/sales/DeliveryEstimatorModal';
 // Feature 47 slice 1 (8 Dec 2026): lead discipline (result, reassign reason, qualification, team panel).
-import { LeadResultDialog, ReassignDialog, QualificationDialog, TeamFollowups, LeadResultLine, LeadCampaignLine, useLeadDiscipline, resultOf, todayIndia } from '@/components/leads/leadDiscipline';
+import { LeadResultDialog, ReassignDialog, QualificationDialog, TeamFollowups, LeadResultLine, LeadAdLine, LeadCampaignLine, useLeadDiscipline, resultOf, todayIndia } from '@/components/leads/leadDiscipline';
 // 17 Dec 2026: a saved date's India day ('YYYY-MM-DD'), whether it was saved at UTC midnight (this ERP) or India midnight (the old system).
 const indiaDay = (d) => new Date(new Date(d).getTime() + 19800000).toISOString().slice(0, 10);
 import { AutoAssignButton } from '@/components/leads/AutoAssignSettings'; // feature 49
@@ -2261,6 +2261,7 @@ const assignableUsers = (usersData?.users || []).filter(
                     </div>
 
                     <LeadResultLine lead={lead} reasons={RESULT_REASONS} />
+                    <LeadAdLine lead={lead} />{/* 26 Dec 2026: the ad the AI Bot sent with it */}
                     <LeadCampaignLine lead={lead} role={user?.role} />
                     {/* Action Icons Row */}
                     <div className="flex items-center gap-4 mt-2 mb-3 px-1 border-b border-gray-100 pb-2">

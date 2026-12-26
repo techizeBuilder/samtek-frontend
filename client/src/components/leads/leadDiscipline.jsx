@@ -46,6 +46,28 @@ export function LeadResultLine({ lead, reasons }) {
   );
 }
 
+// 26 Dec 2026 (AI Bot guide 1.2): the ad the buyer came from (lead.adRef), as the AI Bot sent it: its names, or its numbers
+// when no name came. Names and numbers together are in the tooltip.
+const AD_PLATFORM = { meta: 'Facebook / Instagram', google: 'Google' };
+const AD_PARTS = [['campaign', 'campaignName', 'campaignId'], ['ad set', 'adSetName', 'adSetId'], ['ad', 'adName', 'adId'], ['form', 'formName', 'formId']];
+export function LeadAdLine({ lead }) {
+  const a = lead?.adRef || {};
+  const parts = AD_PARTS.filter(([, name, id]) => a[name] || a[id]);
+  if (!parts.length && !a.gclid) return null;
+  const named = parts.some(([, name]) => a[name]);
+  const shown = parts.filter(([, name]) => !named || a[name]);
+  const all = parts.map(([word, name, id]) => `${word}: ${[a[name], a[id]].filter(Boolean).join(' · ')}`).join('\n');
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] px-1 mb-2 text-gray-600" title={all || undefined}>
+      <span className="text-gray-400">Ad:</span>
+      {(AD_PLATFORM[a.platform] || a.gclid) && <span className="font-medium text-gray-700">{AD_PLATFORM[a.platform] || 'Google'}</span>}
+      {shown.map(([word, name, id]) => (
+        <span key={word} className="min-w-0 break-words"><span className="text-gray-400">{word}</span> <span className="font-medium text-gray-700">{a[name] || a[id]}</span></span>
+      ))}
+    </div>
+  );
+}
+
 // Feature 47 slice 3 (9 Dec 2026): the lead's campaign — automatic (source + dates + ad id) or picked by a head.
 const CAMPAIGN_PICKERS = ['Company Admin', 'Sales Head', 'Marketing Head', 'Super Admin', 'Superadmin'];
 export function useCampaignOptions() {
