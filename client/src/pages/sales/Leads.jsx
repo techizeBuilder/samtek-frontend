@@ -726,6 +726,7 @@ const Leads = () => {
   const [stageLead, setStageLead] = useState(null);
   const [selectedStage, setSelectedStage] = useState('');
   const [stageLabel, setStageLabel] = useState(''); // feature 55: Hot / Warm / Cold asked with the Contacted stage
+  const [stageFollowUp, setStageFollowUp] = useState(''); // 26 Dec 2026: the next follow-up date, asked under the stage
 
   const [isDisqualifyModalOpen, setIsDisqualifyModalOpen] = useState(false);
   const [qualLead, setQualLead] = useState(null); // feature 47
@@ -754,6 +755,9 @@ const Leads = () => {
     // Pre-select current stage (Hot/Warm/Cold/Pending/Star Lead/Followup)
     setSelectedStage(lead.stage && STAGES.includes(lead.stage) ? lead.stage : '');
     setStageLabel('');
+    // 26 Dec 2026: a date still ahead is shown and can stay; a missing or past one is asked.
+    const day = lead.nextFollowUpDate ? indiaDay(lead.nextFollowUpDate) : '';
+    setStageFollowUp(day >= todayIndia() ? day : '');
     setIsStageModalOpen(true);
   };
 
@@ -835,6 +839,13 @@ const Leads = () => {
       && !stageLead.firstLabel && !['Hot', 'Warm', 'Cold', 'Star Lead'].includes(stageLead.status);
   };
 
+  // 26 Dec 2026 (the client): the server changes the stage of an open lead with an owner only when its follow-up date is
+  // today or later (feature 47). The date had to be set on the card first, and the lead then left its tab (Pending /
+  // Today's Follow-up) before its stage was changed. Now it is asked here, under the stage, and one Submit saves both.
+  const stageAsksFollowUp = () => !!stageLead?.assignedTo && resultOf(stageLead, RESULT_REASONS) === 'Open';
+  const stageFollowUpMissing = () => stageAsksFollowUp()
+    && (stageFollowUp ? stageFollowUp < todayIndia() : !!selectedStage && selectedStage !== stageLead.stage);
+
   // Feature 80: reaching the Qualified stage (or later) from before it with no Product Master product picked → a reminder
   // (not compulsory), so the Sales Funnel's "Product picked" tab can count the lead.
   const stageNeedsPickReminder = () => {
@@ -847,7 +858,7 @@ const Leads = () => {
   const handleStageSubmit = () => {
     if (!stageLead || !selectedStage) return;
     const asksLabel = stageAsksLabel();
-    if (asksLabel && !stageLabel) return;
+    if ((asksLabel && !stageLabel) || stageFollowUpMissing()) return;
     // 'Deal Won' stage follows the same payment-verification rule as the Deal Won button
     if (selectedStage === 'Deal Won' &&
         stageLead.paymentCheckStatus !== 'Paid' &&
@@ -863,15 +874,16 @@ const Leads = () => {
     // Never overwrite system status (Won, New, etc.)
     // Optimistic — card updates instantly via mutation's onMutate; close modal right away
     const pickReminder = stageNeedsPickReminder(), lead = stageLead; // feature 80
+    const newDate = stageAsksFollowUp() && stageFollowUp && stageFollowUp !== (lead.nextFollowUpDate ? indiaDay(lead.nextFollowUpDate) : '');
     updateLeadMutation.mutate(
       {
         id: stageLead._id,
-        data: asksLabel ? { stage: selectedStage, status: stageLabel } : { stage: selectedStage }
+        data: { stage: selectedStage, ...(asksLabel ? { status: stageLabel } : {}), ...(newDate ? { nextFollowUpDate: stageFollowUp } : {}) }
       },
       {
         onSuccess: () => {
           // Feature 80: one toast at a time on this page, so the reminder is the success toast itself.
-          if (!pickReminder) toast({ title: "Success", description: "Stage updated successfully" });
+          if (!pickReminder) toast({ title: "Success", description: newDate ? "Stage and next follow-up date updated" : "Stage updated successfully" });
           else toast({
             title: "Stage updated · no product picked",
             description: "Pick the product from the Product Master, so the Sales Funnel shows it.",
@@ -4809,7 +4821,8 @@ const assignableUsers = (usersData?.users || []).filter(
 
       {/* Change Stage Modal */}
       <Dialog open={isStageModalOpen} onOpenChange={setIsStageModalOpen}>
-        <DialogContent className="max-w-md p-0 overflow-hidden rounded-xl border border-gray-100 shadow-xl">
+        {/* 26 Dec 2026: on a low screen the stage list gets shorter (it scrolls), so Submit is always in view. */}
+        <DialogContent className="max-w-md max-h-[94vh] flex flex-col p-0 overflow-hidden rounded-xl border border-gray-100 shadow-xl">
           <div className="px-6 py-4 border-b flex justify-between items-center bg-white sticky top-0 z-10">
             <DialogTitle className="text-lg font-bold text-gray-800">
               Change Stage
@@ -4819,7 +4832,7 @@ const assignableUsers = (usersData?.users || []).filter(
             </button>
           </div>
 
-          <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto scrollbar-thin">
+          <div className="p-6 space-y-4 max-h-[60vh] min-h-0 overflow-y-auto scrollbar-thin">
             {(dynStages || STAGES).map((stageOption) => (
               <div 
                 key={stageOption} 
@@ -4857,11 +4870,23 @@ const assignableUsers = (usersData?.users || []).filter(
             </div>
           )}
 
+          {stageAsksFollowUp() && (
+            <div className="px-6 py-3 border-t border-gray-100 bg-blue-50/50">
+              <label htmlFor="stage-follow-up" className="block text-sm font-semibold text-gray-700">Next follow-up date</label>
+              <Input id="stage-follow-up" type="date" min={todayIndia()} value={stageFollowUp} onChange={(e) => setStageFollowUp(e.target.value)} className="mt-1.5 h-9 bg-white" />
+              {stageFollowUp && stageFollowUp < todayIndia()
+                ? <p className="mt-1 text-xs text-red-600">Pick today or a later day.</p>
+                : !stageFollowUp && <p className="mt-1 text-xs text-gray-500">{stageLead.nextFollowUpDate && indiaDay(stageLead.nextFollowUpDate) < todayIndia()
+                  ? `The old date (${new Date(stageLead.nextFollowUpDate).toLocaleDateString()}) has passed. Pick the next one.`
+                  : 'Pick when to follow up next.'}</p>}
+            </div>
+          )}
+
           <div className="px-6 pb-6 pt-2 bg-white flex justify-end">
             <Button
               className="bg-blue-600 hover:bg-blue-700 px-8 py-2.5 text-sm font-bold rounded-lg shadow-md transition-all"
               onClick={handleStageSubmit}
-              disabled={updateLeadMutation.isPending || !selectedStage || (stageAsksLabel() && !stageLabel)}
+              disabled={updateLeadMutation.isPending || !selectedStage || (stageAsksLabel() && !stageLabel) || stageFollowUpMissing()}
             >
               {updateLeadMutation.isPending ? 'Submitting...' : 'Submit'}
             </Button>
