@@ -68,6 +68,10 @@ export function MaterialPanel({ lead = null, onSent }) {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['material', leadId || 'page', productId],
     queryFn: () => apiRequest('GET', `${base}${productId ? `?product=${productId}` : ''}`),
+    // F33 (25 Dec 2026): what Marketing approved a minute ago must show: fetched fresh each time the window opens or the
+    // product changes (the app-wide rule keeps answers until a reload).
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
   useEffect(() => { if (to === null && data) setTo(data.buyer || { name: '', mobile: '', email: '' }); }, [data, to]);
   useEffect(() => { setPicked(new Set()); }, [productId]);
@@ -105,7 +109,7 @@ export function MaterialPanel({ lead = null, onSent }) {
   const askNow = async () => {
     setBusy(true);
     try {
-      await apiRequest('POST', `/api/leads/${leadId}/material/ask`, { product: data?.product?.id || '', productName: ask.productName, notes: ask.notes });
+      await apiRequest('POST', `/api/leads/${leadId}/material/ask`, { product: data?.product?.id || '', productName: data?.product?.name || ask.productName, notes: ask.notes } /* F31: the name of the product the id is */);
       toast({ title: 'Asked Marketing', description: 'You get a bell when they answer; the files then show here.' });
       setAsk(null);
       refetch();
@@ -177,7 +181,7 @@ export function MaterialPanel({ lead = null, onSent }) {
       {leadId && (ask ? (
         <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
           <div className="flex items-center justify-between"><p className="text-sm font-semibold text-amber-900">Ask Marketing</p><button type="button" onClick={() => setAsk(null)}><X className="h-4 w-4 text-amber-700" /></button></div>
-          <Input value={ask.productName} onChange={(e) => setAsk({ ...ask, productName: e.target.value })} placeholder="Which product" disabled={!!data?.product} />
+          <Input value={data?.product ? data.product.name : ask.productName} onChange={(e) => setAsk({ ...ask, productName: e.target.value })} placeholder="Which product" disabled={!!data?.product} />{/* F31: follows the product picked above while open */}
           <textarea value={ask.notes} onChange={(e) => setAsk({ ...ask, notes: e.target.value })} placeholder="What the buyer needs (e.g. a video of it running, a spec sheet in Hindi)" className="min-h-[70px] w-full rounded-md border border-amber-200 bg-white px-3 py-2 text-sm" maxLength={500} />
           <div className="flex justify-end"><Button onClick={askNow} disabled={busy || (!data?.product && !ask.productName.trim())} className="gap-1.5"><Megaphone className="h-4 w-4" />Send to Marketing</Button></div>
         </div>

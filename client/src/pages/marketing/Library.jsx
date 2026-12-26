@@ -28,7 +28,7 @@ const APPROVAL_TIP = [
 ];
 /** A file that isn't approved has no public address: fetched with the login, shown from memory. */
 async function openPrivate(f) {
-  const r = await fetch(`${config.baseURL}${BASE}/${f.id}/file`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+  const r = await fetch(`${config.baseURL}${BASE}/${f.id}/file?v=${f.rev || ''}`, { /* F29: a swapped file is fetched again */ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.message || 'The file could not be opened.');
   return URL.createObjectURL(await r.blob());
 }
@@ -47,7 +47,7 @@ const Pager = ({ d, setPage }) => (d?.pages > 1 ? (
 function Preview({ f }) {
   const [broken, setBroken] = useState(false); const [mem, setMem] = useState(null);
   const closed = !f.url && IMAGES.includes(f.fileType);
-  useEffect(() => { if (!closed) return undefined; let url = null, gone = false; openPrivate(f).then((u) => { url = u; if (gone) URL.revokeObjectURL(u); else setMem(u); }).catch(() => setBroken(true)); return () => { gone = true; if (url) URL.revokeObjectURL(url); }; }, [f.id, f.createdAt, closed]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!closed) return undefined; let url = null, gone = false; openPrivate(f).then((u) => { url = u; if (gone) URL.revokeObjectURL(u); else setMem(u); }).catch(() => setBroken(true)); return () => { gone = true; if (url) URL.revokeObjectURL(url); }; }, [f.id, f.createdAt, f.rev, closed]); // eslint-disable-line react-hooks/exhaustive-deps
   if (closed && !mem && !broken) return <div className="h-full w-full animate-pulse bg-gray-100" />;
   if (IMAGES.includes(f.fileType) && !broken) return <img src={mem || href(f.url)} alt={f.title} loading="lazy" className="h-full w-full object-contain" onError={() => setBroken(true)} />;
   const Icon = f.isLink ? Link2 : ['MP4', 'MOV'].includes(f.fileType) ? Film : FileText;
@@ -78,7 +78,7 @@ function FileCard({ f, product, can, onMark, onEdit, onDelete, flow }) {
         {(product ? here : marked.length > 0) && <p className="inline-flex items-center gap-1 text-xs font-medium text-blue-700"><Star className="h-3.5 w-3.5 fill-blue-600 text-blue-600" />{MARK[f.markAs]}{product ? '' : `: ${marked.map((p) => p.name).slice(0, 2).join(', ')}${marked.length > 2 ? ` +${marked.length - 2}` : ''}`}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
           {f.canApprove && <><Button size="sm" className="h-7 gap-1 bg-emerald-600 px-2 text-xs hover:bg-emerald-700" onClick={() => flow.approve(f)}><Check className="h-3.5 w-3.5" />Approve</Button><Button size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={() => flow.sendBack(f)}><Undo2 className="h-3.5 w-3.5" />Send back</Button></>}
-          {f.canSend && can.add && <><Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => flow.swap(f)}>Change the file</Button><Button size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => flow.send(f)}><Send className="h-3.5 w-3.5" />Send for approval</Button></>}
+          {f.canSend && can.add && <><Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => flow.swap(f)}>Change the file</Button><Button size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => flow.send(f)} title={f.sendAs === 'send' ? undefined : "You are the Marketing Head: sending another person's file is your approval"}><Send className="h-3.5 w-3.5" />{f.sendAs === 'approve' ? 'Approve as it is' : f.sendAs === 'approveToAdmin' ? 'Approve and send to the Company Admin' : 'Send for approval'}</Button></>}{/* F28 */}
           {f.status === 'Approved' && can.edit && <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title="Mark as posted" onClick={() => flow.post(f)}><Megaphone className="h-3.5 w-3.5" /></Button>}
           {product && f.markAs && !here && f.status === 'Approved' && can.edit && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => onMark(f)}>Make it the {MARK[f.markAs].toLowerCase()}</Button>}
           <span className="ml-auto flex">

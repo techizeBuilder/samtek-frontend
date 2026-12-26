@@ -237,7 +237,7 @@ export const MODULES = [
     label: 'Marketing',
     features: [
       { key: 'library', label: 'Marketing Library' },
-      { key: 'upload', label: 'Upload Content' },
+      { key: 'upload', label: 'Library: add files' }, // 25 Dec 2026: was "Upload Content" (the old page); the key stays 'upload'
       { key: 'categories', label: 'Category Management' },
       { key: 'reports', label: 'Reports' },
       { key: 'auditLogs', label: 'Audit Logs' },

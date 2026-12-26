@@ -11,7 +11,7 @@ import { mediaUrl } from '@/lib/mediaUrl';
 import MaterialWindow from '@/components/marketing/MaterialWindow'; // feature 60 slice 3
 import {
   Megaphone, Mail, MessageSquare, Clock, CheckCircle2, XCircle,
-  Phone, User, Building2, Eye, Film, FileText, Image as ImageIcon, RefreshCw
+  Phone, User, Building2, Eye, Film, FileText, Link2, Image as ImageIcon, RefreshCw
 } from 'lucide-react';
 
 const IMAGE_TYPES = ['JPG', 'JPEG', 'PNG', 'WEBP'];
@@ -146,7 +146,9 @@ export default function MarketingRequests() {
                             <div className="h-24 bg-slate-100 flex items-center justify-center overflow-hidden">
                               {IMAGE_TYPES.includes(asset.fileType) ? (
                                 <img src={getFileUrl(asset)} alt={asset.fileName} className="w-full h-full object-cover" onError={e => { e.target.style.display = 'none'; }} />
-                              ) : VIDEO_TYPES.includes(asset.fileType) ? (
+                              ) : asset.fileType === 'LINK' ? ( /* 25 Dec 2026: a link (e.g. a YouTube video) shows as a link, as in the Library */
+                          <div className="flex flex-col items-center gap-1 text-slate-400"><Link2 className="h-8 w-8" /><span className="text-[10px]">Link</span></div>
+                        ) : VIDEO_TYPES.includes(asset.fileType) ? (
                                 <video src={getFileUrl(asset)} className="w-full h-full object-cover" muted preload="metadata" />
                               ) : (
                                 <FileText className="h-8 w-8 text-slate-400" />
@@ -154,7 +156,7 @@ export default function MarketingRequests() {
                             </div>
                             <div className="p-2">
                               <p className="text-[11px] font-medium text-slate-700 truncate flex items-center gap-1">
-                                {VIDEO_TYPES.includes(asset.fileType) ? <Film className="h-3 w-3 text-purple-500 shrink-0" /> : IMAGE_TYPES.includes(asset.fileType) ? <ImageIcon className="h-3 w-3 text-blue-500 shrink-0" /> : <FileText className="h-3 w-3 text-slate-400 shrink-0" />}
+                                {asset.fileType === 'LINK' ? <Link2 className="h-3 w-3 text-purple-500 shrink-0" /> : VIDEO_TYPES.includes(asset.fileType) ? <Film className="h-3 w-3 text-purple-500 shrink-0" /> : IMAGE_TYPES.includes(asset.fileType) ? <ImageIcon className="h-3 w-3 text-blue-500 shrink-0" /> : <FileText className="h-3 w-3 text-slate-400 shrink-0" />}
                                 {asset.fileName}
                               </p>
                               <Button size="sm" variant="ghost" className="w-full h-6 mt-1 text-[10px] gap-1" onClick={() => window.open(getFileUrl(asset), '_blank')}>
